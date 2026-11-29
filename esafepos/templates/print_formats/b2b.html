@@ -9,7 +9,8 @@
 </style>
 <div class="b2b-document">
   {% if letter_head and not no_letterhead %}{{ letter_head }}{% endif %}
-  <h1>{{ _(doc.doctype) }}{% if doc.docstatus == 0 %} — {{ _("Draft") }}{% elif doc.docstatus == 2 %} — {{ _("Cancelled") }}{% endif %}</h1>
+  <h1>{{ _("Credit Note") if doc.get('is_return') else _(doc.doctype) }}{% if doc.docstatus == 0 %} — {{ _("Draft") }}{% elif doc.docstatus == 2 %} — {{ _("Cancelled") }}{% endif %}</h1>
+  {% if doc.get('return_against') %}<p>{{ _("Return against") }}: {{ doc.return_against | e }}</p>{% endif %}
   <p><strong>{{ doc.name | e }}</strong> · {{ doc.company | e }} · {{ doc.posting_date or doc.transaction_date }}</p>
   <p><strong>{{ doc.customer_name | e }}</strong><br>{{ doc.address_display or "" }}</p>
   {% if doc.due_date %}<p>{{ _("Due date") }}: {{ doc.due_date }}</p>{% endif %}

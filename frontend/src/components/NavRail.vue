@@ -41,7 +41,7 @@
       <svg viewBox="0 0 24 24"><path d="M3 9h18v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9zm3-5h12l2 5H4l2-5zm5 9h2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="rail-label">{{ t('Register') }}</span>
     </router-link>
-    <router-link v-if="session.permissions.insights || salespeopleVisible || session.permissions.sales_reports || session.permissions.cashier_report || session.permissions.profit_report" to="/insights" class="rail-item" :title="t('Insights')" active-class="active">
+    <router-link v-if="hasInsights(session.permissions)" to="/insights" class="rail-item" :title="t('Insights')" active-class="active">
       <svg viewBox="0 0 24 24"><path d="M3 3v18h18M8 17v-6m5 6V7m5 10v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="rail-label">{{ t('Insights') }}</span>
     </router-link>
@@ -82,6 +82,7 @@ import { useSessionStore } from '../stores/session'
 import { call } from '../api'
 import { t } from '../i18n'
 import PosBrandMark from './PosBrandMark.vue'
+import { hasInsights } from '../insightsAccess'
 
 defineProps({ mobileOpen: Boolean })
 const emit = defineEmits(['navigate'])
@@ -101,14 +102,13 @@ const holdsVisible = computed(
     (session.settings.enable_layaway || session.settings.open_holds) &&
     session.permissions.can_hold_goods !== false
 )
-// Insights also opens for the salesperson report alone (its Salespeople tab): for
-// whoever may see it, while the shop uses salespeople.
-const salespeopleVisible = computed(
-  () => session.permissions.sales_by_person && (session.settings.salesperson_mode || 'Optional') !== 'Off'
-)
 const approvalsOpen = ref(false)
 const pendingCount = ref(0)
 let timer = null
+let accessTimer = null
+function refreshAccess() {
+  if (document.visibilityState !== 'hidden') session.refreshReportAccess().catch(() => {})
+}
 
 async function refreshPending() {
   if (!session.canApprove || session.offline) {
@@ -131,12 +131,17 @@ function onApprovalsClose() {
 }
 
 onMounted(() => {
+  refreshAccess()
+  accessTimer = setInterval(refreshAccess, 30000)
+  window.addEventListener('focus', refreshAccess)
   if (!session.canApprove) return
   refreshPending()
   timer = setInterval(refreshPending, 10000)
   window.addEventListener('focus', refreshPending)
 })
 onUnmounted(() => {
+  clearInterval(accessTimer)
+  window.removeEventListener('focus', refreshAccess)
   clearInterval(timer)
   window.removeEventListener('focus', refreshPending)
 })

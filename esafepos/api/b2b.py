@@ -139,6 +139,8 @@ def get_context(pos_profile):
     can_pay = enabled("enable_customer_payments") and permissions.can_take_customer_payments() and all(
         frappe.has_permission("Payment Entry", action) for action in ("read", "create", "submit"))
     return {"company": profile.company, "currency": currency, "currency_precision": _precision(currency), "today": nowdate(), "kinds": kinds,
+            "return_supported": bool(frappe.get_meta("Sales Invoice").has_field("update_outstanding_for_self")),
+            "can_return": bool(permissions.can_return() and all(frappe.has_permission("Sales Invoice", action) for action in ("read", "create", "submit")) and frappe.get_meta("Sales Invoice").has_field("update_outstanding_for_self")),
             "warehouse": profile.warehouse, "payment_modes": modes, "can_pay": bool(can_pay),
             "can_cheque": bool(can_pay and enabled("enable_cheque_tracking")),
             "can_statement": bool(enabled("enable_customer_balances") and frappe.has_permission("GL Entry", "read")),
@@ -178,7 +180,7 @@ def list_documents(pos_profile, doctype, customer=None, search="", status="", st
         filters[date_field] = ["<=", str(getdate(to_date))]
     if doctype == "Sales Invoice":
         filters["is_pos"] = 0
-    fields = _fields(doctype, ["name", "customer_name", "status", "docstatus", date_field, "grand_total", "currency", "outstanding_amount", "due_date", "per_delivered", "per_billed", "modified"])
+    fields = _fields(doctype, ["name", "customer_name", "status", "docstatus", "is_return", "return_against", date_field, "grand_total", "currency", "outstanding_amount", "due_date", "per_delivered", "per_billed", "modified"])
     rows = frappe.get_list(doctype, filters=filters, or_filters={"name": ["like", "%{0}%".format(str(search)[:100])],
                            "customer_name": ["like", "%{0}%".format(str(search)[:100])]} if search else None,
                            fields=fields, order_by="modified desc, name desc", limit_start=max(0, cint(start)), limit_page_length=31)
@@ -195,6 +197,8 @@ def serialize(doc):
                       "native_rate": manual.get("native_rate", flt(row.rate)),
                       "discount_method": manual.get("discount_method", "Percent"), "discount_value": manual.get("discount_value", 0)})
     values = {key: doc.get(key) for key in HEADER_FIELDS + ("doctype", "name", "company", "currency", "customer", "customer_name", "party_name", "modified", "docstatus", "status", "update_stock", "selling_price_list", "grand_total", "net_total", "total_taxes_and_charges", "rounded_total", "outstanding_amount", "address_display", "shipping_address", "contact_display", "contact_mobile", "amended_from")}
+    values.update({key: doc.get(key) for key in ("is_return", "return_against", "update_outstanding_for_self")})
+    values["b2b_return"] = bool(doc.get("is_return") and doc.get("esafepos_b2b_key"))
     values["customer"] = doc.get("party_name") if doc.doctype == "Quotation" else doc.get("customer")
     values["items"] = lines
     values["sales_person"] = (doc.get("sales_team") or [{}])[0].get("sales_person")
@@ -203,6 +207,8 @@ def serialize(doc):
         (target, row.get(field)) for row in doc.get("items") or [] for field, target in (
             ("sales_order", "Sales Order"), ("against_sales_order", "Sales Order"), ("prevdoc_docname", "Quotation"),
             ("delivery_note", "Delivery Note"), ("against_sales_invoice", "Sales Invoice")) if row.get(field)))]
+    if doc.get("return_against"):
+        values["connections"].append({"doctype": "Sales Invoice", "name": doc.return_against})
     values["readonly"] = bool(cint(doc.get("is_pos")) or cint(doc.get("is_return")))
     values["approved_percent"] = flt(doc.get("esafepos_b2b_approved_percent"))
     values["rounding_adjustment"] = flt(doc.get("rounding_adjustment"))

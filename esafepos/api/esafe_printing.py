@@ -124,8 +124,9 @@ def _print_document(doctype, name):
     fmt = frappe.db.get_value("POS Profile", profile, "print_format") if profile else None
     if fmt and frappe.db.get_value("Print Format", fmt, "doc_type") != doctype:
         fmt = None
-    if not fmt and doc.get("esafepos_b2b_profile") and frappe.db.exists("Print Format", "ESAFE B2B " + doctype):
-        fmt = "ESAFE B2B " + doctype
+    b2b_format = "ESAFE B2B Credit Note" if doctype == "Sales Invoice" and doc.get("is_return") else "ESAFE B2B " + doctype
+    if not fmt and doc.get("esafepos_b2b_profile") and frappe.db.exists("Print Format", b2b_format):
+        fmt = b2b_format
     return doc, fmt
 
 

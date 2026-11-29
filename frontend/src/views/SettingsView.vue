@@ -2277,7 +2277,7 @@
       </div>
 
       <!-- Permissions -->
-      <UserAccessLevels v-if="canManage" v-show="generalSection === 'approvals'" />
+      <UserAccessLevels v-if="canManage && perms.manage_user_access !== false" v-show="generalSection === 'approvals'" />
       <div class="sec-card" v-show="generalSection === 'approvals'">
         <div class="sec-title"><Icon name="shield" /> {{ t('Permissions') }}</div>
         <p class="sec-note">{{ t('Which roles may change a price, take a return, and approve one.') }}</p>

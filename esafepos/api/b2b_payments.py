@@ -1,7 +1,8 @@
-"""Native B2B receipts, advance reconciliation, and cheque custody.
+"""Native B2B receipts, advance/credit reconciliation, and cheque custody.
 
 The settlement and cheque records are operational envelopes, never ledgers.
-All financial effects come from submitted ERPNext Payment Entries.
+Native Payment Entries and credit-note reconciliation Journal Entries post the
+financial effects; these envelopes never supply a customer balance.
 """
 import json
 
@@ -119,26 +120,35 @@ def customer_account(pos_profile, customer):
         frappe.throw(_("Customer balances are turned off."), frappe.PermissionError)
     from esafepos import credit_sales
     invoices = _open_invoices(profile, customer, currency)
-    advances = []
+    advances, credits = [], []
     can_reconcile = frappe.has_permission("Payment Reconciliation", "write")
     if can_reconcile:
         rec = _reconciliation(profile, customer)
         rec.get_unreconciled_entries()
         for row in rec.get("payments") or []:
-            if row.reference_type not in ("Payment Entry", "Journal Entry"):
+            if row.reference_type not in ("Payment Entry", "Journal Entry", "Sales Invoice"):
                 continue
             source = frappe.get_doc(row.reference_type, row.reference_name)
             if source.has_permission("read") and source.company == profile.company:
-                advances.append({"doctype": row.reference_type, "name": row.reference_name,
+                if row.reference_type == "Sales Invoice" and (not cint(source.get("is_return")) or cint(source.get("is_pos")) or source.customer != customer or source.currency != currency):
+                    continue
+                origin = source.get("esafepos_b2b_profile") or source.get("pos_profile")
+                if origin and not permissions.can_use_outlet(origin):
+                    continue
+                target = credits if row.reference_type == "Sales Invoice" else advances
+                target.append({"doctype": row.reference_type, "name": row.reference_name,
                                  "reference_row": row.get("reference_row"), "amount": row.amount,
-                                 "posting_date": row.posting_date})
+                                 "posting_date": row.posting_date, "return_against": source.get("return_against")})
     pending = frappe.get_list(CHEQUE, filters={"company": profile.company, "customer": customer,
                              "status": ["in", ["Received", "Deposited"]]}, fields=["name", "amount", "cheque_date", "status"], limit_page_length=0) if frappe.has_permission(CHEQUE, "read") else []
     return {"currency": currency, "outstanding": credit_sales.owed(customer, profile.company),
             "overdue": sum(flt(row.outstanding_amount) for row in invoices if row.due_date and getdate(row.due_date) < getdate(nowdate())),
             "invoices": invoices, "advances": advances, "advance_total": sum(flt(row["amount"]) for row in advances),
+            "credit_notes": credits, "credit_total": sum(flt(row["amount"]) for row in credits),
             "pending_cheques": pending, "pending_total": sum(flt(row.amount) for row in pending),
-            "can_reconcile": bool(can_reconcile), "refreshed_at": str(now_datetime())}
+            "can_reconcile": bool(can_reconcile),
+            "can_apply_credit": bool(can_reconcile and all(frappe.has_permission("Journal Entry", action) for action in ("create", "submit"))),
+            "refreshed_at": str(now_datetime())}
 
 
 def _post_payment(profile, currency, customer, tender, references, posting_date, settlement, session_name=None, order=None):
@@ -321,7 +331,7 @@ def apply_advance(pos_profile, customer, payment_doctype, payment, allocations, 
     profile, currency = _pay_context(pos_profile)
     if not frappe.has_permission("Payment Reconciliation", "write"):
         frappe.throw(_("Payment Reconciliation permission is required."), frappe.PermissionError)
-    if payment_doctype not in ("Payment Entry", "Journal Entry"):
+    if payment_doctype not in ("Payment Entry", "Journal Entry", "Sales Invoice"):
         frappe.throw(_("Choose an available customer advance."))
     selections = data(allocations, list)
     payload = {"customer": customer, "payment_doctype": payment_doctype, "payment": payment,
@@ -332,11 +342,23 @@ def apply_advance(pos_profile, customer, payment_doctype, payment, allocations, 
     if prior:
         return _receipt(prior)
     source = frappe.get_doc(payment_doctype, payment)
+    source.check_permission("read")
     source.check_permission("write")
     if source.company != profile.company or source.docstatus != 1:
         frappe.throw(_("Choose a submitted advance in this company."))
+    if payment_doctype == "Sales Invoice":
+        document(pos_profile, "Sales Invoice", payment)
+        if not cint(source.get("is_return")) or cint(source.get("is_pos")) or source.customer != customer or source.currency != currency:
+            frappe.throw(_("Choose an available credit note for this customer and currency."))
+        for action in ("create", "submit"):
+            if not frappe.has_permission("Journal Entry", action):
+                frappe.throw(_("Journal Entry {0} permission is required to reconcile a credit note.").format(action), frappe.PermissionError)
+        frappe.db.sql("select name from `tabSales Invoice` where name=%s for update", (payment,))
+        _account(source.debit_to, profile.company, currency, "Receivable")
     _open_invoices(profile, customer, currency, lock=True)
     rec = _reconciliation(profile, customer)
+    if payment_doctype == "Sales Invoice":
+        rec.receivable_payable_account = source.debit_to
     rec.get_unreconciled_entries()
     available = next((row for row in rec.get("payments") or [] if row.reference_type == payment_doctype and row.reference_name == payment
                       and (not reference_row or row.get("reference_row") == reference_row)), None)
@@ -347,6 +369,8 @@ def apply_advance(pos_profile, customer, payment_doctype, payment, allocations, 
         if total <= 0 or total > flt(available.amount):
             frappe.throw(_("The allocation exceeds the available advance."))
         invoices = _open_invoices(profile, customer, currency)
+        if payment_doctype == "Sales Invoice":
+            invoices = [row for row in invoices if row.debit_to == source.debit_to]
         refs, extra = allocate(invoices, total, selections, precision=_precision(currency))
     except ValueError as error:
         frappe.throw(str(error))
@@ -360,11 +384,16 @@ def apply_advance(pos_profile, customer, payment_doctype, payment, allocations, 
     rec.reconcile()
     doc = _record(SETTLEMENT, {"request_id": key, "request_hash": fingerprint, "company": profile.company,
                   "pos_profile": pos_profile, "customer": customer, "currency": currency, "amount": total,
-                  "posting_date": nowdate(), "collection_context": "Advance allocation", "recorded_by": frappe.session.user,
-                  "allocations": json.dumps(refs), "rows": json.dumps([{"method": "Existing advance", "amount": total,
+                  "posting_date": nowdate(), "collection_context": "Credit note allocation" if payment_doctype == "Sales Invoice" else "Advance allocation", "recorded_by": frappe.session.user,
+                  "allocations": json.dumps(refs), "rows": json.dumps([{"method": "Credit note" if payment_doctype == "Sales Invoice" else "Existing advance", "amount": total,
                       "source_doctype": payment_doctype, "source": payment, "allocations": refs}])})
-    audit("Allocate B2B advance", doc, pos_profile)
+    audit("Apply B2B credit note" if payment_doctype == "Sales Invoice" else "Allocate B2B advance", doc, pos_profile)
     return _receipt(doc)
+
+
+@frappe.whitelist(methods=["POST"])
+def apply_credit_note(pos_profile, customer, credit_note, allocations, idempotency_key):
+    return apply_advance(pos_profile, customer, "Sales Invoice", credit_note, allocations, idempotency_key)
 
 
 @frappe.whitelist()

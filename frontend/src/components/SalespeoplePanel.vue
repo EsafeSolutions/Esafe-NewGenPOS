@@ -62,6 +62,7 @@ import Icon from './Icon.vue'
 import SalespeopleTable from './SalespeopleTable.vue'
 import { call } from '../api'
 import { t } from '../i18n'
+import { authorizeReportExport } from '../insightsAccess'
 import { useSessionStore } from '../stores/session'
 
 const session = useSessionStore()
@@ -128,7 +129,10 @@ async function load() {
 
 // A spreadsheet of what is on screen. The byte order mark lets Excel read the
 // Arabic names right.
-function download() {
+async function download() {
+  if (!await authorizeReportExport(session, 'salespeople')) return
+  await load()
+  if (!report.value) return
   const rows = report.value?.rows || []
   const head = [t('Salesperson'), t('Sales'), t('Sales amount'), t('Returns'), t('Returns amount'), t('Net'), t('Commission rate'), t('Commission')]
   const cell = (v) => {

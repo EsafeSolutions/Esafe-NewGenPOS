@@ -76,13 +76,19 @@ def enabled():
     return True if value is None else bool(cint(value))
 
 
-def _require_access():
+def can_view(user=None):
     from esafepos.api import permissions
+    from esafepos.report_permissions import decision
+
+    return enabled() and permissions.is_manager(user) and decision("dashboard", user) is not False
+
+
+def _require_access():
 
     if not enabled():
-        frappe.throw(_("Insights are turned off in EsafePOS Settings"))
-    if not permissions.is_manager():
-        frappe.throw(_("Only managers can view Insights"), frappe.PermissionError)
+        frappe.throw(_("Insights are turned off in EsafePOS Settings"), frappe.PermissionError)
+    if not can_view():
+        frappe.throw(_("Your account does not have access to the Sales dashboard."), frappe.PermissionError)
 
 
 def _frappe_major():

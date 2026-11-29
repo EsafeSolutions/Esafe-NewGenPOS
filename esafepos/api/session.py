@@ -183,7 +183,6 @@ def _reports_bootstrap():
     from esafepos import outlets as outlet_groups
     from esafepos import reports_access
     from esafepos import currency as sale_currency
-    from esafepos.api import insights as insights_mod
     from esafepos.api import reports as reports_mod
 
     registers = reports_access.registers()
@@ -192,15 +191,11 @@ def _reports_bootstrap():
         frappe.throw(_("There is no outlet in a company you may see, so there is no report to show yet."))
     perms = {
         "reports_only": True,
-        "sales_reports": reports_mod.can_see_sales_reports(),
-        "cashier_report": reports_mod.can_see_cashier_report(),
-        "profit_report": reports_mod.can_see_profit(),
-        "sales_by_person": salespeople.mode() != "Off" and reports_mod.permissions.can_see_sales_by_person(),
-        "insights": bool(insights_mod.enabled() and reports_mod.permissions.is_manager()),
+        **reports_mod.access_permissions(),
     }
-    if not (perms["sales_reports"] or perms["cashier_report"] or perms["profit_report"] or perms["sales_by_person"]):
+    if not perms["view_insights"]:
         frappe.throw(
-            _("The shop has not let the EsafePOS Reports role see any report. A manager names it in Settings, General, Approvals and access, Permissions."),
+            _("Your user has no Insights report access. Ask a manager to review Insights and report restrictions in Settings, General, Approvals and access."),
             frappe.PermissionError,
         )
     groups = outlet_groups.for_registers(registers)
@@ -286,7 +281,6 @@ def get_user_permissions():
             "delete": bool(has(doctype, "delete")),
         }
 
-    from esafepos.api import insights as insights_mod
     from esafepos.api import permissions as caps_mod
     from esafepos.api import reports as reports_mod
     from esafepos.api.labels import can_print_labels as labels_perm
@@ -312,13 +306,7 @@ def get_user_permissions():
         "can_hold_goods": caps_mod.can_hold_goods(),
         "can_reprint": caps_mod.can_reprint(),
         "can_delete_sales": caps_mod.can_delete_sales(),
-        "sales_by_person": caps_mod.can_see_sales_by_person(),
         "system_check": caps_mod.can_see_system_check(),
-        # The reports in Insights (0.62.0): the shop's switch and the person's
-        # capability, both re-checked server-side in esafepos.api.reports.
-        "sales_reports": reports_mod.can_see_sales_reports(),
-        "cashier_report": reports_mod.can_see_cashier_report(),
-        "profit_report": reports_mod.can_see_profit(),
         # Barcode and price labels (0.67.0): the switch and the capability.
         "print_labels": labels_perm(),
         "print_catalogue": bool(caps_mod.allowed(caps_mod.PRINT_LABELS) and has("Item", "read")),
@@ -344,15 +332,14 @@ def get_user_permissions():
         ),
         "create_price_list": bool(has("Price List", "create")),
         "settings": bool(has("EsafePOS Settings", "write")),
-        # Insights: sales statistics are for managers, and the page itself
-        # can be switched off in Settings. Both re-checked server-side in
-        # esafepos.api.insights.
-        "insights": bool(insights_mod.enabled() and caps_mod.is_manager()),
+        "manage_user_access": bool(user_access.native_manager() and has("EsafePOS Settings", "write")),
         "loyalty": bool(has("Loyalty Program", "create")),
         "gift_cards": bool(has("POS Gift Card", "write")),
         "is_manager": bool(
             caps_mod.is_manager() or has("EsafePOS Settings", "write")
         ),
+        # Shared per-report grants, site switches and legacy role/profile rules.
+        **reports_mod.access_permissions(),
     }
 
 

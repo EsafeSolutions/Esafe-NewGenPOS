@@ -159,6 +159,7 @@ export const useSessionStore = defineStore('session', {
     pinSet: true,
     bundles: [],
     permissions: {},
+    _reportAccessRequest: 0,
     pendingClosing: null,
     // An ERPNext accounting period that locks Sales Invoices today at this
     // outlet's company (esafepos.accounting_periods): {period, from, to, ended}.
@@ -291,6 +292,15 @@ export const useSessionStore = defineStore('session', {
   },
 
   actions: {
+    async refreshReportAccess() {
+      if (this.offline || !this.user) return false
+      const user = this.user, request = ++this._reportAccessRequest
+      const access = await call('esafepos.api.reports.access')
+      if (request !== this._reportAccessRequest || user !== this.user || !access?.insights_reports) return false
+      this.permissions = { ...this.permissions, ...access }
+      return true
+    },
+
     async bootstrap(posProfile = null) {
       this.error = null
       // Multi-outlet users can switch outlets; remember the choice so a reload

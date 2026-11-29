@@ -1,6 +1,7 @@
 <template>
   <section class="b2b-workspace" :data-b2b-dirty="dirty || busy ? 'true' : 'false'">
     <header class="b2b-heading"><div><h1>ESAFE B2B MODULE</h1><p>{{ t('Customer sales, from quotation to settlement.') }}</p></div><span class="b2b-company"><Icon name="company" /> {{ options?.company || session.company }}</span><button class="btn btn-outline" :disabled="loading || offline || dirty || busy" @click="refresh"><Icon name="refresh" /> {{ t('Refresh') }}</button></header>
+    <B2BHowTo context="setup" />
     <div v-if="session.posProfile !== profile" class="b2b-error">{{ t('The outlet changed. Discard this workspace before loading the selected outlet.') }} <button class="btn btn-outline" @click="switchOutlet">{{ t('Discard and switch outlet') }}</button></div>
     <p v-if="offline" class="b2b-notice">{{ t('B2B needs a connection. Your current entries remain here for retry.') }}</p>
     <p v-if="error" class="b2b-error" role="alert">{{ error }}</p>
@@ -12,12 +13,13 @@
         <button v-if="!customer && options.can_create_customer" class="btn btn-outline" :disabled="offline" @click="customerModal = true"><Icon name="plus" /> {{ t('Add customer') }}</button>
       </section>
       <div v-if="customer" class="b2b-account-metrics">
-        <div><span>{{ t('Outstanding') }}</span><strong>{{ account ? money(account.outstanding, options.currency) : '—' }}</strong></div>
+        <div><span>{{ t(account?.outstanding < 0 ? 'Customer credit' : 'Outstanding') }}</span><strong>{{ account ? money(Math.abs(account.outstanding), options.currency) : '—' }}</strong></div>
         <div><span>{{ t('Overdue invoices') }}</span><strong :class="{ 'b2b-negative': account?.overdue > 0 }">{{ account ? money(account.overdue, options.currency) : '—' }}</strong></div>
-        <div><span>{{ t('Available advances') }}</span><strong>{{ account ? money(account.advance_total, options.currency) : '—' }}</strong></div>
+        <div><span>{{ t('Available advances / credit notes') }}</span><strong>{{ account ? money(Number(account.advance_total || 0) + Number(account.credit_total || 0), options.currency) : '—' }}</strong></div>
         <div><span>{{ t('Cheques awaiting clearance') }}</span><strong>{{ account ? money(account.pending_total, options.currency) : '—' }}</strong></div>
       </div>
       <nav ref="tabBar" class="b2b-tabs" role="tablist" :aria-label="t('B2B sections')" @keydown="tabKeys"><button v-for="tab in tabs" :key="tab.id" role="tab" :aria-selected="activeTab === tab.id" :tabindex="activeTab === tab.id ? 0 : -1" :class="{ active: activeTab === tab.id }" @click="setTab(tab.id)"><Icon :name="tab.icon" :size="18" /><span>{{ t(tab.label) }}</span></button></nav>
+      <B2BHowTo v-if="activeTab !== 'payments'" :context="activeTab" />
 
       <section v-if="activeTab === 'overview'" class="b2b-overview">
         <header class="b2b-section-heading"><div><h2>{{ t('Sales process') }}</h2><p class="muted">{{ processAnchor ? `${t(processAnchor.doctype)} ${processAnchor.name}` : t('Open a document to follow its connected sales process.') }}</p></div><span v-if="process" class="b2b-progress-total">{{ process.percent }}% {{ t(process.complete ? 'Complete' : 'complete') }}</span></header>
@@ -42,7 +44,7 @@
         <p v-if="!customer" class="b2b-empty">{{ t('Select a customer to view payments and settle invoices.') }}</p>
         <B2BSettlementPanel v-else-if="account" :key="customer.name" :options="options" :account="account" :customer="customer" :profile="profile" :focus="paymentFocus" :existing-receipt="existingReceipt" :offline="offline || session.posProfile !== profile" @refresh="refreshCustomer" @dirty="dirty = $event" @busy="busy = $event" />
         <p v-else class="b2b-notice">{{ t('Customer balances could not be loaded. Refresh before collecting a payment.') }}</p>
-        <template v-if="customer && options.can_pay"><header class="b2b-section-heading"><h2>{{ t('Recent customer receipts') }}</h2></header><div class="b2b-table-wrap"><table><thead><tr><th>{{ t('Receipt') }}</th><th>{{ t('Date') }}</th><th>{{ t('Method') }}</th><th>{{ t('Reference') }}</th><th class="b2b-num">{{ t('Amount') }}</th><th></th></tr></thead><tbody><tr v-for="row in payments" :key="row.name"><td><a :href="deskUrl('Payment Entry',row.name)" target="_blank" rel="noopener">{{ row.name }}</a><small>{{ t(docStatus(row.docstatus)) }}</small></td><td>{{ row.posting_date }}</td><td>{{ row.mode_of_payment }}</td><td>{{ row.reference_no }}<small>{{ row.reference_date }}</small></td><td class="b2b-num">{{ money(row.paid_amount,row.paid_from_account_currency) }}</td><td><button class="b2b-text-button" @click="printDocument('Payment Entry',row.name)">{{ t('Print') }}</button></td></tr></tbody></table></div><div class="b2b-padded b2b-inline-actions"><button v-for="row in settlements" :key="row.name" class="btn btn-outline" @click="openReceipt(row.name)">{{ t('Receipt') }} {{ row.name }}</button></div></template>
+        <template v-if="customer && options.can_pay"><header class="b2b-section-heading"><h2>{{ t('Recent customer receipts') }}</h2></header><div class="b2b-table-wrap"><table><thead><tr><th>{{ t('Receipt') }}</th><th>{{ t('Date') }}</th><th>{{ t('Method') }}</th><th>{{ t('Reference') }}</th><th class="b2b-num">{{ t('Amount') }}</th><th></th></tr></thead><tbody><tr v-for="row in payments" :key="row.name"><td><a :href="deskUrl('Payment Entry',row.name)" target="_blank" rel="noopener">{{ row.name }}</a><small>{{ t(docStatus(row.docstatus)) }}</small></td><td>{{ row.posting_date }}</td><td>{{ row.mode_of_payment }}</td><td>{{ row.reference_no }}<small>{{ row.reference_date }}</small></td><td class="b2b-num">{{ money(row.paid_amount,row.paid_from_account_currency) }}</td><td><button class="b2b-text-button" @click="printDocument('Payment Entry',row.name)">{{ t('Print') }}</button><button v-if="row.docstatus === 1" class="b2b-text-button" :disabled="session.offline" @click="shareTarget = { doctype: 'Payment Entry', name: row.name }">{{ t('Share receipt') }}</button></td></tr></tbody></table></div><div class="b2b-padded b2b-inline-actions"><button v-for="row in settlements" :key="row.name" class="btn btn-outline" @click="openReceipt(row.name)">{{ t('Receipt') }} {{ row.name }}</button></div></template>
       </section>
 
       <section v-if="activeTab === 'cheques'">
@@ -62,6 +64,7 @@
       </section>
     </template>
     <CustomerModal v-if="customerModal" select-only @selected="selectCustomer" @close="customerModal = false" />
+    <B2BShareDialog v-if="shareTarget" :doctype="shareTarget.doctype" :name="shareTarget.name" :profile="profile" @close="shareTarget = null" />
     <div v-if="chequeDialog" class="b2b-dialog-backdrop"><section class="b2b-dialog" role="dialog" aria-modal="true" :aria-label="t(actionLabels[chequeDialog.action] || 'Cheque history')"><header class="b2b-section-heading"><h2>{{ t(actionLabels[chequeDialog.action] || 'Cheque history') }} · {{ chequeDialog.row.reference_no }}</h2><button class="b2b-icon-button" :disabled="busy" :aria-label="t('Close')" @click="chequeDialog = null"><Icon name="close" /></button></header><p v-if="chequeError" class="b2b-error" role="alert">{{ chequeError }}</p><template v-if="chequeDialog.action !== 'history'"><div class="b2b-fields"><label>{{ t('Event date') }}<input v-model="chequeEventDate" type="date" :max="options.today" /></label><label v-if="['bounce','return','cancel'].includes(chequeDialog.action)">{{ t('Reason') }}<input v-model="chequeReason" /></label></div><template v-if="chequeDialog.action === 'clear'"><p class="b2b-notice">{{ t('Review current invoice allocations. Clearance posts the payment to the bank and reduces the customer balance.') }}</p><div class="b2b-table-wrap"><table><thead><tr><th>{{ t('Invoice') }}</th><th>{{ t('Outstanding') }}</th><th>{{ t('Allocate') }}</th></tr></thead><tbody><tr v-for="row in chequeAccount?.invoices || []" :key="row.name"><td>{{ row.name }}</td><td>{{ money(row.outstanding_amount,options.currency) }}</td><td><input v-model.number="chequeAllocations[row.name]" type="number" min="0" step="0.01" :max="row.outstanding_amount" :aria-label="row.name" /></td></tr></tbody></table></div><label class="b2b-check b2b-padded"><input v-model="chequeKeepAdvance" type="checkbox" />{{ t('Keep any unallocated amount as a customer advance') }}</label></template><button class="btn btn-primary" :disabled="busy || offline" @click="transitionCheque">{{ busy ? t('Saving…') : t('Confirm {action}',{action:t(actionLabels[chequeDialog.action])}) }}</button></template><div v-else><p v-for="(event,index) in parseRows(chequeDialog.row.history)" :key="index">{{ event.date }} · {{ event.action }} · {{ event.user }}<br>{{ event.reason }}</p></div></section></div>
   </section>
 </template>
@@ -72,6 +75,8 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import B2BDocumentEditor from '../components/B2BDocumentEditor.vue'
 import B2BSettlementPanel from '../components/B2BSettlementPanel.vue'
 import CustomerModal from '../components/CustomerModal.vue'
+import B2BShareDialog from '../components/B2BShareDialog.vue'
+import B2BHowTo from '../components/B2BHowTo.vue'
 import Icon from '../components/Icon.vue'
 import { call } from '../api'
 import { money } from '../format'
@@ -88,6 +93,7 @@ const documents = ref([]), recent = ref([]), documentSearch = ref(''), documentS
 const process = ref(null), processAnchor = ref(null), paymentFocus = ref(null), payments = ref([]), settlements = ref([]), existingReceipt = ref(null)
 const cheques = ref([]), chequeStatus = ref(''), chequeDialog = ref(null), chequeAccount = ref(null), chequeEventDate = ref(''), chequeReason = ref(''), chequeAllocations = ref({}), chequeKeepAdvance = ref(false), chequeError = ref('')
 const statement = ref(null), statementFrom = ref(''), statementTo = ref('')
+const shareTarget = ref(null)
 const tabBar = ref(null)
 const kindTab = { Quotation: 'quotations', 'Sales Order': 'orders', 'Delivery Note': 'deliveries', 'Sales Invoice': 'invoices' }
 const stageIcons = ['report','bookmark','bike','ticket','cash']
@@ -205,7 +211,7 @@ function beforeUnload(event){if(dirty.value||busy.value){event.preventDefault();
 watch(activeTab,()=>{page.value=0;listRequest++;loading.value=false;loadActive()})
 function scrollActiveTab(){const nav=tabBar.value,current=nav?.querySelector('[aria-selected="true"]');if(current&&nav.scrollWidth>nav.clientWidth)current.scrollIntoView({block:'nearest',inline:'center',behavior:'instant'})}
 watch([activeTab,options],async()=>{await nextTick();scrollActiveTab()})
-watch(()=>session.posProfile,()=>{if(!dirty.value&&!busy.value)switchOutlet()})
+watch(()=>session.posProfile,()=>{shareTarget.value=null;if(!dirty.value&&!busy.value)switchOutlet()})
 watch(()=>session.offline,value=>{if(!value&&!dirty.value)refresh()})
 onBeforeRouteLeave(()=>canLeave())
 onBeforeRouteUpdate(()=>!dirty.value||canLeave())

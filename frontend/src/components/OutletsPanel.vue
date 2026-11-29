@@ -81,6 +81,7 @@ import Icon from './Icon.vue'
 import ReportFilters from './ReportFilters.vue'
 import { call } from '../api'
 import { t } from '../i18n'
+import { authorizeReportExport } from '../insightsAccess'
 import { money } from '../format'
 import { useSessionStore } from '../stores/session'
 
@@ -113,7 +114,10 @@ async function load(args) {
   }
 }
 
-function download() {
+async function download() {
+  if (!await authorizeReportExport(session, 'outlets')) return
+  await load()
+  if (!report.value) return
   const r = report.value
   const cell = (v) => {
     const text = String(v ?? '')

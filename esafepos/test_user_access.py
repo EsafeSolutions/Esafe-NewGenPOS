@@ -1,5 +1,6 @@
 """Access decisions and administration boundaries without a running bench."""
 import importlib.util
+import ast
 from pathlib import Path
 import sys
 from types import ModuleType
@@ -43,7 +44,7 @@ class AccessTests(unittest.TestCase):
         f.session = Record(user="cashier")
         f.get_roles = lambda user=None: self.roles.get(user or f.session.user, [])
         f.get_cached_doc = lambda dt, name=None: self.settings if dt == "EsafePOS Settings" else self.profiles[name]
-        f.has_permission = lambda *args: self.native_write
+        f.has_permission = lambda *args, **kwargs: self.native_write
         f.get_meta = lambda dt: Record(has_field=lambda field: True)
         f.get_all = lambda dt, **kwargs: list(self.companies.get(kwargs.get("filters", {}).get("user"), []))
         f.db = Record(table_exists=Mock(return_value=True), get_single_value=Mock(return_value=None),
@@ -60,6 +61,9 @@ class AccessTests(unittest.TestCase):
         self.access = load_module("access_subject", "user_access.py")
         self.add_patch(patch.object(esafepos, "user_access", self.access, create=True))
         self.add_patch(patch.dict(sys.modules, {"esafepos.user_access": self.access}))
+        self.report_permissions = load_module("report_permissions_subject", "report_permissions.py")
+        self.add_patch(patch.object(esafepos, "report_permissions", self.report_permissions, create=True))
+        self.add_patch(patch.dict(sys.modules, {"esafepos.report_permissions": self.report_permissions}))
         self.reports = load_module("reports_access_subject", "reports_access.py")
         self.add_patch(patch.object(esafepos, "reports_access", self.reports, create=True))
         self.permissions = load_module("permission_subject", "api/permissions.py")
@@ -271,6 +275,218 @@ class AccessTests(unittest.TestCase):
         self.settings.user_access_levels *= 2
         with self.assertRaisesRegex(ValueError, "one valid"):
             self.access.validate_assignments(self.settings)
+
+    def report_policy_doc(self, mode="Off", reports=(), user="cashier"):
+        doc = Record(user=user, access_mode=mode, save=Mock(), get_doc_before_save=lambda: None)
+        for key in self.report_permissions.KEYS:
+            doc["report_" + key] = int(key in reports)
+        self.profiles[user] = doc
+        return doc
+
+    def report_namespace(self):
+        names = {"can_see_report", "can_see_sales_reports", "can_see_cashier_report", "can_see_profit",
+                 "sales_summary", "products", "customers", "outlets", "cashiers", "profit"}
+        tree = ast.parse(Path(__file__).parent.joinpath("api/reports.py").read_text(encoding="utf-8"))
+        ns = {"frappe": self.frappe, "_": lambda text: text, "permissions": self.permissions,
+              "enabled": lambda: True, "_context": Mock(side_effect=RuntimeError("scope reached"))}
+        exec(compile(ast.Module(body=[node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names], type_ignores=[]), "reports.py", "exec"), ns)
+        return ns
+
+    def test_report_policy_preserves_legacy_until_manager_selects(self):
+        self.assign("Supervisor")
+        self.assertTrue(self.permissions.can_see_sales_reports())
+        self.report_policy_doc("Use existing permissions")
+        self.assertTrue(self.permissions.can_see_sales_reports())
+        self.assertFalse(self.permissions.can_see_profit())
+
+    def test_selected_report_grants_only_that_report_to_cashier(self):
+        self.assign("Cashier")
+        self.report_policy_doc("Selected reports", ["summary"])
+        reports = self.report_namespace()
+        self.assertTrue(reports["can_see_report"]("summary"))
+        for key in ("products", "profit", "customers", "outlets", "cashiers"):
+            self.assertFalse(reports["can_see_report"](key), key)
+        self.assertFalse(self.permissions.can_see_sales_by_person())
+        self.assertTrue(self.permissions.can_open_register())
+
+    def test_off_denies_every_report_even_for_native_manager(self):
+        self.admin()
+        self.report_policy_doc("Off", user="admin")
+        reports = self.report_namespace()
+        for key in self.report_permissions.KEYS:
+            self.assertFalse(self.report_permissions.decision(key))
+        for key in ("summary", "products", "profit", "customers", "outlets", "cashiers"):
+            self.assertFalse(reports["can_see_report"](key))
+        self.assertFalse(self.permissions.can_see_sales_by_person())
+        self.assertTrue(self.permissions.is_manager())
+
+    def test_direct_report_endpoints_deny_before_loading_scope_or_data(self):
+        self.report_policy_doc("Selected reports", ["summary"])
+        reports = self.report_namespace()
+        with self.assertRaisesRegex(RuntimeError, "scope reached"):
+            reports["sales_summary"]()
+        reports["_context"].reset_mock()
+        for endpoint in ("products", "customers", "outlets", "profit", "cashiers"):
+            with self.subTest(endpoint=endpoint), self.assertRaises(PermissionError):
+                reports[endpoint]()
+        reports["_context"].assert_not_called()
+
+    def test_products_report_does_not_gain_profit_columns(self):
+        self.admin()
+        self.report_policy_doc("Selected reports", ["products"], user="admin")
+        reports = self.report_namespace()
+        self.assertTrue(reports["can_see_report"]("products"))
+        self.assertFalse(reports["can_see_profit"]())
+        reports.update({"_context": Mock(return_value=("2026-11-29", "2026-11-29", ["Till"], "Shop", "LKR")),
+                        "_lines": Mock(return_value=[]), "_item_info": Mock(return_value={}),
+                        "_cost": Mock(return_value={}), "_grouped": Mock(return_value=[])})
+        result = reports["products"]()
+        self.assertFalse(result["with_profit"])
+        reports["_cost"].assert_not_called()
+        self.assertTrue(all(call.args[-1] is False for call in reports["_grouped"].call_args_list))
+
+    def test_site_report_switch_still_denies_explicit_grants(self):
+        self.report_policy_doc("Selected reports", ["summary", "profit"])
+        reports = self.report_namespace()
+        reports["enabled"] = lambda: False
+        self.assertFalse(reports["can_see_report"]("summary"))
+        self.assertFalse(reports["can_see_profit"]())
+
+    def test_dashboard_requires_manager_and_selected_access(self):
+        tree = ast.parse(Path(__file__).parent.joinpath("api/insights.py").read_text(encoding="utf-8"))
+        ns = {"frappe": self.frappe, "_": lambda text: text, "enabled": lambda: True}
+        exec(compile(ast.Module(body=[node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in ("can_view", "_require_access")], type_ignores=[]), "insights.py", "exec"), ns)
+        self.report_policy_doc("Selected reports", ["dashboard"])
+        self.assertFalse(ns["can_view"]())
+        self.admin()
+        self.assertTrue(ns["can_view"]())
+        self.report_policy_doc("Off", user="admin")
+        with self.assertRaises(PermissionError):
+            ns["_require_access"]()
+
+    def test_corrupt_report_policy_fails_closed(self):
+        for mode in ("Unknown", "", None):
+            self.report_policy_doc(mode, ["profit"])
+            self.assertFalse(self.report_permissions.decision("profit"))
+        self.assertFalse(self.report_permissions.decision("unknown"))
+
+    def test_missing_report_table_keeps_existing_permissions(self):
+        self.report_policy_doc("Off")
+        self.frappe.db.table_exists.return_value = False
+        self.assertIsNone(self.report_permissions.decision("profit"))
+
+    def test_report_access_cannot_be_changed_by_cashier_or_pos_manager_preset(self):
+        for level in ("Cashier", "Manager"):
+            self.assign(level)
+            with self.assertRaises(PermissionError):
+                self.api.save_user_reports("other", "Off", [], "anything")
+
+    def test_report_access_api_validates_scope_lists_and_revision(self):
+        self.admin()
+        choice = self.report_permissions.revision(self.report_permissions.policy("other"))
+        for reports in (["unknown"], ["profit", "profit"], {"profit": 1}, "not json"):
+            with self.subTest(reports=reports), self.assertRaises(ValueError):
+                self.api.save_user_reports("other", "Selected reports", reports, choice)
+        with self.assertRaisesRegex(ValueError, "changed"):
+            self.api.save_user_reports("other", "Off", [], "stale")
+        self.companies = {"admin": {"A"}, "other": {"B"}}
+        with self.assertRaises(PermissionError):
+            self.api.save_user_reports("other", "Off", [], choice)
+
+    def test_report_api_saves_only_target_user_and_preserves_pos_level(self):
+        self.admin()
+        self.assign("Cashier")
+        doc = self.report_policy_doc("Selected reports", ["summary"])
+        other = self.report_policy_doc("Off", user="other")
+        revision = self.report_permissions.revision(self.report_permissions.policy("cashier"))
+        self.frappe.clear_document_cache = Mock()
+        result = self.api.save_user_reports("cashier", "Selected reports", ["products", "cashiers"], revision)
+        self.assertEqual(result["reports"], ["cashiers", "products"])
+        self.assertEqual(doc.report_summary, 0)
+        self.assertEqual(doc.report_products, 1)
+        self.assertEqual(other.access_mode, "Off")
+        self.assertEqual(self.settings.user_access_levels[0].access_level, "Cashier")
+        self.frappe.db.sql.assert_any_call("select name from tabUser where name=%s for update", "cashier")
+        self.frappe.db.sql.assert_any_call("select name from `tabEsafePOS User Report Access` where name=%s for update", "cashier")
+        self.frappe.clear_document_cache.assert_called_with(self.report_permissions.DOCTYPE, "cashier")
+
+    def test_report_off_survives_restoring_existing_pos_roles(self):
+        self.admin()
+        self.assign("Cashier")
+        self.report_policy_doc("Off")
+        self.api.save_user_level("cashier", "Use existing roles")
+        self.assertFalse(self.report_permissions.decision("summary", "cashier"))
+
+    def test_native_report_form_validates_manager_scope_and_user(self):
+        doc = self.report_policy_doc("Off", ["profit"], user="other")
+        with self.assertRaises(PermissionError):
+            self.report_permissions.validate_policy(doc)
+        self.admin()
+        self.companies = {"admin": {"A"}, "other": {"B"}}
+        with self.assertRaises(PermissionError):
+            self.report_permissions.validate_policy(doc)
+        self.companies = {}
+        self.report_permissions.validate_policy(doc)
+        self.assertEqual(doc.report_profit, 0)
+        doc.access_mode = "Unknown"
+        with self.assertRaises(ValueError):
+            self.report_permissions.validate_policy(doc)
+
+    def test_native_report_permissions_block_out_of_scope_read_write_delete(self):
+        doc = self.report_policy_doc("Off", user="other")
+        self.admin()
+        self.companies = {"admin": {"A"}, "other": {"B"}}
+        for action in ("read", "write", "delete"):
+            self.assertFalse(self.report_permissions.has_permission(doc, action))
+        self.companies["other"] = {"A"}
+        self.assertTrue(self.report_permissions.has_permission(doc, "read"))
+        self.frappe.session.user = "cashier"
+        self.assertEqual(self.report_permissions.query_conditions(), "1=0")
+
+    def test_new_report_record_saves_selected_flags_without_erp_role_changes(self):
+        self.admin()
+        doc = Record(user="other", save=Mock())
+        self.frappe.new_doc = Mock(return_value=doc)
+        self.frappe.clear_document_cache = Mock()
+        revision = self.report_permissions.revision(self.report_permissions.policy("other"))
+        result = self.api.save_user_reports("other", "Selected reports", '["summary"]', revision)
+        self.frappe.new_doc.assert_called_once_with(self.report_permissions.DOCTYPE)
+        doc.save.assert_called_once_with()
+        self.assertEqual(doc.user, "other")
+        self.assertEqual(doc.report_summary, 1)
+        self.assertTrue(all(doc["report_" + key] == 0 for key in self.report_permissions.KEYS if key != "summary"))
+        self.assertEqual(result["mode"], "Selected reports")
+        self.assertEqual(self.settings.user_access_levels, [])
+        self.user_doc.save.assert_not_called()
+
+    def test_report_api_protects_administrator_and_guest(self):
+        self.admin()
+        for user in ("Administrator", "Guest"):
+            with self.subTest(user=user), self.assertRaises(ValueError):
+                self.api.save_user_reports(user, "Off", [], "any")
+        self.frappe.db.sql.assert_not_called()
+
+    def test_native_report_list_has_company_scope_conditions(self):
+        self.admin()
+        self.assertEqual(self.report_permissions.query_conditions(), "")
+        self.companies = {"admin": {"Shop A", "Shop B"}}
+        self.frappe.db.escape = lambda value: "'" + value.replace("'", "''") + "'"
+        condition = self.report_permissions.query_conditions()
+        self.assertIn("'Shop A','Shop B'", condition)
+        self.assertIn("`tabUser Permission`", condition)
+        self.native_write = False
+        self.assertEqual(self.report_permissions.query_conditions(), "1=0")
+
+    def test_report_management_returns_only_in_scope_users(self):
+        self.admin()
+        self.companies = {"admin": {"A"}, "cashier": {"A"}, "other": {"B"}}
+        self.frappe.get_all = lambda dt, **kwargs: ([Record(name="cashier", full_name="Cashier"), Record(name="other", full_name="Other")]
+            if dt == "User" else list(self.companies.get(kwargs.get("filters", {}).get("user"), [])) if dt == "User Permission" else [])
+        self.report_policy_doc("Off")
+        data = self.api.get_access_management()
+        self.assertEqual([row.name for row in data["users"]], ["cashier"])
+        self.assertEqual([row["user"] for row in data["report_assignments"]], ["cashier"])
+        self.assertEqual(data["report_assignments"][0]["mode"], "Off")
 
 
 if __name__ == "__main__":

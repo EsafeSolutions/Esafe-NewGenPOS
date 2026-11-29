@@ -1,12 +1,13 @@
 <template>
   <section class="b2b-editor" :aria-label="t(draft.doctype)">
     <header class="b2b-editor-heading">
-      <div><span class="b2b-kicker">{{ t(draft.doctype) }}</span><h2>{{ draft.name || t('New draft') }}</h2></div>
+      <div><span class="b2b-kicker">{{ t(draft.is_return ? 'Credit Note' : draft.doctype) }}</span><h2>{{ draft.name || t('New draft') }}</h2></div>
       <span class="b2b-status" :class="{ complete: draft.docstatus === 1, warning: dirty }">{{ dirty ? t('Unsaved changes') : t(draft.status || 'Draft') }}</span>
       <a v-if="draft.name" class="btn btn-outline" :href="deskUrl(draft.doctype, draft.name)" target="_blank" rel="noopener">{{ t('Open in ERPNext') }}</a>
       <button class="btn btn-outline" :disabled="busy" @click="emit('close')"><Icon name="close" /> {{ t('Close') }}</button>
     </header>
     <p v-if="foreign" class="b2b-notice">{{ t('Use ERPNext to edit or settle this currency. You can view and print it here.') }}</p>
+    <p v-if="draft.is_return" class="b2b-notice">{{ t('Credit note against') }} {{ draft.return_against }}. {{ t(draft.docstatus === 0 ? 'Review this draft, then submit to make the credit available. Draft credit notes do not reduce balances.' : 'Use Payments → Use credit note to allocate available credit to this customer’s invoices.') }}</p>
     <p v-if="error" class="b2b-error" role="alert">{{ error }}</p>
     <nav class="b2b-subtabs" role="tablist" :aria-label="t('Document sections')">
       <button v-for="tab in sections" :key="tab" role="tab" :aria-selected="section === tab" :class="{ active: section === tab }" @click="section = tab">{{ t(tab) }}</button>
@@ -72,7 +73,7 @@
     <div v-if="section === 'Connections'" class="b2b-editor-body">
       <div v-for="link in draft.connections || []" :key="link.doctype + link.name" class="b2b-connection"><Icon name="folder-open" /><span>{{ t(link.doctype) }}</span><button class="b2b-text-button" @click="emit('open', link)">{{ link.name }}</button></div>
       <p v-if="!draft.connections?.length" class="muted">{{ t('This is a direct document. Linked orders, deliveries, and invoices appear here when you continue the sale.') }}</p>
-      <button v-if="draft.docstatus === 1" class="btn btn-outline" @click="emit('progress', draft)">{{ t('Show sales process') }}</button>
+      <button v-if="draft.docstatus === 1 && !draft.is_return" class="btn btn-outline" @click="emit('progress', draft)">{{ t('Show sales process') }}</button>
     </div>
 
     <footer class="b2b-editor-footer">
@@ -81,12 +82,17 @@
         <label v-if="editable && options.can_edit_price" class="b2b-approval">{{ t('Discount approval passcode') }}<input v-model="passcode" type="password" autocomplete="off" :placeholder="t('If required')" /></label>
         <button v-if="editable && approvalNeeded" class="btn btn-outline" :disabled="busy" @click="approvalOpen = true"><Icon name="shield" /> {{ t('Get discount approval') }}</button>
         <button v-if="editable" class="btn btn-primary" :disabled="busy || !draft.items.length || !dirty" @click="save"><Icon name="bookmark" /> {{ busy ? t('Saving…') : t('Save draft') }}</button>
-        <button v-if="draft.name && draft.docstatus === 0 && capability.submit && !foreign" class="btn btn-primary" :disabled="busy || dirty" @click="submit"><Icon name="check" /> {{ t('Submit') }}</button>
+        <button v-if="draft.name && draft.docstatus === 0 && capability.submit && !foreign && (!draft.is_return || draft.b2b_return && options.can_return)" class="btn btn-primary" :disabled="busy || dirty || offline" @click="submit"><Icon name="check" /> {{ t('Submit') }}</button>
+        <button v-if="draft.doctype === 'Sales Invoice' && draft.docstatus === 1 && !draft.is_return && !draft.readonly && !foreign && options.can_return" class="btn btn-outline" :disabled="busy || dirty || offline" @click="returnOpen = true"><Icon name="return" /> {{ t('Return items') }}</button>
+        <button v-if="draft.is_return && draft.docstatus === 1 && options.can_pay" class="btn btn-primary" :disabled="busy || offline" @click="emit('pay', draft)">{{ t('Use credit note') }}</button>
         <button v-if="draft.name && capability.print" class="btn btn-outline" :disabled="busy || dirty || offline" @click="print"><Icon name="download" /> {{ t('Print') }}</button>
+        <template v-if="draft.name && capability.print && draft.docstatus !== 2"><button class="btn btn-outline" :disabled="busy || dirty || offline" @click="openShare()"><Icon name="upload" /> {{ t(draft.doctype === 'Sales Invoice' ? 'Share e-invoice' : 'Share document') }}</button><button class="btn btn-outline" :disabled="busy || dirty || offline" @click="openShare('pdf')">{{ t('Get PDF') }}</button><button class="btn btn-outline" :disabled="busy || dirty || offline" @click="openShare('image')">{{ t('Get image') }}</button></template>
         <template v-if="draft.docstatus === 1 && !foreign && !draft.readonly"><button v-for="target in conversionTargets" :key="target" class="btn btn-outline" :disabled="busy || offline" @click="convert(target)">{{ t('Create {document}', { document: t(target) }) }}</button><button v-if="capability.cancel && capability.amend" class="btn btn-outline" :disabled="busy || offline" @click="amend">{{ t('Cancel and amend') }}</button></template>
       </div>
     </footer>
     <PasscodeModal v-if="approvalOpen" :discount-context="approvalContext" @approved="discountApproved" @close="approvalOpen = false" />
+    <B2BShareDialog v-if="shareOpen" :doctype="draft.doctype" :name="draft.name" :profile="profile" :initial-action="shareAction" @close="shareOpen = false" />
+    <B2BReturnDialog v-if="returnOpen" :invoice="draft" :profile="profile" :offline="offline" @busy="busy = $event" @close="returnOpen = false" @created="returnCreated" />
   </section>
 </template>
 
@@ -94,6 +100,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import PasscodeModal from './PasscodeModal.vue'
+import B2BShareDialog from './B2BShareDialog.vue'
+import B2BReturnDialog from './B2BReturnDialog.vue'
 import { call } from '../api'
 import { money } from '../format'
 import { t } from '../i18n'
@@ -106,6 +114,8 @@ const emit = defineEmits(['saved', 'open', 'close', 'dirty', 'pay', 'progress', 
 const session = useSessionStore(), draft = ref({ items: [] }), dirty = ref(false), section = ref('Items'), busy = ref(false)
 const error = ref(''), itemQuery = ref(''), itemResults = ref([]), units = ref({}), passcode = ref(''), previewing = ref(false), previewCurrent = ref(false)
 const approvalOpen = ref(false), approvalRequest = ref(null)
+const shareOpen = ref(false), shareAction = ref('')
+const returnOpen = ref(false)
 const sections = ['Details', 'Items', 'Payments', 'Address & Contact', 'Terms', 'Connections']
 let itemTimer, previewTimer, attempt = null, revision = 0, itemRevision = 0
 const capability = computed(() => props.options.kinds?.[draft.value.doctype] || {})
@@ -123,9 +133,12 @@ watch(() => props.document, value => {
   revision++; clearTimeout(previewTimer)
   draft.value = JSON.parse(JSON.stringify(value)); dirty.value = !value.name; previewCurrent.value = Boolean(value.name)
   passcode.value = ''; approvalRequest.value = null; approvalOpen.value = false
+  shareOpen.value = false
+  returnOpen.value = false
   error.value = ''; emit('dirty', dirty.value); loadUnits()
 }, { immediate: true })
 watch(busy, value => emit('busy', value))
+watch(returnOpen, value => emit('dirty', Boolean(value || dirty.value)))
 
 function unitsFor(line) { return [...new Set([line.uom, ...(units.value[line.item_code]?.units || []).map(unit => unit.uom)].filter(Boolean))] }
 function warehousesFor(line) { return [...new Set([line.warehouse, ...(props.options.warehouses || [])].filter(Boolean))] }
@@ -184,11 +197,13 @@ async function save() {
 async function submit() {
   if (dirty.value) return
   await perform(async () => {
-    const result = await call('esafepos.api.b2b.submit_document', { pos_profile: props.profile, doctype: draft.value.doctype, name: draft.value.name, modified: draft.value.modified, expected_total: draft.value.grand_total }, { timeout: 60000 })
-    emit('saved', result); emit('progress', result); session.notify(t('Document submitted'))
+    const result = await call(draft.value.is_return ? 'esafepos.api.b2b_returns.submit_return' : 'esafepos.api.b2b.submit_document', { pos_profile: props.profile, ...(draft.value.is_return ? {} : {doctype:draft.value.doctype}), name: draft.value.name, modified: draft.value.modified, expected_total: draft.value.is_return ? Math.abs(draft.value.grand_total) : draft.value.grand_total }, { timeout: 60000 })
+    emit('saved', result); if(!result.is_return)emit('progress', result); session.notify(t(result.is_return ? 'Credit note submitted. Credit is ready to allocate.' : 'Document submitted'))
   })
 }
 async function print() { await perform(() => printB2BDocument(draft.value.doctype, draft.value.name)) }
+function openShare(action = '') { shareAction.value = action; shareOpen.value = true }
+function returnCreated(doc) { returnOpen.value = false; busy.value = false; emit('saved', doc); session.notify(t('Credit note draft saved. Review and submit it to make credit available.')) }
 function discountApproved(approval){passcode.value=approval.passcode||'';approvalRequest.value=approval.request||null;approvalOpen.value=false;changed()}
 async function convert(target) {
   await perform(async () => {

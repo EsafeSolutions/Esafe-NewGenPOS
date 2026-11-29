@@ -282,7 +282,10 @@ def can_open_register(user=None):
 def can_see_sales_by_person(user=None):
     """The sales by salesperson report, with each person's commission. Nobody
     but a manager until a shop names someone."""
-    return allowed(SALES_BY_PERSON, user)
+    from esafepos.report_permissions import decision
+
+    choice = decision("salespeople", user)
+    return allowed(SALES_BY_PERSON, user) if choice is None else choice
 
 
 def can_see_system_check(user=None):
@@ -316,17 +319,26 @@ def can_set_customer_credit(user=None):
 def can_see_sales_reports(user=None):
     """The sales and cash summary in Insights. Nobody but a manager until a shop
     names someone."""
-    return allowed(SALES_REPORTS, user)
+    from esafepos.report_permissions import decision
+
+    choices = [decision(key, user) for key in ("summary", "products", "customers", "outlets")]
+    return allowed(SALES_REPORTS, user) if all(choice is None for choice in choices) else any(choices)
 
 
 def can_see_cashier_report(user=None):
     """How each cashier did, in Insights. Nobody but a manager until a shop
     names someone."""
-    return allowed(CASHIER_REPORT, user)
+    from esafepos.report_permissions import decision
+
+    choice = decision("cashiers", user)
+    return allowed(CASHIER_REPORT, user) if choice is None else choice
 
 
 def can_see_profit(user=None):
     """What the goods cost and the profit on them, in Insights (the Profit tab,
     and the cost columns of Products). Nobody but a manager until a shop names
     someone."""
-    return allowed(PROFIT, user)
+    from esafepos.report_permissions import decision
+
+    choice = decision("profit", user)
+    return allowed(PROFIT, user) if choice is None else choice

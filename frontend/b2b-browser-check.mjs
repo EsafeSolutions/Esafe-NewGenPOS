@@ -7,6 +7,8 @@ import { createServer } from 'vite'
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || './.label-test-tools/node_modules/playwright/index.mjs')
 const root = path.dirname(fileURLToPath(import.meta.url)), output = path.join(root, '../docs/screenshots/b2b')
 await mkdir(output, { recursive: true })
+const returnOutput = path.join(root, '../docs/screenshots/b2b-returns')
+await mkdir(returnOutput, {recursive:true})
 const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
 #app{display:flex;flex-direction:column}.check-header{height:48px;flex-shrink:0;background:var(--pos-blue);color:white;padding:0 18px;display:flex;align-items:center;gap:20px;font-weight:700;font-size:13px}.check-header span:last-child{margin-left:auto}.check-main{display:flex;flex:1;min-height:0}.check-rail{width:48px;flex-shrink:0;background:var(--card-bg);border-right:1px solid var(--border);display:flex;align-items:center;flex-direction:column;gap:24px;padding-top:20px;color:var(--text-muted)}@media(max-width:650px){.check-rail{display:none}.check-header{font-size:11px;padding:0 12px;gap:10px}.check-header span:last-child{display:none}}
 </style></head><body><div id="app"></div><script type="module">
@@ -24,13 +26,18 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
 page.setDefaultTimeout(15000)
 const errors = [], calls = [], docs = new Map(), cheques = [], receipts = [], nativePayments = []
 let count = 0, failSave = false, permissions = true, receiptCount = 0, staleSubmit = false
+let failReturnResponse = false
+const returnRequests = new Map()
 const customer = { name: 'CUST-001', customer_name: 'Weerakoon Farm Supplies', mobile_no: '0771234567' }
 const kinds = ['Quotation', 'Sales Order', 'Delivery Note', 'Sales Invoice']
 const opts = () => ({company:'Weerakoon Agro',currency:'LKR',today:'2026-11-27',warehouse:'Stores - WA',warehouses:['Stores - WA','Main warehouse - WA'],kinds:Object.fromEntries(kinds.map(kind=>[kind,Object.fromEntries(['read','create','write','submit','cancel','amend','print'].map(key=>[key,true]))])),can_pay:permissions,can_cheque:permissions,can_statement:true,can_edit_price:permissions,can_change_rate:permissions,can_create_customer:true,can_edit_customer:true,payment_modes:[{name:'Cash',type:'Cash',account:'Cash - WA'},{name:'Bank Transfer',type:'Bank',account:'Commercial Bank - WA'},{name:'Cheque',type:'Bank',account:'Commercial Bank - WA'}],payment_terms:['30 days'],terms_templates:['Standard selling terms']})
 const savedInvoice = {doctype:'Sales Invoice',name:'INV-OLD',customer:'CUST-001',customer_name:customer.customer_name,currency:'LKR',docstatus:1,status:'Unpaid',posting_date:'2026-11-20',due_date:'2026-11-25',grand_total:10000,outstanding_amount:10000,modified:'1',items:[{name:'OLD-LINE',item_code:'00001',item_name:'[Super Feed] Layer Pallet',qty:1,uom:'50 kg Pack',warehouse:'Stores - WA',base_rate:10000,rate:10000,amount:10000,discount_method:'Percent',discount_value:0}]}
 docs.set(savedInvoice.name,savedInvoice)
+const returnSource = {...structuredClone(savedInvoice),name:'INV-PAID-RETURN',status:'Paid',outstanding_amount:0,grand_total:3000,items:[{...structuredClone(savedInvoice.items[0]),name:'PAID-LINE',qty:3,rate:1000,base_rate:1000,price_list_rate:1000,amount:3000}]}
+docs.set(returnSource.name,returnSource)
 const account = () => ({currency:'LKR',outstanding:[...docs.values()].filter(row=>row.doctype==='Sales Invoice'&&row.docstatus===1).reduce((sum,row)=>sum+row.outstanding_amount,0),overdue:10000,invoices:[...docs.values()].filter(row=>row.doctype==='Sales Invoice'&&row.docstatus===1&&row.outstanding_amount>0).map(row=>({...row,debit_to:'Debtors - WA'})),advances:[{doctype:'Payment Entry',name:'ADV-001',amount:2000,posting_date:'2026-11-01'}],advance_total:2000,pending_cheques:cheques.filter(row=>['Received','Deposited'].includes(row.status)),pending_total:cheques.filter(row=>['Received','Deposited'].includes(row.status)).reduce((sum,row)=>sum+row.amount,0),can_reconcile:true,refreshed_at:'2026-11-27 10:00'})
 function calculate(payload) { const result=structuredClone(payload);result.currency='LKR';result.customer_name=customer.customer_name;result.docstatus=0;result.status='Draft';result.items=result.items.map((row,index)=>{const base=row.manual_rate?row.base_rate:8500;const discount=row.discount_method==='Amount'?Number(row.discount_value||0):base*Number(row.discount_value||0)/100;return {...row,name:row.name||`LINE-${index}`,item_name:'[Super Feed] Layer Pallet',base_rate:base,rate:base-discount,price_list_rate:8500,discount_amount:8500-(base-discount),discount_percentage:(8500-(base-discount))/8500*100,amount:(base-discount)*Number(row.qty)}});result.net_total=result.grand_total=result.items.reduce((sum,row)=>sum+row.amount,0);result.total_taxes_and_charges=0;result.connections=[];return result }
+function creditDraft(args){const source=docs.get(args.invoice),items=args.payload.items.map(chosen=>{const sold=source.items.find(row=>row.name===chosen.name);return {...sold,qty:-chosen.qty,amount:-chosen.qty*sold.rate,sales_invoice_item:sold.name}});return {...structuredClone(source),name:undefined,docstatus:0,status:'Draft',is_return:1,return_against:source.name,readonly:true,b2b_return:true,items,posting_date:args.payload.posting_date,grand_total:items.reduce((sum,row)=>sum+row.amount,0),net_total:items.reduce((sum,row)=>sum+row.amount,0),outstanding_amount:0,connections:[{doctype:'Sales Invoice',name:source.name}]}}
 page.on('pageerror', error => errors.push(error.message))
 page.on('dialog', dialog => dialog.accept())
 await page.route('https://fonts.googleapis.com/**', route => route.abort())
@@ -39,16 +46,21 @@ await page.context().route('**/mock-print**', route=>route.fulfill({contentType:
 await page.route('**/api/method/**', async route => {
   const method=route.request().url().split('/').pop(),args=route.request().postDataJSON();calls.push({method,args});let message={}
   const refuse=async text=>route.fulfill({status:403,json:{exception:`ValidationError: ${text}`}})
-  if(method.endsWith('b2b.get_context'))message=opts()
+  if(method.endsWith('b2b.get_context'))message={...opts(),can_return:permissions,return_supported:true}
   else if(method.endsWith('search_customers'))message={items:[customer]}
   else if(method.endsWith('customer_detail'))message={...customer,stats:{},wallet:{}}
   else if(method.endsWith('customer_options'))message={addresses:[{name:'Farm billing',address_title:'Farm billing'}],contacts:[{name:'Sales contact',full_name:'Purchasing manager'}]}
-  else if(method.endsWith('customer_account'))message=account()
+  else if(method.endsWith('customer_account')){const credit_notes=[...docs.values()].filter(row=>row.is_return&&row.docstatus===1&&row.outstanding_amount<0).map(row=>({doctype:'Sales Invoice',name:row.name,amount:-row.outstanding_amount})).sort((a,b)=>a.name.localeCompare(b.name));message={...account(),credit_notes,credit_total:credit_notes.reduce((sum,row)=>sum+row.amount,0),can_apply_credit:true}}
   else if(method.endsWith('list_documents'))message={items:[...docs.values()].filter(row=>row.doctype===args.doctype&&(!args.status||row.docstatus==={Draft:0,Submitted:1,Cancelled:2}[args.status])),has_more:false}
   else if(method.endsWith('get_document'))message=docs.get(args.name)
   else if(method.endsWith('search_items'))message=[{name:'00001',item_name:'[Super Feed] Layer Pallet',stock_uom:'50 kg Pack'}]
   else if(method.endsWith('item_units'))message={stock_uom:'Kg',units:[{uom:'Kg',conversion_factor:1},{uom:'50 kg Pack',conversion_factor:50}]}
   else if(method.endsWith('b2b.preview'))message=calculate(args.payload)
+  else if(method.endsWith('b2b_returns.returnable_items')){const source=docs.get(args.invoice);message={currency:'LKR',today:'2026-11-27',update_stock:source.update_stock||0,items:source.items.map(row=>({...row,remaining:row.qty,has_serial_no:0,has_batch_no:0}))}}
+  else if(method.endsWith('b2b_returns.preview_return'))message=creditDraft(args)
+  else if(method.endsWith('b2b_returns.save_return')){message=returnRequests.get(args.idempotency_key);if(!message){message={...creditDraft(args),name:'CN-PARTIAL-1',modified:'1'};returnRequests.set(args.idempotency_key,message);docs.set(message.name,message)}if(failReturnResponse){failReturnResponse=false;return route.fulfill({status:503,json:{exception:'ValidationError: Acknowledgement lost; retry to recover the saved draft'}})}}
+  else if(method.endsWith('b2b_returns.submit_return')){message=docs.get(args.name);message.docstatus=1;message.status='Return';message.outstanding_amount=message.grand_total;message.modified='2'}
+  else if(method.endsWith('apply_credit_note')){const source=docs.get(args.credit_note),amount=args.allocations.reduce((sum,row)=>sum+row.amount,0);assert(amount<=-source.outstanding_amount);for(const ref of args.allocations){const target=docs.get(ref.name);assert(ref.amount<=target.outstanding_amount);target.outstanding_amount-=ref.amount}source.outstanding_amount+=amount;message={doctype:'EsafePOS B2B Settlement',name:'CREDIT-ALLOC-1',customer_name:customer.customer_name,company:'Weerakoon Agro',currency:'LKR',posting_date:'2026-11-27',collection_context:'Credit note allocation',amount,rows:[{method:'Credit note',source_doctype:'Sales Invoice',source:source.name,amount,allocations:args.allocations.map(row=>({reference_name:row.name,allocated_amount:row.amount}))}]}}
   else if(method.endsWith('save_document')){if(failSave)return refuse('Save refused; draft retained');message=calculate(args.payload);message.name=args.payload.name||`B2B-${++count}`;message.modified=String(Date.now());docs.set(message.name,message)}
   else if(method.endsWith('submit_document')){if(staleSubmit)return refuse('This draft changed elsewhere');message=docs.get(args.name);message.docstatus=1;message.status='Unpaid';message.outstanding_amount=message.grand_total;message.modified=String(Date.now())}
   else if(method.endsWith('convert_document')){const source=docs.get(args.name);message={...structuredClone(source),doctype:args.target,name:`B2B-${++count}`,docstatus:0,status:'Draft',modified:String(Date.now()),connections:[{doctype:source.doctype,name:source.name}]};docs.set(message.name,message)}
@@ -116,6 +128,59 @@ try {
   await tab('Overview').click();await page.getByRole('button',{name:'New invoice',exact:true}).waitFor();await page.screenshot({path:path.join(output,'process-desktop.png'),fullPage:true})
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(output,'process-mobile.png'),fullPage:true})
   await page.evaluate(()=>window.test.session.offline=true);assert.equal(await page.getByRole('button',{name:'New invoice',exact:true}).isDisabled(),true)
+  await page.evaluate(()=>window.test.session.offline=false)
+  await tab('Invoices').click();await page.getByRole('button',{name:returnSource.name,exact:true}).click()
+  await page.getByRole('button',{name:'Return items',exact:true}).click()
+  const returning=page.getByRole('dialog',{name:'Return invoice items',exact:true})
+  await returning.getByLabel('Return quantity PAID-LINE',{exact:true}).fill('1')
+  await returning.getByLabel('Return reason',{exact:true}).fill('Packaging damaged')
+  await returning.getByText('Step 1: choose the returned items',{exact:true}).waitFor()
+  await page.setViewportSize({width:1440,height:1050});await page.screenshot({path:path.join(returnOutput,'return-items-desktop.png'),fullPage:true})
+  await returning.getByRole('button',{name:'Review credit',exact:true}).click()
+  await returning.getByText('Step 2: review and save the credit note',{exact:true}).waitFor()
+  assert.match(await returning.locator('.b2b-return-total').innerText(),/1,000/)
+  await page.screenshot({path:path.join(returnOutput,'review-desktop.png'),fullPage:true})
+  for(const [width,height] of [[768,1024],[390,844]]){await page.setViewportSize({width,height});await returning.getByRole('button',{name:'Save credit note draft',exact:true}).scrollIntoViewIfNeeded();await page.screenshot({path:path.join(returnOutput,`review-${width}.png`),fullPage:true});assert.equal(await returning.evaluate(node=>node.scrollWidth<=node.clientWidth),true)}
+  failReturnResponse=true
+  await returning.getByRole('button',{name:'Save credit note draft',exact:true}).click()
+  await returning.getByRole('alert').filter({hasText:'Acknowledgement lost'}).waitFor()
+  const returnKey=calls.filter(row=>row.method.endsWith('save_return')).at(-1).args.idempotency_key
+  await returning.getByRole('button',{name:'Save credit note draft',exact:true}).click()
+  await page.getByRole('heading',{name:'CN-PARTIAL-1',exact:true}).waitFor()
+  assert.equal(calls.filter(row=>row.method.endsWith('save_return')).at(-1).args.idempotency_key,returnKey)
+  assert.equal(returnRequests.size,1,'lost-response retry recovers one draft')
+  assert.equal(docs.get('CN-PARTIAL-1').docstatus,0)
+  const paymentsBeforeCredit=nativePayments.length
+  await page.getByRole('button',{name:'Submit',exact:true}).click()
+  await page.getByRole('button',{name:'Use credit note',exact:true}).click()
+  await page.getByLabel('Available credit note',{exact:true}).selectOption(await page.getByLabel('Available credit note',{exact:true}).locator('option').nth(1).getAttribute('value'))
+  await page.getByLabel('Amount to apply',{exact:true}).fill('400')
+  const selectedCredit=await page.getByLabel('Available credit note',{exact:true}).inputValue()
+  docs.set('CN-OTHER',{...structuredClone(docs.get('CN-PARTIAL-1')),name:'CN-OTHER',return_against:'INV-OLD',grand_total:-100,outstanding_amount:-100})
+  await page.getByRole('button',{name:'Refresh balances',exact:true}).click()
+  await page.waitForFunction(()=>document.querySelector('select[aria-label="Available credit note"]')?.options.length===3)
+  assert.equal(await page.getByLabel('Available credit note',{exact:true}).inputValue(),selectedCredit,'refresh retains the selected credit identity')
+  assert.equal(await page.getByLabel('Amount to apply',{exact:true}).inputValue(),'400','refresh retains the reviewed allocation amount')
+  await page.getByRole('radio',{name:'Selected invoices',exact:true}).check()
+  await page.getByRole('checkbox',{name:'B2B-1',exact:true}).check()
+  await page.getByRole('spinbutton',{name:'Allocate to B2B-1',exact:true}).fill('400')
+  await page.setViewportSize({width:1440,height:1050})
+  await page.getByText('How to use a credit note',{exact:true}).click()
+  await page.screenshot({path:path.join(returnOutput,'apply-credit-desktop.png'),fullPage:true})
+  const targetBeforeCredit=docs.get('B2B-1').outstanding_amount
+  await page.getByRole('button',{name:'Apply credit note',exact:true}).click()
+  await page.getByText('CREDIT-ALLOC-1 · Credit note allocation',{exact:true}).waitFor()
+  assert.equal(docs.get('B2B-1').outstanding_amount,targetBeforeCredit-400)
+  assert.equal(docs.get('CN-PARTIAL-1').outstanding_amount,-600,'unused credit stays available')
+  assert.equal(returnSource.outstanding_amount,0,'paid original invoice remains paid')
+  assert.equal(nativePayments.length,paymentsBeforeCredit,'credit allocation does not collect cash')
+  await page.waitForFunction(()=>document.querySelector('select[aria-label="Available credit note"]')?.selectedOptions[0]?.textContent.includes('600.00'))
+  assert.equal(await page.getByLabel('Amount to apply',{exact:true}).inputValue(),'0','refresh does not prefill another credit allocation')
+  await page.screenshot({path:path.join(returnOutput,'allocation-receipt-desktop.png'),fullPage:true})
+  await tab('Invoices').click();await page.getByRole('button',{name:returnSource.name,exact:true}).click()
+  await page.evaluate(()=>window.test.session.offline=true)
+  assert.equal(await page.getByRole('button',{name:'Return items',exact:true}).isDisabled(),true)
+  await page.evaluate(()=>window.test.session.offline=false)
   permissions=false
   await page.reload({waitUntil:'networkidle'})
   await page.locator('#b2b-customer').fill('farm');await page.getByRole('button',{name:/Weerakoon Farm Supplies/}).click()
@@ -124,5 +189,6 @@ try {
   assert.equal(await page.getByRole('spinbutton',{name:'Line discount',exact:true}).isDisabled(),true)
   await tab('Payments').first().click();assert.equal(await page.getByRole('button',{name:'Confirm settlement',exact:true}).isDisabled(),true)
   assert.equal(errors.length,0,errors.join('\n'))
-  console.log('B2B browser checks passed: drafts, discounts, retry/stale guards, submission, native print, split settlement, cheque lifecycle, statement PDF, quote/order mapping, responsive layouts, offline and permission controls.')
-} finally { if(errors.length)console.error(errors);await browser.close();await server.close() }
+  console.log('B2B browser checks passed: existing sales/settlement/cheque/statement flows, partial return of a paid invoice, guided draft/review/submission, lost-response recovery, partial credit allocation to another invoice, unused credit retention, no cash collection, responsive guides and offline/permission controls.')
+} catch(error){console.error(error);console.error(await page.locator('body').innerText().catch(()=>''));throw error}
+finally { if(errors.length)console.error(errors);await browser.close();await Promise.race([server.close(),new Promise(resolve=>setTimeout(resolve,3000))]) }

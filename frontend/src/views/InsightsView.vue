@@ -19,7 +19,8 @@
     </div>
     <div class="workspace-content insights">
 
-    <SummaryPanel v-if="active === 'summary'" />
+    <div v-if="!tabs.length" class="state-card" role="status"><ChartMark /><h2>{{ t('Insights access is off') }}</h2><p class="muted">{{ t('Ask a manager to allow the reports you need.') }}</p></div>
+    <SummaryPanel v-else-if="active === 'summary'" />
     <ProductsPanel v-else-if="active === 'products'" />
     <ProfitPanel v-else-if="active === 'profit'" />
     <CustomerReportPanel v-else-if="active === 'customers'" />
@@ -82,19 +83,20 @@ import ProductsPanel from '../components/ProductsPanel.vue'
 import ProfitPanel from '../components/ProfitPanel.vue'
 import CustomerReportPanel from '../components/CustomerReportPanel.vue'
 import OutletsPanel from '../components/OutletsPanel.vue'
+import { reportAllowed } from '../insightsAccess'
 
 const session = useSessionStore()
 const tabs = computed(() =>
   [
     // The reports of 0.62.0 first: they need no other app.
-    session.permissions.sales_reports && { key: 'summary', label: 'Sales summary' },
-    session.permissions.sales_reports && { key: 'products', label: 'Products' },
-    session.permissions.profit_report && { key: 'profit', label: 'Profit' },
-    session.permissions.sales_reports && { key: 'customers', label: 'Customers' },
-    session.permissions.sales_reports && { key: 'outlets', label: 'Outlets' },
-    session.permissions.cashier_report && { key: 'cashiers', label: 'Cashiers' },
-    session.permissions.insights && { key: 'dashboard', label: 'Sales dashboard' },
-    session.permissions.sales_by_person &&
+    reportAllowed(session.permissions, 'summary') && { key: 'summary', label: 'Sales summary' },
+    reportAllowed(session.permissions, 'products') && { key: 'products', label: 'Products' },
+    reportAllowed(session.permissions, 'profit') && { key: 'profit', label: 'Profit' },
+    reportAllowed(session.permissions, 'customers') && { key: 'customers', label: 'Customers' },
+    reportAllowed(session.permissions, 'outlets') && { key: 'outlets', label: 'Outlets' },
+    reportAllowed(session.permissions, 'cashiers') && { key: 'cashiers', label: 'Cashiers' },
+    reportAllowed(session.permissions, 'dashboard') && { key: 'dashboard', label: 'Sales dashboard' },
+    reportAllowed(session.permissions, 'salespeople') &&
       session.settings.enable_sales_commissions !== 0 &&
       (session.settings.salesperson_mode || 'Optional') !== 'Off' && { key: 'salespeople', label: 'Salespeople' },
   ].filter(Boolean)
@@ -108,15 +110,16 @@ const activeLabel = computed(() => tabs.value.find(tab => tab.key === active.val
 let dashboardLoaded = false
 
 function pick(key) {
-  active.value = key
+  active.value = tabs.value.some(tab => tab.key === key) ? key : null
   if (sectionMenuOpen.value) sectionMenuToggle.value?.focus()
   sectionMenuOpen.value = false
   try {
-    localStorage.setItem(TAB_KEY, key)
+    if (active.value) localStorage.setItem(TAB_KEY, active.value)
+    else localStorage.removeItem(TAB_KEY)
   } catch {
     /* private window or blocked storage: the default tab next time */
   }
-  if (key === 'dashboard' && !dashboardLoaded) {
+  if (active.value === 'dashboard' && !dashboardLoaded) {
     dashboardLoaded = true
     load()
   }
@@ -124,8 +127,9 @@ function pick(key) {
 
 watch(tabs, (available) => {
   if (active.value && !available.some((tab) => tab.key === active.value)) {
-    pick(available[0]?.key || 'dashboard')
+    pick(available[0]?.key || null)
   }
+  if (!available.some(tab => tab.key === 'dashboard')) { info.value = null; dashboardLoaded = false }
 })
 
 const loading = ref(true)
@@ -268,7 +272,8 @@ async function create() {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
+  await session.refreshReportAccess().catch(() => {})
   let saved = null
   try {
     saved = localStorage.getItem(TAB_KEY)
@@ -276,7 +281,7 @@ onMounted(() => {
     saved = null
   }
   const keys = tabs.value.map((x) => x.key)
-  pick(keys.includes(saved) ? saved : keys[0] || 'dashboard')
+  pick(keys.includes(saved) ? saved : keys[0] || null)
 })
 </script>
 

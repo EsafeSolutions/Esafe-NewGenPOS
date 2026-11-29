@@ -61,7 +61,22 @@ def enabled():
 
 
 def can_see_sales_reports(user=None):
-    return enabled() and permissions.can_see_sales_reports(user)
+    return any(can_see_report(key, user) for key in ("summary", "products", "customers", "outlets"))
+
+
+def can_see_report(key, user=None):
+    if not enabled():
+        return False
+    if key == "profit":
+        return permissions.can_see_profit(user)
+    if key == "cashiers":
+        return permissions.can_see_cashier_report(user)
+    if key not in ("summary", "products", "customers", "outlets"):
+        return False
+    from esafepos.report_permissions import decision
+
+    choice = decision(key, user)
+    return permissions.allowed(permissions.SALES_REPORTS, user) if choice is None else choice
 
 
 def can_see_cashier_report(user=None):
@@ -70,6 +85,26 @@ def can_see_cashier_report(user=None):
 
 def can_see_profit(user=None):
     return enabled() and permissions.can_see_profit(user)
+
+
+def access_permissions():
+    """Current user's report flags, shared by bootstrap and live UI refresh."""
+    from esafepos.api import insights, salespeople
+    from esafepos.features import enabled as feature_enabled
+
+    reports = {key: bool(can_see_report(key)) for key in ("summary", "products", "profit", "customers", "outlets", "cashiers")}
+    reports["dashboard"] = bool(insights.can_view())
+    reports["salespeople"] = bool(feature_enabled("enable_sales_commissions") and salespeople.mode() != "Off"
+                                  and permissions.can_see_sales_by_person())
+    return {"insights_reports": reports, "view_insights": any(reports.values()),
+            "sales_reports": any(reports[key] for key in ("summary", "products", "customers", "outlets")),
+            "cashier_report": reports["cashiers"], "profit_report": reports["profit"],
+            "insights": reports["dashboard"], "sales_by_person": reports["salespeople"]}
+
+
+@frappe.whitelist()
+def access():
+    return access_permissions()
 
 
 def _period(from_date, to_date):
@@ -339,7 +374,7 @@ def sales_summary(from_date: str | None = None, to_date: str | None = None, pos_
     """Sales, returns, tax, payments and the cash counted at the close, over a
     period, for one outlet or every outlet of a company. Day by day over a
     longer period, hour by hour over one day."""
-    if not can_see_sales_reports():
+    if not can_see_report("summary"):
         frappe.throw(_("You're not allowed to see the sales reports."), frappe.PermissionError)
     start, end, outlets, company, ccy = _context(from_date, to_date, pos_profile, company, outlet)
     invoices = _invoices(outlets, start, end)
@@ -599,7 +634,7 @@ def products(from_date: str | None = None, to_date: str | None = None, pos_profi
     """What sold over a period: by item, item group, brand, the item a variant
     belongs to, and each variant attribute's values. Net sales before tax; the
     cost, gross profit and margin too for whoever may see the profit."""
-    if not can_see_sales_reports():
+    if not can_see_report("products"):
         frappe.throw(_("You're not allowed to see the sales reports."), frappe.PermissionError)
     start, end, outlets, company, ccy = _context(from_date, to_date, pos_profile, company, outlet)
     lines = _lines(outlets, start, end)
@@ -702,7 +737,7 @@ def customers(from_date: str | None = None, to_date: str | None = None, pos_prof
     """Who bought over a period: how many named customers, how many came back,
     how many are new, the average basket and how often they buy, the best and
     the most recent ones, and what walk-in sales came to beside them."""
-    if not can_see_sales_reports():
+    if not can_see_report("customers"):
         frappe.throw(_("You're not allowed to see the sales reports."), frappe.PermissionError)
     start, end, outlets, company, ccy = _context(from_date, to_date, pos_profile, company, outlet)
     invoices = _invoices(outlets, start, end)
@@ -771,7 +806,7 @@ def outlets(from_date: str | None = None, to_date: str | None = None, pos_profil
     short, the stock in its warehouses and how many items there are at or below
     their reorder level, its best selling items, and each of its registers with
     its own sales and shifts."""
-    if not can_see_sales_reports():
+    if not can_see_report("outlets"):
         frappe.throw(_("You're not allowed to see the sales reports."), frappe.PermissionError)
     start, end, chosen, company, ccy = _context(from_date, to_date, pos_profile, company, outlet)
     from esafepos import outlets as outlet_groups

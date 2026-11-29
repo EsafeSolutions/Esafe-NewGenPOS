@@ -12,11 +12,14 @@
           <label><span>{{ t('Access level') }}</span><select v-model="row.access_level" :aria-label="t('Access level') + ' ' + row.user"><option v-for="level in data.levels" :key="level" :value="level">{{ t(level) }}</option></select></label>
           <label v-if="row.access_level === 'Custom'"><span>{{ t('Custom profile') }}</span><select v-model="row.access_profile" :aria-label="t('Custom profile') + ' ' + row.user"><option value="">{{ t('Choose profile') }}</option><option v-for="profile in data.profiles" :key="profile.name" :value="profile.name">{{ profile.name }}</option></select></label>
           <button class="btn btn-primary" :disabled="!!busy || row.access_level === 'Custom' && !row.access_profile" @click="saveUser(row)">{{ busy === row.user ? t('Saving…') : t('Save user') }}</button>
+          <button v-if="data.report_management_available" type="button" class="btn btn-outline" :disabled="!!busy" @click="reportUser = row.user">{{ t('Insights & reports') }}</button>
           <label v-if="data.can_manage_logins"><span>{{ t('Concurrent logins') }}</span><input type="number" min="1" max="20" v-model.number="row.simultaneous_sessions" :aria-label="t('Concurrent logins') + ' ' + row.user" /></label>
           <button v-if="data.can_manage_logins" class="btn btn-outline" :disabled="!!busy" @click="saveLogins(row)">{{ t('Save login limit') }}</button>
         </div>
         <p v-if="!filteredUsers.length" class="muted">{{ t('No users match') }}</p>
       </div>
+      <UserInsightsAccess v-if="data.report_management_available" :management="data" :selected-user="reportUser" @saved="reportSaved" @refresh="load" />
+      <p v-else-if="data.report_management_available === false" class="muted small">{{ t('Run site migration to manage Insights access for each user.') }}</p>
       <div class="access-heading profile-heading"><h3>{{ t('Custom access profiles') }}</h3><button class="btn btn-outline" :disabled="!!busy" @click="editProfile()">{{ t('Create profile') }}</button></div>
       <div class="profile-list"><button v-for="profile in data.profiles" :key="profile.name" class="btn btn-outline" :disabled="!!busy" @click="editProfile(profile)">{{ profile.name }}</button></div>
       <form v-if="editor" class="profile-editor" @submit.prevent="saveProfile">
@@ -37,8 +40,13 @@ import { computed, onMounted, ref } from 'vue'
 import { call } from '../api'
 import { useSessionStore } from '../stores/session'
 import { t } from '../i18n'
+import UserInsightsAccess from './UserInsightsAccess.vue'
 const session = useSessionStore()
 const data = ref(null), users = ref([]), search = ref(''), loading = ref(false), busy = ref(''), error = ref(''), editor = ref(null)
+const reportUser = ref('')
+function reportSaved(saved) {
+  data.value.report_assignments = [...data.value.report_assignments.filter(row => row.user !== saved.user), saved]
+}
 const filteredUsers = computed(() => users.value.filter(row => `${row.user} ${row.full_name || ''}`.toLowerCase().includes(search.value.toLowerCase())))
 async function load() {
   loading.value = true; error.value = ''

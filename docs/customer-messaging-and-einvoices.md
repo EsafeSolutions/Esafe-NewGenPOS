@@ -1,5 +1,11 @@
 # Customer messaging and e-invoices
 
+For B2B invoices, quotations/orders/delivery notes and payment receipts, use the
+[B2B sharing controls](b2b-module.md#e-invoices-whatsapp-and-customer-files).
+Those customer documents include current outstanding/credit/cheque balances,
+30-day customer links, PDF/PNG downloads and tablet WhatsApp file sharing.
+The POS receipt/provider workflow described below remains separate.
+
 ESAFE POS supplies the customer `/einvoice` page using the existing ERPNext POS
 Invoice or Sales Invoice. This customer invoice page does not require another
 ERPNext module. The reported **500: error building this page** was reproduced:

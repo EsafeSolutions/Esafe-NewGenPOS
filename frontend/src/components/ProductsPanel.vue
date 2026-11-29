@@ -36,14 +36,14 @@
         <template v-else-if="view === 'attribute'">
           <section v-for="a in report.attributes" :key="a.attribute" class="block">
             <h3 class="block-title"><bdi>{{ a.attribute }}</bdi></h3>
-            <ProductRows :rows="a.values" :head="t('Value')" :with-profit="report.with_profit" :currency="report.currency" />
+            <ProductRows :rows="a.values" :head="t('Value')" :with-profit="withProfit" :currency="report.currency" />
           </section>
         </template>
-        <ProductRows v-else :rows="rows" :head="headLabel" :with-profit="report.with_profit" :currency="report.currency" :detail="view === 'item'" />
+        <ProductRows v-else :rows="rows" :head="headLabel" :with-profit="withProfit" :currency="report.currency" :detail="view === 'item'" />
         <p v-if="view === 'item' && report.items_total > report.items.length" class="muted small note">
           {{ t('The {shown} best selling of {count} items.', { shown: report.items.length, count: report.items_total }) }}
         </p>
-        <p v-if="report.with_profit" class="muted small note">
+        <p v-if="withProfit" class="muted small note">
           {{ t('Cost is what ERPNext booked for the goods when the sale was posted, a bundle through its components. Until a shift closes it is estimated at the valuation rate.') }}
         </p>
       </template>
@@ -58,10 +58,12 @@ import ReportFilters from './ReportFilters.vue'
 import ProductRows from './ProductRows.vue'
 import { call } from '../api'
 import { t } from '../i18n'
+import { authorizeReportExport, reportAllowed } from '../insightsAccess'
 import { useSessionStore } from '../stores/session'
 
 const session = useSessionStore()
 const report = ref(null)
+const withProfit = computed(() => Boolean(report.value?.with_profit && reportAllowed(session.permissions, 'profit')))
 const loading = ref(false)
 const error = ref('')
 const view = ref('item')
@@ -97,19 +99,22 @@ async function load(args) {
   }
 }
 
-function download() {
+async function download() {
+  if (!await authorizeReportExport(session, 'products')) return
+  await load()
+  if (!report.value) return
   const r = report.value
   const cell = (v) => {
     const text = String(v ?? '')
     return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text
   }
   const head = [headLabel.value || t('Value'), t('Sold'), t('Returned'), t('Net quantity'), t('Net sales')]
-  if (r.with_profit) head.push(t('Cost'), t('Gross profit'), t('Gross margin'))
+  if (withProfit.value) head.push(t('Cost'), t('Gross profit'), t('Gross margin'))
   const lines = [head.map(cell).join(',')]
   const list = view.value === 'attribute' ? r.attributes.flatMap((a) => a.values.map((v) => ({ ...v, label: `${a.attribute}: ${v.label}` }))) : rows.value
   for (const x of list) {
     const row = [x.label || '', x.sold, x.returned, x.qty, x.net]
-    if (r.with_profit) row.push(x.cost, x.profit, x.margin ?? '')
+    if (withProfit.value) row.push(x.cost, x.profit, x.margin ?? '')
     lines.push(row.map(cell).join(','))
   }
   const blob = new Blob([String.fromCharCode(0xfeff) + lines.join('\n')], { type: 'text/csv;charset=utf-8' })

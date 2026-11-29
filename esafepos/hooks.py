@@ -74,11 +74,13 @@ scheduler_events = {
 # runtime. It returns at once unless a demo run has set
 # frappe.flags.esafepos_demo_stamp, so a real sale is never touched.
 has_permission = {
+    "EsafePOS User Report Access": "esafepos.report_permissions.has_permission",
     "EsafePOS HR Payroll Batch": "esafepos.hr_setup.has_permission",
     "EsafePOS B2B Settlement": "esafepos.b2b_setup.has_permission",
     "EsafePOS Customer Cheque": "esafepos.b2b_setup.has_permission",
 }
 permission_query_conditions = {
+    "EsafePOS User Report Access": "esafepos.report_permissions.query_conditions",
     "EsafePOS HR Payroll Batch": "esafepos.hr_setup.query_conditions",
     "EsafePOS B2B Settlement": "esafepos.b2b_setup.query_conditions",
     "EsafePOS Customer Cheque": "esafepos.b2b_setup.query_conditions",
@@ -99,7 +101,8 @@ doc_events = {
         "on_cancel": "esafepos.api.catalog_sync.changed",
     },
     "Sales Invoice": {
-        "on_submit": "esafepos.api.catalog_sync.changed",
+        "before_submit": "esafepos.api.b2b_returns.validate_return",
+        "on_submit": ["esafepos.api.catalog_sync.changed", "esafepos.api.b2b_returns.consume_approval"],
         "on_cancel": "esafepos.api.catalog_sync.changed",
         "before_cancel": "esafepos.loyalty_change.cancel_invoice",
         "before_insert": [
@@ -130,5 +133,6 @@ page_renderer = ["esafepos.service_worker.ServiceWorkerPage"]
 # The POS single-page app is served at /pos (see esafepos/www/pos.py).
 # All sub-paths resolve to the same page; the frontend uses a hash router.
 website_route_rules = [
+    {"from_route": "/b2b-invoice", "to_route": "b2b_invoice"},
     {"from_route": "/pos/<path:app_path>", "to_route": "pos"},
 ]

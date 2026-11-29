@@ -180,6 +180,7 @@ import Icon from './Icon.vue'
 import ReportFilters from './ReportFilters.vue'
 import { call } from '../api'
 import { t } from '../i18n'
+import { authorizeReportExport } from '../insightsAccess'
 import { money, shortTime } from '../format'
 import { useSessionStore } from '../stores/session'
 
@@ -226,7 +227,10 @@ async function load(args) {
 
 // A spreadsheet of the figures on screen. The byte order mark lets Excel read
 // Arabic right.
-function download() {
+async function download() {
+  if (!await authorizeReportExport(session, 'summary')) return
+  await load()
+  if (!report.value) return
   const r = report.value
   const cell = (v) => {
     const text = String(v ?? '')

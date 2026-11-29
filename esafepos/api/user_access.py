@@ -47,11 +47,64 @@ def get_access_management():
         profiles.append({"name": doc.name, "base_level": doc.base_level, "modified": str(doc.modified),
                          "capabilities": [{"capability": r.capability, "allowed": r.allowed} for r in doc.get("capabilities") or []]})
     visible = {row.name for row in users}
+    from esafepos import report_permissions
+
+    reports_ready = bool(frappe.db.table_exists(report_permissions.DOCTYPE))
+    report_assignments = []
+    if reports_ready:
+        for user in sorted(visible):
+            choice = report_permissions.policy(user)
+            report_assignments.append({"user": user, **choice, "revision": report_permissions.revision(choice)})
     return {"users": users, "levels": user_access.LEVELS, "capabilities": user_access.CAPABILITIES,
+            "report_management_available": reports_ready,
+            "report_modes": report_permissions.MODES,
+            "report_options": [{"key": key, "label": label} for key, label in report_permissions.REPORTS],
+            "report_assignments": report_assignments,
             "can_manage_logins": logins_supported and bool(frappe.has_permission("User", "write")),
             "presets": {name: sorted(caps) for name, caps in user_access.PRESETS.items()}, "profiles": profiles,
             "assignments": [{"user": r.user, "access_level": r.access_level, "access_profile": r.get("access_profile") or ""}
                             for r in settings.get("user_access_levels") or [] if r.user in visible]}
+
+
+@frappe.whitelist(methods=["POST"])
+def save_user_reports(user: str, access_mode: str, reports: list | str, expected_revision: str):
+    """Set one person's Insights access independently of their POS level."""
+    _require_admin()
+    _check_user(user)
+    from esafepos import report_permissions
+
+    if not frappe.db.table_exists(report_permissions.DOCTYPE):
+        frappe.throw(_("Run site migration before managing Insights access."))
+    if isinstance(reports, str):
+        try:
+            reports = json.loads(reports)
+        except (TypeError, ValueError):
+            frappe.throw(_("Choose a valid list of reports."))
+    if access_mode not in report_permissions.MODES or not isinstance(reports, list) or len(reports) > len(report_permissions.KEYS):
+        frappe.throw(_("Choose a valid Insights option and report list."))
+    if any(not isinstance(key, str) or key not in report_permissions.KEYS for key in reports) or len(set(reports)) != len(reports):
+        frappe.throw(_("Choose each supported report only once."))
+    # Serializes first creation and concurrent edits without locking other users.
+    frappe.db.sql("select name from tabUser where name=%s for update", user)
+    frappe.db.sql("select name from `tabEsafePOS User Report Access` where name=%s for update", user)
+    current = report_permissions.policy(user, fresh=True)
+    if not expected_revision or expected_revision != report_permissions.revision(current):
+        frappe.throw(_("This user's Insights access changed. Refresh before saving."))
+    if frappe.db.exists(report_permissions.DOCTYPE, user):
+        doc = frappe.get_doc(report_permissions.DOCTYPE, user)
+    else:
+        doc = frappe.new_doc(report_permissions.DOCTYPE)
+        doc.user = user
+    doc.access_mode = access_mode
+    for key in report_permissions.KEYS:
+        doc.set("report_" + key, int(access_mode == "Selected reports" and key in reports))
+    doc.save()
+    frappe.clear_document_cache(report_permissions.DOCTYPE, user)
+    saved = {"mode": access_mode, "reports": sorted(reports) if access_mode == "Selected reports" else []}
+    from esafepos.api import audit
+
+    audit.log("POS Insights access changed", detail="{0}: {1}; {2}".format(user, access_mode, ", ".join(saved["reports"])))
+    return {"saved": True, "user": user, **saved, "revision": report_permissions.revision(saved)}
 
 
 @frappe.whitelist(methods=["POST"])

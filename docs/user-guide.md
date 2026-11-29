@@ -1769,6 +1769,20 @@ server checks the outlet's switch and the rule again on every sale, and a hold
 takes a price other than the list's only from someone who may give it. An item
 with no price at all (US$0.00) can be sold this way.
 
+### Insights access for each employee or cashier
+
+In **Settings → General → Approvals and access**, open **Insights & reports** beside a user, or use the **Insights and report restrictions** section below the user list.
+
+- **Turn Insights off** immediately saves an Off policy for the selected user. It hides Insights and blocks all POS Insights report requests and exports.
+- **Selected reports** lets you allow **Sales summary**, **Products**, **Profit**, **Customers**, **Outlets**, **Cashiers**, **Sales dashboard**, and **Salespeople** separately. Check the reports needed and choose **Save report access**. A cashier can receive specific POS reports without changing their POS access level or ERPNext roles.
+- **Use existing permissions** restores the previous role, access-profile and report-action rules. Existing users keep those rules until you save a per-user choice.
+
+Only ERPNext **System Manager** or **EsafePOS Manager** users with Settings write permission may change these choices, and they may manage only users within their company scope. A POS Manager preset alone cannot change access. Administrator remains managed in ERPNext. An explicit per-user Off or selection also limits normal manager users' POS Insights reports; their ERP permissions are unchanged.
+
+Per-user choices replace legacy POS report grants while site switches and company/outlet restrictions still apply. **Sales dashboard** additionally requires manager access and the separate reporting app's permission. Leaving **Profit** unchecked removes cost and margin columns from Products, including cached views and CSVs. Report exports recheck access and reload the selected report before downloading. Connected tills refresh report permissions when focused and every 30 seconds; report APIs enforce the current choice on each request. These controls do not change access to native ERPNext reports.
+
+Run site migration after deployment to create **EsafePOS User Report Access**. Each user has one independently saved record; changing a POS access level does not remove report restrictions. Native ERP form and list permissions enforce the same manager/company boundaries.
+
 ### Who can do what (Settings → General → Approvals and permissions)
 
 ERPNext roles decide what a person may reach. This table decides what they may
@@ -1924,6 +1938,8 @@ which both EsafePOS roles are given.
 The earlier entries below cover the shared release history inherited from the original app.
 
 ### Unreleased
+
+- **Insights restrictions per user:** Managers can turn Insights off or choose individual reports for each employee/cashier under Approvals and access. Report-specific server checks, profit-column hiding, fresh authorization before CSV downloads, and live permission refresh preserve company/outlet restrictions. Requires migration for the new per-user report-access record.
 
 - **Sales Rep Mode:** Independent Settings switches enable ERPNext automatic Pricing Rules for POS, quotations and regular invoices, plus a customer progress view for quotations, orders, deliveries, invoices, outstanding, payments and customer-linked tasks. The progress panel is read-only and adapts to phone/tablet widths. Fixed customer profiles failing when the optional invoice-origin custom field has not yet been migrated.
 - **Excess customer payments:** Cashiers may opt to keep an overpayment as customer credit. The POS applies only the selected invoice balances, posts the remainder as an unallocated receivable credit, and shows it on the customer card and payment receipt. ERPNext Payment Reconciliation can allocate that advance to a later invoice. The option is available in the responsive customer-payment form.

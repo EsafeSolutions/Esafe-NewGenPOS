@@ -26,8 +26,9 @@ def setup():
     create_custom_fields(fields, update=True)
     with open(frappe.get_app_path("esafepos", "templates", "print_formats", "b2b.html"), encoding="utf-8") as source:
         template = source.read()
-    for kind in ("Quotation", "Sales Order", "Delivery Note", "Sales Invoice"):
-        name = "ESAFE B2B " + kind
+    formats = [(kind, "ESAFE B2B " + kind) for kind in ("Quotation", "Sales Order", "Delivery Note", "Sales Invoice")]
+    formats.append(("Sales Invoice", "ESAFE B2B Credit Note"))
+    for kind, name in formats:
         if not frappe.db.exists("Print Format", name):
             frappe.get_doc({"doctype": "Print Format", "name": name, "doc_type": kind, "module": "EsafePOS",
                             "standard": "No", "custom_format": 1, "print_format_type": "Jinja", "html": template}).insert(ignore_permissions=True)

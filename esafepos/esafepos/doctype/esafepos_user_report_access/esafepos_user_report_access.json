@@ -1,0 +1,28 @@
+{
+ "doctype": "DocType",
+ "name": "EsafePOS User Report Access",
+ "module": "EsafePOS",
+ "engine": "InnoDB",
+ "autoname": "field:user",
+ "track_changes": 1,
+ "field_order": ["user", "access_mode", "reports_section", "report_summary", "report_products", "report_profit", "report_customers", "reports_column", "report_outlets", "report_cashiers", "report_dashboard", "report_salespeople"],
+ "fields": [
+  {"fieldname": "user", "fieldtype": "Link", "options": "User", "label": "User", "reqd": 1, "unique": 1, "set_only_once": 1, "in_list_view": 1},
+  {"fieldname": "access_mode", "fieldtype": "Select", "label": "Insights access", "options": "Use existing permissions\nOff\nSelected reports", "default": "Use existing permissions", "reqd": 1, "in_list_view": 1, "description": "Off denies all POS Insights reports. Selected reports grants only checked POS reports; company/outlet scope and site feature switches still apply. The external Sales dashboard also requires manager and reporting-app permissions."},
+  {"fieldname": "reports_section", "fieldtype": "Section Break", "label": "Allowed reports", "depends_on": "eval:doc.access_mode=='Selected reports'"},
+  {"fieldname": "report_summary", "fieldtype": "Check", "label": "Sales summary", "default": "0"},
+  {"fieldname": "report_products", "fieldtype": "Check", "label": "Products", "default": "0"},
+  {"fieldname": "report_profit", "fieldtype": "Check", "label": "Profit", "default": "0"},
+  {"fieldname": "report_customers", "fieldtype": "Check", "label": "Customers", "default": "0"},
+  {"fieldname": "reports_column", "fieldtype": "Column Break"},
+  {"fieldname": "report_outlets", "fieldtype": "Check", "label": "Outlets", "default": "0"},
+  {"fieldname": "report_cashiers", "fieldtype": "Check", "label": "Cashiers", "default": "0"},
+  {"fieldname": "report_dashboard", "fieldtype": "Check", "label": "Sales dashboard", "default": "0"},
+  {"fieldname": "report_salespeople", "fieldtype": "Check", "label": "Salespeople", "default": "0"}
+ ],
+ "permissions": [
+  {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1},
+  {"role": "EsafePOS Manager", "read": 1, "write": 1, "create": 1, "delete": 1}
+ ],
+ "actions": [], "links": [], "states": []
+}

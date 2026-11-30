@@ -1,14 +1,14 @@
 <template>
-  <section class="items-page">
+  <section class="items-page" :class="{ 'items-page--offline': session.offline }">
     <div v-if="!session.permissions.edit_items" class="card items-card">{{ t('You do not have access to the Items editor.') }}</div>
-    <div v-else-if="session.offline" class="card items-card">{{ t('Editing items needs a connection.') }}</div>
     <template v-else>
+      <p v-if="session.offline" class="card items-card items-offline" role="status"><span>{{ t('Editing items needs a connection.') }}</span> {{ t('Your unsaved item entries are kept. Reconnect to continue saving.') }}</p>
       <div class="card items-card item-browser">
         <div class="browser-heading"><h2>{{ section === 'inventory' ? t('Inventory') : t('Item catalog') }}</h2>
-          <button v-if="options.can_create_items && section === 'details'" type="button" class="btn btn-primary" :disabled="saving || opening" @click="startCreate"><Icon name="plus" />{{ t('Add item') }}</button></div>
+          <button v-if="options.can_create_items && section === 'details'" type="button" class="btn btn-primary" :disabled="saving || opening || session.offline" @click="startCreate"><Icon name="plus" />{{ t('Add item') }}</button></div>
         <form class="item-search" @submit.prevent="searchItems()">
           <input v-model="search" :aria-label="t('Find an item')" :placeholder="t('Item name, code or barcode')" />
-          <button class="btn btn-primary" :disabled="loading">{{ t('Search') }}</button>
+          <button class="btn btn-primary" :disabled="loading || session.offline">{{ t('Search') }}</button>
         </form>
         <div class="item-filters">
           <SearchSelect v-model="group" :label="t('Category')" :options="groupOptions" @change="searchItems()" />
@@ -26,7 +26,7 @@
           <div v-else-if="!items.length" class="muted">{{ t('No products found') }}</div>
           <button v-for="item in items" :key="item.name" class="item-result"
             :class="{ selected: draft?.item_code === item.name }" :aria-pressed="draft?.item_code === item.name"
-            :disabled="saving" @click="openItem(item.name, selectedPriceList)">
+            :disabled="saving || session.offline" @click="openItem(item.name, selectedPriceList)">
             <span class="item-thumbnail"><img v-if="item.image" :src="item.image" alt="" loading="lazy" /><Icon v-else name="image" /></span>
             <span>
               <strong>{{ item.item_name }}</strong>
@@ -42,11 +42,11 @@
           </button>
         </div>
       </div>
-      <ItemCreateForm v-if="creating && section === 'details'" :options="options" @busy="saving = $event" @cancel="creating = false" @created="itemCreated" />
+      <ItemCreateForm v-if="creating" v-show="section === 'details'" :options="options" @busy="saving = $event" @cancel="creating = false" @created="itemCreated" />
       <div v-else-if="draft" class="card items-card edit-item">
         <div v-if="section === 'inventory'" class="inventory-item-heading"><h2>{{ draft.item_name }}</h2><p class="muted">{{ draft.item_code }} · {{ draft.stock_uom }}</p></div>
         <form v-show="section === 'details'" @submit.prevent="save">
-        <fieldset :disabled="saving || opening">
+        <fieldset :disabled="saving || opening || session.offline">
           <header>
             <h2>{{ draft.item_name }}</h2>
             <div class="muted">{{ [draft.item_code, draft.item_group, draft.brand].filter(Boolean).join(' · ') }}</div>
@@ -244,8 +244,10 @@ const pageSize = 50
 let activeFilters = {}
 let request = 0
 let detailRequest = 0
+let editorRequest = 0
 
 async function searchItems(append = false) {
+  if (session.offline || !session.permissions.edit_items || !session.posProfile) return
   if (append && (loading.value || !hasMore.value)) return
   if (!append) {
     activeFilters = { search: search.value, item_group: group.value, brand: brand.value,
@@ -393,6 +395,7 @@ function readImage(file) {
 }
 
 async function openItem(itemCode, priceList, keepIdentity = false) {
+  if (session.offline || !session.permissions.edit_items) return
   creating.value = false
   const id = ++detailRequest
   const name = keepIdentity && draft.value.item_name !== draft.value.originalName ? draft.value.item_name : null
@@ -498,7 +501,7 @@ function changePriceList(event) {
 }
 
 async function save() {
-  if (saving.value || draft.value?.barcodes.some((row) => row.generating)) return
+  if (session.offline || !draft.value || saving.value || draft.value.barcodes.some((row) => row.generating)) return
   request++; detailRequest++
   saving.value = true
   const item = draft.value
@@ -552,39 +555,46 @@ async function save() {
   }
 }
 
-watch(() => [session.posProfile, session.offline, session.permissions.edit_items], async ([profile, offline, allowed]) => {
+watch([() => session.posProfile, () => session.offline, () => session.permissions.edit_items, () => session.user], async ([profile, offline, allowed, user], previous = []) => {
+  const id = ++editorRequest
   detailRequest++
   request++
-  draft.value = null
-  creating.value = false
-  refinedSearch.value = ''
   opening.value = false
-  clearImage()
-  items.value = []
-  hasMore.value = false
   loading.value = false
-  options.value = {}
-  selectedPriceList.value = ''
+  // Watch scalar values: the periodic report-access refresh replaces the
+  // permissions object even when item access has not changed. A connection
+  // change also preserves the mounted form, entered values and local image.
+  if (profile !== previous[0] || allowed !== previous[2] || user !== previous[3]) {
+    draft.value = null
+    creating.value = false
+    refinedSearch.value = ''
+    clearImage()
+    items.value = []
+    hasMore.value = false
+    options.value = {}
+    selectedPriceList.value = ''
+  }
   if (!profile || offline || !allowed) return
   searchItems()
   try {
     const result = await call('esafepos.api.items.editor_options', { pos_profile: profile })
-    if (session.posProfile !== profile || session.offline) return
+    if (id !== editorRequest || session.posProfile !== profile || session.offline || !session.permissions.edit_items) return
     options.value = result
     emit('options', result)
     if (!selectedPriceList.value) {
       selectedPriceList.value = priceLists.value.find((list) => list.name === result.default_price_list)?.name ||
         priceLists.value[0]?.name || ''
     }
-    if (props.itemCode) openItem(props.itemCode, selectedPriceList.value)
+    if (props.itemCode && !creating.value && !draft.value) openItem(props.itemCode, selectedPriceList.value)
   } catch (error) {
-    session.notify(error.message, true)
+    if (id === editorRequest) session.notify(error.message, true)
   }
 }, { immediate: true })
 watch(() => props.itemCode, code => { if (code && !session.offline && session.permissions.edit_items) openItem(code, selectedPriceList.value) })
 watch(() => props.section, () => { if (!session.offline && session.permissions.edit_items) searchItems() })
 watch(() => catalog.liveRevision, refreshLiveItems)
 onBeforeUnmount(() => {
+  editorRequest++
   request++
   detailRequest++
   clearImage()
@@ -594,6 +604,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .items-page { flex: 1; min-height: 0; height: 100%; width: 100%; padding: 12px; display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: 12px; overflow: hidden; }
 .items-card { min-width: 0; padding: 16px; display: grid; gap: 12px; }
+.items-page--offline { grid-template-rows: auto minmax(0, 1fr); }
+.items-offline { grid-column: 1 / -1; margin: 0; display: block; line-height: 1.6; color: var(--text-muted); }
 .browser-heading, .result-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 .browser-heading h2 { margin: 0; font-size: 17px; }
 .result-meta .btn { padding: 7px 9px; font-size: 12px; }
@@ -653,6 +665,7 @@ onBeforeUnmount(() => {
 .unit-remove { align-self: end; }
 @media (max-width: 720px) {
   .items-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(190px, 40%) minmax(0, 1fr); padding: 8px; gap: 8px; }
+  .items-page.items-page--offline { grid-template-rows: auto minmax(150px, 32%) minmax(0, 1fr); }
   .item-browser { display: block; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
   .item-browser > * + * { margin-top: 10px; }
   .item-results { max-height: none; overflow: visible; }

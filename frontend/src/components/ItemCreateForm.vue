@@ -1,7 +1,7 @@
 <template>
   <form class="card create-item" @submit.prevent="create">
     <h2>{{ t('Add item') }}</h2>
-    <fieldset :disabled="saving">
+    <fieldset :disabled="saving || session.offline">
       <ItemIdentifierField v-model="draft.item_code" :label="t('Item code')" target="item_code" required
         :exclude="[draft.barcode]" @busy="generatingCode = $event" />
       <label>{{ t('Item name') }}<input v-model.trim="draft.item_name" required maxlength="140" /></label>

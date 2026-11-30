@@ -77,9 +77,14 @@ export function displayLayers(snapshot, liveDismissed = false) {
 }
 
 export function presentationKey(profile) { return 'esafepos-display-content:' + encodeURIComponent(profile || '') }
+const presentationCache = new Map()
+export function storePresentation(profile, value) {
+  presentationCache.set(profile || '', value)
+  try { localStorage.setItem(presentationKey(profile), JSON.stringify(value)) } catch { /* device backup remains available */ }
+}
 export function loadPresentation(profile) {
   try {
-    const saved = normalizePresentation(JSON.parse(localStorage.getItem(presentationKey(profile)) || '{}'))
+    const saved = normalizePresentation(presentationCache.get(profile || '') || JSON.parse(localStorage.getItem(presentationKey(profile)) || '{}'))
     return { ...saved, mode: saved.defaultMode, hideLive: false }
   } catch { return normalizePresentation() }
 }

@@ -56,7 +56,13 @@ try {
   till.on('pageerror', error => errors.push(error.message))
   await context.route('https://fonts.googleapis.com/**', route => route.abort())
   await context.route('https://fonts.gstatic.com/**', route => route.abort())
-  await context.route('**/api/method/**', route => route.fulfill({ json: { message: {} } }))
+  await context.route('**/api/method/**', route => {
+    const args = route.request().postDataJSON() || {}
+    const message = route.request().url().endsWith('device_settings.resolve')
+      ? { label: 'Display test device', workstation: args.workstation, print_workstation: args.print_workstation }
+      : {}
+    return route.fulfill({ json: { message } })
+  })
   // Do not rely on network playback for the embed routing checks.
   await context.route('https://www.youtube-nocookie.com/**', route => route.fulfill({ contentType: 'text/html', body: '<p>Provider player fixture</p>' }))
   await till.goto(url)
@@ -89,7 +95,7 @@ try {
   await panel.getByLabel('Closed-counter message').fill('Please use counter 2. Thank you.')
   await panel.getByLabel('Default content when the till opens').selectOption('closed')
   await panel.getByRole('button', { name: 'Save and show' }).click()
-  await panel.getByRole('status').waitFor()
+  await panel.getByText('Display preferences saved. The customer screen has been updated.', { exact: true }).waitFor()
   // Denial and unsupported browsers still open the window and offer manual placement.
   await till.evaluate(() => { window.getScreenDetails = async () => { throw new DOMException('Denied', 'NotAllowedError') } })
   const popupPromise = till.waitForEvent('popup')

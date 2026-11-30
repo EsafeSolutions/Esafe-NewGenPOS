@@ -26,6 +26,8 @@ import {
 } from '../offline'
 import { fromReceipt } from '../refund'
 import { syncFromErp } from '../theme'
+import { initializeDeviceSettings, restoreDeviceSettings } from '../deviceSettings'
+import { selectDisplayProfile } from '../customerDisplay'
 import { setOffered, t } from '../i18n'
 import { useCatalogStore } from './catalog'
 
@@ -303,6 +305,7 @@ export const useSessionStore = defineStore('session', {
 
     async bootstrap(posProfile = null) {
       this.error = null
+      if (!this.loaded || this.offline) await initializeDeviceSettings()
       // Multi-outlet users can switch outlets; remember the choice so a reload
       // keeps the same one. A stale/forbidden remembered outlet is cleared and
       // we fall back to the user's default.
@@ -320,10 +323,12 @@ export const useSessionStore = defineStore('session', {
           pos_profile: target,
         })
         this._applyBootstrap(data)
+        this._setSiteClock(data.server_now, (asked + Date.now()) / 2)
+        const display = await restoreDeviceSettings(this.posProfile)
+        if (display) selectDisplayProfile(this.posProfile)
         // Only a live answer says what the site's clock reads (the cached
         // copy's server_now is as old as the copy): read at the middle of
         // the round trip, and kept for a start without a connection.
-        this._setSiteClock(data.server_now, (asked + Date.now()) / 2)
         this.offline = false
         await kvSet('bootstrap', data)
       } catch (e) {

@@ -1,0 +1,171 @@
+"""Device API isolation, permissions and recovery; no live ERP writes."""
+import importlib
+import json
+from pathlib import Path
+import sys
+import types
+import unittest
+from unittest.mock import Mock
+from uuid import uuid4
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+fake = types.ModuleType("frappe")
+fake._ = lambda value: value
+fake.whitelist = lambda *args, **kwargs: lambda fn: fn
+fake.PermissionError = PermissionError
+fake.DuplicateEntryError = type("DuplicateEntryError", (Exception,), {})
+fake.UniqueValidationError = type("UniqueValidationError", (Exception,), {})
+fake.throw = lambda message, kind=ValueError: (_ for _ in ()).throw(kind(message))
+fake.session = types.SimpleNamespace(user="cashier@example.com")
+sys.modules["frappe"] = fake
+permissions = types.ModuleType("esafepos.api.permissions")
+permissions.assert_outlet = Mock()
+sys.modules[permissions.__name__] = permissions
+audit = types.ModuleType("esafepos.api.audit")
+audit.SETTINGS_CHANGE = "Settings change"
+audit.log = Mock()
+sys.modules[audit.__name__] = audit
+api = importlib.import_module("esafepos.api.device_settings")
+
+
+class Doc(dict):
+    def __getattr__(self, key):
+        return self.get(key)
+
+    def __setattr__(self, key, value):
+        self[key] = value
+
+
+class DeviceSettingsTests(unittest.TestCase):
+    def setUp(self):
+        self.token = str(uuid4())
+        self.doc = Doc(name="device", label="Till computer", workstation_id=str(uuid4()),
+                       print_workstation_id=str(uuid4()), device_key=api._key(self.token), recovery_hash=None,
+                       settings=json.dumps({"Till A": {"display": {"defaultMode": "closed"}}, "Till B": {"display": {"screen": "B"}}}))
+        self.doc.save = Mock()
+        self.doc.insert = Mock()
+        self.doc.check_permission = Mock()
+        fake.session.user = "cashier@example.com"
+        fake.has_permission = Mock(side_effect=lambda doctype, action: doctype == "POS Invoice")
+        fake.db = Mock()
+        fake.db.exists.return_value = True
+        fake.db.get_value.return_value = "device"
+        fake.get_doc = Mock(return_value=self.doc)
+        permissions.assert_outlet.reset_mock(side_effect=True)
+        audit.log.reset_mock()
+
+    def manager(self):
+        fake.has_permission.side_effect = None
+        fake.has_permission.return_value = True
+
+    def test_guest_and_no_pos_access_are_rejected(self):
+        fake.session.user = "Guest"
+        with self.assertRaises(PermissionError):
+            api.load(self.token, "Till A")
+        fake.session.user = "other"
+        fake.has_permission.side_effect = None
+        fake.has_permission.return_value = False
+        with self.assertRaises(PermissionError):
+            api.load(self.token, "Till A")
+        fake.get_doc.assert_not_called()
+
+    def test_outlet_is_checked_before_device_data_is_read(self):
+        permissions.assert_outlet.side_effect = PermissionError("Wrong outlet")
+        with self.assertRaises(PermissionError):
+            api.load(self.token, "Till B")
+        fake.get_doc.assert_not_called()
+
+    def test_load_returns_only_selected_outlet(self):
+        self.assertEqual(api.load(self.token, "Till A")["preferences"], {"display": {"defaultMode": "closed"}})
+
+    def test_unknown_token_never_falls_back_to_another_device(self):
+        fake.db.get_value.return_value = None
+        with self.assertRaises(ValueError):
+            api.load(self.token, "Till A")
+        fake.get_doc.assert_not_called()
+
+    def test_partial_save_preserves_other_outlets_and_preference_kinds(self):
+        api.save(self.token, "Till A", "display", {"screen": "Customer monitor", "mode": "bank", "requestId": "temporary"})
+        settings = json.loads(self.doc.settings)
+        self.assertEqual(settings["Till A"], {"display": {"screen": "Customer monitor"}})
+        self.assertEqual(settings["Till B"]["display"]["screen"], "B")
+        self.assertTrue(fake.db.get_value.call_args.kwargs["for_update"])
+
+    def test_cashier_cannot_save_printers_or_recover_or_generate_codes(self):
+        for operation in (lambda: api.save(self.token, "Till A", "printers", {}),
+                          lambda: api.recovery_code(self.token, "Computer"),
+                          lambda: api.recover(self.token, str(uuid4()), "Till A")):
+            with self.assertRaises(PermissionError):
+                operation()
+        self.doc.save.assert_not_called()
+
+    def test_printer_save_checks_profile_write(self):
+        self.manager()
+        self.doc.check_permission.side_effect = PermissionError("Read only")
+        with self.assertRaises(PermissionError):
+            api.save(self.token, "Till A", "printers", {"receipt": "queue-id"})
+        self.doc.save.assert_not_called()
+
+    def test_settings_cannot_backup_jobs_grants_credentials_or_drawer_policy(self):
+        self.manager()
+        api.save(self.token, "Till A", "printers", {"receipt": "queue-id", "approved": True, "privateKey": "secret",
+                 "print-grants": ["*"], "jobs": [{}], "drawer": {"enabled": True}})
+        self.assertEqual(json.loads(self.doc.settings)["Till A"]["printers"], {"receipt": "queue-id"})
+
+    def test_invalid_or_oversized_settings_are_rejected(self):
+        for kind, value in (("jobs", {}), ("display", []), ("display", {"screen": "x" * 70000}),
+                            ("display", {"interval": True}), ("display", {"adverts": [None]}),
+                            ("printers", {"receipt": []}), ("printers", {"options": {"receipt": {"copies": 1000}}}),
+                            ("printers", {"receiptLayout": {"80": {"paperWidth": 90, "calibrated": True}}})):
+            with self.subTest(kind=kind, value=str(value)[:80]), self.assertRaises(ValueError):
+                api._preferences(kind, value)
+
+    def test_receipt_calibration_round_trips(self):
+        value = {"receiptLayout": {"80": {"paperWidth": 80, "printableWidth": 76, "margins": {"left": 2, "right": 2}, "calibrated": True}}}
+        self.assertTrue(api._preferences("printers", value)["receiptLayout"]["80"]["calibrated"])
+
+    def test_legacy_unverified_dimensions_do_not_block_printer_backup(self):
+        value = {"receipt": "queue", "receiptLayout": {"80": {"paperWidth": "broken", "printableWidth": 800}}}
+        self.assertEqual(api._preferences("printers", value), {"receipt": "queue", "receiptLayout": {}})
+
+    def test_concurrent_registration_uses_the_winning_workstation_ids(self):
+        fake.db.get_value.side_effect = [None, self.doc]
+        self.doc.insert.side_effect = fake.DuplicateEntryError()
+        result = api.resolve(self.token, str(uuid4()), str(uuid4()))
+        self.assertEqual(result["print_workstation"], self.doc.print_workstation_id)
+        fake.db.rollback.assert_called_once_with(save_point="device_registration")
+
+    def test_recovery_code_is_hashed_and_replaces_previous_code(self):
+        self.manager()
+        first = api.recovery_code(self.token, "Counter one")
+        self.assertEqual(self.doc.recovery_hash, api._key(first["recovery_code"]))
+        self.assertNotIn(first["recovery_code"], json.dumps({key: value for key, value in self.doc.items() if not isinstance(value, Mock)}))
+        second = api.recovery_code(self.token, "Counter one")
+        self.assertNotEqual(first["recovery_code"], second["recovery_code"])
+
+    def test_recovery_rotates_token_consumes_code_and_preserves_workstations(self):
+        self.manager()
+        old_workstation = self.doc.workstation_id
+        fresh = str(uuid4())
+        fake.db.exists.side_effect = lambda doctype, filters=None: doctype == "DocType"
+        result = api.recover(fresh, str(uuid4()), "Till A")
+        self.assertEqual(self.doc.device_key, api._key(fresh))
+        self.assertIsNone(self.doc.recovery_hash)
+        self.assertEqual(result["workstation"], old_workstation)
+        self.assertNotIn("settings", result)
+        audit.log.assert_called_once()
+
+    def test_existing_device_keeps_ids_when_browser_ids_change(self):
+        self.assertEqual(api.resolve(self.token, str(uuid4()), str(uuid4()))["workstation"], self.doc.workstation_id)
+        self.doc.insert.assert_not_called()
+
+    def test_new_device_token_is_stored_only_as_hash(self):
+        fake.db.get_value.return_value = None
+        api.resolve(self.token, str(uuid4()), str(uuid4()))
+        values = fake.get_doc.call_args.args[0]
+        self.assertEqual(values["device_key"], api._key(self.token))
+        self.assertNotIn(self.token, json.dumps(values))
+
+
+if __name__ == "__main__":
+    unittest.main()

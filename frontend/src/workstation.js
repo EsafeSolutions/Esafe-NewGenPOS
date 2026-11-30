@@ -1,6 +1,11 @@
 import { kvSet } from './offline'
 
 let identity
+export function setWorkstationId(value) {
+  identity = value
+  try { localStorage.setItem('esafepos-shift-workstation', value) } catch { /* browser memory */ }
+  kvSet('shift-workstation', value).catch(() => {})
+}
 export function workstationId() {
   if (identity) return identity
   try { identity = localStorage.getItem('esafepos-shift-workstation') } catch { /* session fallback */ }

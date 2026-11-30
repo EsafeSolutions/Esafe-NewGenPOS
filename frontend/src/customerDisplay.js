@@ -13,7 +13,8 @@
 import { newId } from './offline'
 import { shallowRef } from 'vue'
 import { money } from './format'
-import { normalizePresentation, loadPresentation, presentationKey, targetDisplay } from './displayContent'
+import { normalizePresentation, loadPresentation, storePresentation, targetDisplay } from './displayContent'
+import { saveDevicePreference } from './deviceSettings'
 
 const NAME = 'esafepos-customer-display'
 let channel = null
@@ -36,8 +37,9 @@ export function selectDisplayProfile(profile) {
 }
 export function saveDisplayPresentation(value) {
   const config = normalizePresentation({ ...value, hideLive: false, requestId: newId() })
-  localStorage.setItem(presentationKey(presentationProfile), JSON.stringify(config))
+  storePresentation(presentationProfile, config)
   displayPresentation.value = config
+  saveDevicePreference(presentationProfile, 'display', config).catch(() => {})
 }
 export function setDisplayMode(mode) {
   displayPresentation.value = normalizePresentation({ ...displayPresentation.value, mode, hideLive: mode === 'adverts', requestId: newId() })

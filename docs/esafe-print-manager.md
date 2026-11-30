@@ -35,7 +35,7 @@ New POS Profile fields:
 | `esafepos_print_copies` | 1; validated 1–99 and checked against driver maximum |
 | `esafepos_document_paper` | A4; A4 or Letter |
 
-Editing business defaults and workstation roles requires the existing Settings and POS Profile write checks on the server. Cashiers can connect their browser, inspect their own local jobs and print permitted source documents; they cannot save administrative assignments through the UI/API. Clearing browser data removes local assignments/identity and requires fresh approval. Never use it as a routine recovery action for uncertain output.
+Editing business defaults and workstation roles requires the existing Settings and POS Profile write checks on the server. Cashiers can connect their browser, inspect their own local jobs and print permitted source documents; they cannot save administrative assignments through the UI/API. After migration, [saved device settings](saved-device-settings.md) backs up exact assignments/options/calibration per outlet and restores them when the device identity survives, or through manager recovery after a full wipe. Native approval/private keys and job evidence are not backed up; fresh native approval may still be required. Never clear browser data as routine recovery for uncertain output.
 
 ## Cashier and workstation setup
 
@@ -48,7 +48,7 @@ Editing business defaults and workstation roles requires the existing Settings a
 7. Use **Preview test**, then **Silent test receipt**. Setup, preview, connection and test printing do not open the drawer or create a sale. Check actual width, length, cut behavior, Unicode, barcode readability and the correct queue.
 8. Enable **Use Esafe silent printing for this outlet**. Enable **Automatically print the receipt after a successful sale** only after the test is satisfactory. Save defaults. Every workstation serving that outlet needs its own approved local assignments.
 
-Assignments are IndexedDB records scoped by ERP origin, browser profile/workstation identity and POS Profile. A different browser, origin or Windows user has separate choices and may need approval again. Previously approved browsers resume connection; after disconnection there are at most three backoff attempts (1, 2.5 and 5 seconds), with no print replay. Use current Chrome/Edge with secure-context IndexedDB, WebCrypto and Web Locks support.
+Assignments are IndexedDB records scoped by ERP origin, browser profile/workstation identity and POS Profile, backed up to the server's device profile after migration. A different browser, origin or Windows user starts with separate choices unless a manager explicitly recovers the saved profile. Previously approved browsers resume connection; after disconnection there are at most three backoff attempts (1, 2.5 and 5 seconds), with no print replay. Use current Chrome/Edge with secure-context IndexedDB, WebCrypto and Web Locks support.
 
 ## Existing printing paths
 

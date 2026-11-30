@@ -17,7 +17,7 @@ export function recoveryMessage(error) {
 }
 
 export function createEsafeService({ client = new EsafeClient(), journal = printJournal, device = workstationId,
-  lock = (key, action) => {
+  onBindingSaved = async () => {}, lock = (key, action) => {
     if (!navigator.locks) throw new Error('Silent printing requires Web Locks. Use current Chrome or Edge.')
     return navigator.locks.request(key, action)
   }, authorize = async () => {}, report = async () => {}, now = () => Date.now(), wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
@@ -142,6 +142,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       state.printGrants = selectedIds; state.bindingRevision++
       await journal.saveSetting('approved', true)
       state.connection = 'connected'; state.error = ''
+      await onBindingSaved(profile, value)
       return value
     } catch (error) {
       state.error = recoveryMessage(error); state.connection = REFRESH_ERRORS.has(error.code) ? 'approval-required' : 'disconnected'
@@ -345,6 +346,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       }
       value.drawer = await save({ ...config, printerId: value.receipt }, await device())
       await journal.saveSetting(bindingKey(profile), value); state.bindingRevision++
+      await onBindingSaved(profile, value)
       return value.drawer
     })
   }
@@ -356,6 +358,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       if (!value.receipt) throw new Error('Save a receipt printer before adjusting its paper layout.')
       value.receiptLayout = { ...value.receiptLayout, [roll]: validated }
       await journal.saveSetting(bindingKey(profile), value); state.bindingRevision++
+      await onBindingSaved(profile, value)
       return validated
     })
   }

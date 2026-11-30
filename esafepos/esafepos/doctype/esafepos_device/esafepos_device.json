@@ -1,0 +1,19 @@
+{
+ "doctype": "DocType",
+ "name": "EsafePOS Device",
+ "module": "EsafePOS",
+ "autoname": "hash",
+ "engine": "InnoDB",
+ "field_order": ["label", "device_key", "workstation_id", "print_workstation_id", "recovery_hash", "settings"],
+ "fields": [
+  {"fieldname": "label", "fieldtype": "Data", "label": "Device name", "in_list_view": 1, "reqd": 1},
+  {"fieldname": "device_key", "fieldtype": "Data", "label": "Device token hash", "unique": 1, "reqd": 1, "hidden": 1},
+  {"fieldname": "workstation_id", "fieldtype": "Data", "label": "Shift workstation", "read_only": 1},
+  {"fieldname": "print_workstation_id", "fieldtype": "Data", "label": "Print workstation", "read_only": 1},
+  {"fieldname": "recovery_hash", "fieldtype": "Data", "label": "Recovery code hash", "unique": 1, "hidden": 1},
+  {"fieldname": "settings", "fieldtype": "Long Text", "label": "Outlet preferences (JSON)", "read_only": 1}
+ ],
+ "permissions": [{"role": "System Manager", "read": 1, "delete": 1}],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

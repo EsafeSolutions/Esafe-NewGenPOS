@@ -46,7 +46,8 @@
         <label class="dc-field"><span>{{ t('Message heading') }}</span><input v-model="draft.messageTitle" maxlength="160" /></label>
         <label class="dc-field"><span>{{ t('Message text') }}</span><textarea v-model="draft.messageBody" rows="4" maxlength="1500" /></label>
       </section>
-      <section class="dc-defaults"><label class="dc-field"><span>{{ t('Default content when the till opens') }}</span><select v-model="draft.defaultMode"><option v-for="mode in DISPLAY_MODES" :key="mode.value" :value="mode.value">{{ t(mode.label) }}</option></select></label><p class="muted">{{ t('Content and monitor preferences are saved for this register on this browser.') }}</p></section>
+      <section class="dc-defaults"><label class="dc-field"><span>{{ t('Default content when the till opens') }}</span><select v-model="draft.defaultMode"><option v-for="mode in DISPLAY_MODES" :key="mode.value" :value="mode.value">{{ t(mode.label) }}</option></select></label><p class="muted">{{ t('Content and monitor preferences are backed up for this device and register when online. Local advert files stay in this browser.') }}</p></section>
+      <DeviceSettingsPanel @restored="draft = JSON.parse(JSON.stringify(displayPresentation))" />
       <p v-if="error" class="error" role="alert">{{ error }}</p><p v-if="status" role="status">{{ status }}</p>
     </div>
     <footer class="dc-footer"><button class="btn btn-outline" @click="dialog.close()">{{ t('Done') }}</button><button class="btn btn-primary" :disabled="uploading" @click="save">{{ t('Save and show') }}</button></footer>
@@ -60,6 +61,7 @@ import { newId } from '../offline'
 import { displayPresentation, saveDisplayPresentation, setDisplayMode, openDisplayWindow } from '../customerDisplay'
 import { DISPLAY_MODES, advertSource, publicDisplayUrl, displayMedia, LOCAL_MEDIA_LIMIT, LOCAL_MEDIA_TYPES } from '../displayContent'
 import Icon from './Icon.vue'
+import DeviceSettingsPanel from './DeviceSettingsPanel.vue'
 const emit = defineEmits(['close'])
 const dialog = ref(null), draft = ref(JSON.parse(JSON.stringify(displayPresentation.value)))
 const advertUrl = ref(''), error = ref(''), status = ref(''), uploading = ref(false), opening = ref(false)

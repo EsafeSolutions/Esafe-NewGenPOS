@@ -5,11 +5,12 @@
     <p v-if="session.offline" class="notice">{{ t('Connect to change printer settings.') }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
+    <DeviceSettingsPanel :profile="profile" @restored="deviceRevision++" />
     <label class="field outlet"><span>{{ t('Outlet') }}</span><select v-model="profile" :aria-label="t('Outlet')" :disabled="loading || saving || session.offline" @change="loadProfile"><option v-for="name in profiles" :key="name" :value="name">{{ name }}</option></select></label>
     <p v-if="loading" class="notice" role="status">{{ t('Loading printer settings…') }}</p>
     <p v-else-if="!profile" class="notice">{{ t('No outlets are available for printer setup.') }}</p>
     <template v-if="loaded">
-      <EsafePrinterSetup :key="profile" :profile="profile" :defaults="esafeDefaults" :can-write="canWrite" :needs-migration="esafeNeedsMigration" :offline="session.offline" @saved="esafeDefaults=$event" />
+      <EsafePrinterSetup :key="profile + ':' + deviceRevision" :profile="profile" :defaults="esafeDefaults" :can-write="canWrite" :needs-migration="esafeNeedsMigration" :offline="session.offline" @saved="esafeDefaults=$event" />
       <fieldset :disabled="!canWrite || loading || saving || session.offline">
         <section class="setup-section">
           <h3>{{ t('Server network printer') }}</h3>
@@ -33,6 +34,8 @@
 <script setup>
 import { computed, onActivated, onMounted, ref } from 'vue'
 import EsafePrinterSetup from './EsafePrinterSetup.vue'
+import DeviceSettingsPanel from '../DeviceSettingsPanel.vue'
+import { restoreDeviceSettings } from '../../deviceSettings'
 import { call } from '../../api'
 import { t } from '../../i18n'
 import { useSessionStore } from '../../stores/session'
@@ -40,6 +43,7 @@ defineEmits(['labels'])
 const session=useSessionStore(),profiles=ref([]),profile=ref(''),form=ref({host:'',port:9100,print_format:''}),formats=ref([])
 const loading=ref(false),saving=ref(false),loaded=ref(false),error=ref(''),notice=ref(''),canWrite=ref(false),needsMigration=ref(false),invoiceDoctype=ref(''),snapshot=ref(''),savedHost=ref('')
 const esafeDefaults=ref({}),esafeNeedsMigration=ref(false)
+const deviceRevision=ref(0)
 const formatChoices=computed(() => [...new Set([...formats.value,form.value.print_format].filter(Boolean))])
 const dirty=computed(() => JSON.stringify(form.value)!==snapshot.value)
 const editable=computed(() => canWrite.value && loaded.value && !loading.value && !saving.value && !session.offline && !needsMigration.value)
@@ -47,7 +51,7 @@ function apply(data){form.value={host:data.host || '',port:data.port || 9100,pri
 async function loadProfile(){
   if(!profile.value || session.offline)return
   loading.value=true;loaded.value=false;error.value='';notice.value=''
-  try{apply(await call('esafepos.api.printing_settings.get_printer_settings',{pos_profile:profile.value}))}catch(e){error.value=e.message}finally{loading.value=false}
+  try{await restoreDeviceSettings(profile.value);apply(await call('esafepos.api.printing_settings.get_printer_settings',{pos_profile:profile.value}))}catch(e){error.value=e.message}finally{loading.value=false}
 }
 async function load(){
   if(session.offline)return

@@ -1762,7 +1762,6 @@
             {{ t('Set the income account per company under') }} <b>{{ t('Company accounts') }}</b>.
           </p>
         </div>
-        <label class="field"><span>Speed add item (first product tile)</span><input type="checkbox" v-model="generalForm.enable_speed_add" :true-value="1" :false-value="0" /></label>
         <h3>VAT, transportation and custom charges</h3>
         <p class="muted small">Applied to each sale for the ledger account's company. Percent uses the discounted item total. Do not duplicate VAT already in the POS tax template.</p>
         <div v-for="(charge, index) in generalForm.pos_custom_charges" :key="index" class="field-grid">
@@ -2825,6 +2824,7 @@ const generalForm = ref({
 })
 
 const moduleFeatureRows = [
+  { field: 'enable_speed_add', title: 'Speed add item (first product tile)', description: 'Show Speed Add as the first tile on Sell. Enter a product name and prices, generate its code and barcode, and create a reminder to finish the details.' },
   { field: 'enable_item_stock_totals', title: 'Show total stock on POS dashboard', description: 'Show each product’s total stock across permitted warehouses in the active company. Sales still use the register’s own warehouse stock.' },
   { field: 'enable_buying', title: 'Buying and supplier payments', description: 'Receive purchases, include extra costs in stock valuation, and settle supplier invoices by cash, bank transfer or cheque.' },
   { field: 'enable_regular_invoices', title: 'ESAFE B2B module and Sales Invoices', description: 'Manage customer quotations, orders, deliveries, draft invoices, payments, cheques and account statements.' },

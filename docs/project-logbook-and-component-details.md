@@ -27,6 +27,9 @@ EsafePOS is a browser-based point-of-sale application for ERPNext and Frappe. It
 
 ### Unreleased
 
+- **2026-12-04 — Make Speed Add activation visible:** Moved the Speed Add setting from below the long feature controls to the first module toggle under Settings → General → Features, in Modules and Features. It now uses the existing labeled On/Off card and explains the selling/reminder workflow. Affected: `SettingsView.vue`, regenerated POS bundle. Verification: production frontend build and source placement check.
+
+
 - **2026-12-03 — Speed Add product names:** The Speed Add dialog accepts an optional product name (up to 140 characters). The item API trims and validates the name, retaining automatic naming for blank input. The saved name appears on the cart item; generated item codes/barcodes and the completion reminder remain in place. Affected: `SellView.vue`, `api/items.py`, regenerated POS bundle. Verification: production frontend build; live Frappe save remains to be verified.
 
 

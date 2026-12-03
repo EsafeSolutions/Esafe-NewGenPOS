@@ -26,11 +26,16 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } })
 const errors = [], calls = []
 page.on('pageerror', e => errors.push(e.message))
 let policy = 1, priceUpdates = 1, canWrite = true, denyCreate = false
+let disabledItems = ['BLOCKED-A', 'BLOCKED-B']
 await page.route('**/api/method/**', async route => {
   const method = route.request().url().split('.').pop(), args = route.request().postDataJSON()
   calls.push({ method, args })
   let message
-  if (method === 'selling_price_policy') message = { enabled: policy, can_write: canWrite }
+  if (method === 'closing_issues' || method === 'enable_closing_item') {
+    if (method === 'enable_closing_item') disabledItems = disabledItems.filter(code => code !== args.item_code)
+    message = { issues: disabledItems.map(code => ({ item_code: code, message: `Item ${code} is disabled`, can_enable: true })) }
+  }
+  else if (method === 'selling_price_policy') message = { enabled: policy, can_write: canWrite }
   else if (method === 'set_selling_price_policy') { assert.equal(args.expected, policy); policy = args.enabled; message = { enabled: policy, can_write: true } }
   else if (method === 'price_update_policy') message = { enabled: priceUpdates, auto_insert_enabled: 1, can_write: canWrite }
   else if (method === 'set_price_update_policy') { assert.equal(args.expected, priceUpdates); priceUpdates = args.enabled; message = { enabled: priceUpdates, auto_insert_enabled: 1, can_write: true } }
@@ -49,6 +54,16 @@ const url = `http://127.0.0.1:${server.httpServer.address().port}/closing-repair
 try {
   await page.goto(url)
   await page.getByText('Selling price is below cost', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Enable product · BLOCKED-A' }).waitFor()
+  await page.getByRole('button', { name: 'Enable product · BLOCKED-B' }).waitFor()
+  await page.screenshot({ path: path.join(output, 'issues-desktop.png'), fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await page.screenshot({ path: path.join(output, 'issues-mobile.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Enable product · BLOCKED-A' }).click()
+  await page.getByRole('button', { name: 'Enable product · BLOCKED-A' }).waitFor({ state: 'detached' })
+  assert.deepEqual(disabledItems, ['BLOCKED-B'])
+  await page.setViewportSize({ width: 1440, height: 1100 })
   await page.evaluate(() => { window.session.offline = true })
   assert.equal(await page.getByRole('button', { name: 'Resolve price or valuation issue' }).isDisabled(), true)
   await page.evaluate(() => { window.session.offline = false })

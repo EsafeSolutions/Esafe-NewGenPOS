@@ -76,6 +76,26 @@ class ClosingRepairTests(unittest.TestCase):
         values.update(changes)
         return self.ns["create_valuation_correction"](**values)
 
+    def test_issues_collect_all_disabled_items_and_saved_errors(self):
+        self.item.disabled = 1
+        self.shift.closing_error = "Another closing failure"
+        self.frappe.get_all.return_value = [Doc(item_code="A"), Doc(item_code="B")]
+        result = self.ns["closing_issues"]("REG-3")
+        self.assertEqual([r.get("item_code") for r in result["issues"]], ["A", "B", None])
+        self.assertEqual(result["issues"][-1]["message"], "Another closing failure")
+
+    def test_enable_rejects_items_outside_unposted_sales(self):
+        self.item.disabled = 1
+        with self.assertRaises(ValueError):
+            self.ns["enable_closing_item"]("REG-3", "OTHER")
+
+    def test_enable_requires_item_write_permission(self):
+        self.item.disabled = 1
+        self.item.check_permission.side_effect = lambda kind: self.refuse("Denied", PermissionError) if kind == "write" else None
+        with self.assertRaises(PermissionError):
+            self.ns["enable_closing_item"]("REG-3", "PADDY")
+        self.assertEqual(self.item.disabled, 1)
+
     def test_policy_updates_native_singleton_and_audit(self):
         self.frappe.db.sql.return_value = [("validate_selling_price", "1")]
         self.assertEqual(self.ns["set_selling_price_policy"](0, 1)["enabled"], 0)

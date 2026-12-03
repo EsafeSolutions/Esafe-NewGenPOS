@@ -11,7 +11,18 @@
     </p>
     <a v-if="issue.item && manager" class="entry-link" :href="`/app/item/${encodeURIComponent(issue.item)}`" target="_blank" rel="noopener">{{ t('Check item in ERPNext') }}</a>
     <ClosingRepair v-if="failed && manager && sessionName && /valuation|selling rate|last purchase/i.test(plainText(state.closing_error))" :key="sessionName" :session-name="sessionName" />
-    <details v-if="state.closing_error">
+    <section v-if="failed && manager && sessionName" class="closing-issues">
+      <strong>{{ t('Register issues') }}</strong>
+      <button class="btn btn-outline btn-sm" :disabled="checking || session.offline" @click="loadIssues">{{ t('Refresh issues') }}</button>
+      <p v-if="checking" role="status">{{ t('Checking…') }}</p>
+      <ul><li v-for="(problem, index) in issues" :key="index">
+        <span>{{ plainText(problem.message) }}</span>
+        <button v-if="problem.item_code && problem.can_enable" class="btn btn-outline btn-sm" :disabled="checking || session.offline" @click="enableItem(problem.item_code)">{{ t('Enable product') }} · {{ problem.item_code }}</button>
+      </li></ul>
+      <p>{{ t('All currently detected issues are listed. ERPNext may report further validation issues when closing is retried. Enabling a product makes it available for sale again in all outlets.') }}</p>
+      <p v-if="checkError" role="alert">{{ checkError }}</p>
+    </section>
+    <details v-if="state.closing_error" open>
       <summary>{{ t('Details for manager') }}</summary>
       <p v-if="sessionName"><b>{{ t('Session') }}: {{ sessionName }}</b></p>
       <pre>{{ plainText(state.closing_error) }}</pre>
@@ -20,7 +31,9 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { call } from '../api'
+import { useSessionStore } from '../stores/session'
 import Icon from './Icon.vue'
 import ClosingRepair from './ClosingRepair.vue'
 import { closingIssue } from '../shiftHelp'
@@ -29,6 +42,24 @@ import { t } from '../i18n'
 const props = defineProps({ state: { type: Object, required: true }, sessionName: String, manager: Boolean })
 const issue = computed(() => closingIssue(props.state))
 const failed = computed(() => props.state.closing_status === 'Failed')
+const session = useSessionStore()
+const issues = ref([]), checking = ref(false), checkError = ref('')
+async function check(method, args = {}) {
+  if (checking.value || session.offline) return
+  checking.value = true
+  checkError.value = ''
+  try {
+    const result = await call(`esafepos.api.closing_repairs.${method}`, { session: props.sessionName, ...args })
+    issues.value = result.issues
+  } catch (e) { checkError.value = e.message }
+  finally { checking.value = false }
+}
+function loadIssues() { return check('closing_issues') }
+function enableItem(item_code) { return check('enable_closing_item', { item_code }) }
+watch(() => [props.sessionName, props.state.closing_error, props.state.closing_status, props.manager], () => {
+  issues.value = []
+  if (props.manager && props.sessionName && failed.value) loadIssues()
+}, { immediate: true })
 </script>
 
 <style scoped>
@@ -41,4 +72,7 @@ const failed = computed(() => props.state.closing_status === 'Failed')
 .shift-help summary { cursor: pointer; font-weight: 600; }
 .shift-help pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 var(--mono); max-height: 180px; overflow-y: auto; user-select: text; }
 .entry-link { display: inline-block; margin-top: 10px; color: var(--brand-dark); }
+.closing-issues { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+.closing-issues li { margin: 10px 0; white-space: pre-wrap; }
+.closing-issues button { margin: 6px; white-space: normal; }
 </style>

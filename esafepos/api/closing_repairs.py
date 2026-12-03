@@ -87,6 +87,51 @@ def _scope(session):
     return doc
 
 
+@frappe.whitelist()
+def closing_issues(session):
+    """List known failures and every disabled product in unposted invoices."""
+    doc = _scope(session)
+    invoices = frappe.get_list("POS Invoice", filters={"esafepos_session": doc.name,
+        "docstatus": 1, "consolidated_invoice": ["is", "not set"]},
+        fields=["name"], limit_page_length=0)
+    names = [row.name for row in invoices]
+    codes = set()
+    if names:
+        for doctype in ("POS Invoice Item", "Packed Item"):
+            rows = frappe.get_all(doctype, filters={"parent": ["in", names], "parenttype": "POS Invoice"},
+                fields=["item_code"], limit_page_length=0)
+            codes.update(row.item_code for row in rows if row.item_code)
+    issues = []
+    for code in sorted(codes):
+        item = frappe.get_doc("Item", code)
+        item.check_permission("read")
+        if cint(item.disabled):
+            issues.append({"item_code": code, "message": _("Item {0} is disabled").format(code),
+                "can_enable": bool(frappe.has_permission("Item", "write", doc=item))})
+    errors = [doc.get("closing_error")]
+    errors.extend(row.closing_error for row in doc.get("erpnext_days") or [] if row.closing_status == "Failed")
+    for error in errors:
+        if error and not any(row["message"] == error for row in issues):
+            issues.append({"message": error})
+    return {"issues": issues}
+
+
+@frappe.whitelist(methods=["POST"])
+def enable_closing_item(session, item_code):
+    context = closing_issues(session)
+    if not any(row.get("item_code") == item_code for row in context["issues"]):
+        frappe.throw(_("Choose a disabled item from this shift's unposted sales."))
+    item = frappe.get_doc("Item", item_code, for_update=True)
+    item.check_permission("read")
+    item.check_permission("write")
+    if cint(item.disabled):
+        item.disabled = 0
+        item.save()
+        audit.log("Closing item enabled", reference_doctype="Item", reference_name=item_code,
+                  detail="Enabled for failed shift " + session)
+    return closing_issues(session)
+
+
 def _company(session):
     return frappe.get_cached_value("POS Profile", session.pos_profile, "company")
 

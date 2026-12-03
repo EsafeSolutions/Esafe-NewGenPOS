@@ -27,6 +27,8 @@ EsafePOS is a browser-based point-of-sale application for ERPNext and Frappe. It
 
 ### Unreleased
 
+- **2026-12-04 — Register closing issue list and product enabling:** Failed shift help automatically lists all disabled products from unposted POS invoices and packed bundle components alongside saved shift/day failures; manager details start expanded. Managers with outlet access and native Item write permission can enable each affected product, with an audit entry and refreshed issues. Enabling applies across outlets. This is a read-only diagnostic scan, not an exhaustive simulation of ERPNext consolidation; further posting validations may appear on retry. Affected: `api/closing_repairs.py`, `ShiftClosingHelp.vue`, generated POS bundle; no schema changes. Verification: frontend build and simulated desktop/mobile closing-repair browser checks; added Python authorization/collection tests (local Python runtime unavailable).
+
 - **2026-12-04 — Make Speed Add activation visible:** Moved the Speed Add setting from below the long feature controls to the first module toggle under Settings → General → Features, in Modules and Features. It now uses the existing labeled On/Off card and explains the selling/reminder workflow. Affected: `SettingsView.vue`, regenerated POS bundle. Verification: production frontend build and source placement check.
 
 

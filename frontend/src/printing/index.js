@@ -6,7 +6,7 @@ import { selfContainedHtml } from './documents.js'
 import { createDrawerController } from './drawer.js'
 import { receiptLayoutFor, receiptHtmlOptions } from '../receiptLayout.js'
 import { receiptPdf } from './receiptPdf.js'
-import { saveDevicePreference } from '../deviceSettings'
+import { saveDevicePreference, deviceToken } from '../deviceSettings'
 
 export const printManager = createEsafeService({
   onBindingSaved: (profile, value) => saveDevicePreference(profile, 'printers', value),
@@ -15,6 +15,7 @@ export const printManager = createEsafeService({
     payload_hash: record.payloadHash, reference: record.reference, role: record.role, output: record.format,
     reprint_of: record.reprintOf || '', automatic: record.automatic ? 1 : 0,
     printer_id: record.printerId, drawer: record.drawer || null,
+    device_token: deviceToken(),
   }),
   report: (record) => call('esafepos.api.esafe_printing.record_event', {
     request_id: record.intentId, state: record.state, job_id: record.agentJobId || '',

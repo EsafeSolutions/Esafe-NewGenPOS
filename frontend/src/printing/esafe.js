@@ -29,7 +29,11 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
   let printerScanAt = null, scanning
   function invalidatePrinters() { printerScanAt = null; capabilityTimes.clear() }
   const bindingKey = (profile) => `binding:${profile}`
-  async function binding(profile) { return await journal.setting(bindingKey(profile)) || { profile, receipt: '', labels: '', document: '', report: '' } }
+  async function binding(profile) {
+    const value = await journal.setting(bindingKey(profile))
+    if (value?.workstation && value.workstation !== await device()) throw new Error('These printer assignments belong to another device. Approve printers for this device in Printing.')
+    return value || { profile, receipt: '', labels: '', document: '', report: '' }
+  }
   async function rememberDocument(value) {
     await lock('esafepos-print-documents', async () => {
       const rows = await journal.setting('document-fallbacks') || []
@@ -38,7 +42,8 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
     })
   }
   async function scopes(extra) {
-    const bindings = (await journal.settings()).filter((v) => v && typeof v === 'object' && v.profile)
+    const current = await device()
+    const bindings = (await journal.settings()).filter((v) => v?.profile && (!v.workstation || v.workstation === current))
     if (extra) bindings.push(extra)
     const ids = [...new Set(bindings.flatMap((b) => ['receipt', 'labels', 'document', 'report'].map((role) => b[role]).filter(Boolean)))].sort()
     return [DISCOVERY, ...(ids.length ? [{ action: 'print', resources: ids }] : [])]
@@ -114,7 +119,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
   }
   async function saveBinding(profile, selected, guard) {
     await guard() // Settings/POS Profile write checked by the server, before pairing.
-    const value = { profile, ...Object.fromEntries(['receipt', 'labels', 'document', 'report'].map((role) => [role, String(selected[role] || '')])), options: {} }
+    const value = { profile, workstation: await device(), ...Object.fromEntries(['receipt', 'labels', 'document', 'report'].map((role) => [role, String(selected[role] || '')])), options: {} }
     if (selected.receiptLayout) value.receiptLayout = Object.fromEntries([58,80].filter((roll) => selected.receiptLayout[roll]).map((roll) => [roll, validateReceiptLayout(selected.receiptLayout[roll], roll)]))
     for (const role of ['receipt', 'document', 'report']) {
       const chosen = selected.options?.[role] || {}, validated = {}
@@ -130,11 +135,12 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
     pairing = true; state.busy = true; state.connection = 'approving'
     try {
       // pair() REPLACES scopes. Include every assignment in every outlet.
-      const existing = (await journal.settings()).filter((b) => b?.profile && b.profile !== profile)
+      const existing = (await journal.settings()).filter((b) => b?.profile && b.profile !== profile && (!b.workstation || b.workstation === value.workstation))
       const all = [...existing, value]
       const selectedIds = [...new Set(all.flatMap((b) => ['receipt', 'labels', 'document', 'report'].map((r) => b[r]).filter(Boolean)))].sort()
       await client.pair([DISCOVERY, ...(selectedIds.length ? [{ action: 'print', resources: selectedIds }] : [])], { timeoutMs: 120000 })
-      const previous = await binding(profile)
+      const stored = await journal.setting(bindingKey(profile))
+      const previous = stored && (!stored.workstation || stored.workstation === value.workstation) ? stored : {}
       value.drawer = previous.drawer
       if (!value.receiptLayout && previous.receipt === value.receipt) value.receiptLayout = previous.receiptLayout
       await journal.saveSetting(bindingKey(profile), value)
@@ -205,7 +211,10 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
     if (busyKeys.has(key)) return busyKeys.get(key)
     const pending = lock(`esafepos-print:${key}`, async () => {
       const existing = await journal.get(key)
-      if (existing) return existing
+      if (existing) {
+        if (existing.workstation !== await device()) throw new Error('This print intent belongs to another device. Reprint the document from History on this device.')
+        return existing
+      }
       if (!client.isConnected || !client.isPaired) await connect()
       if (!client.isConnected || !client.isPaired) throw new Error('Approve this website in Esafe Printer Manager first.')
       const selected = await binding(profile), printerId = selected[role === 'drawer' ? 'receipt' : role]
@@ -213,6 +222,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       if (!printerId) throw new Error(`Choose a ${role} printer in Printing → Printers.`)
       if (printerScanAt === null || now() - printerScanAt >= PRINTER_CACHE_MS) await refreshPrinters()
       if (!state.printers.some((p) => p.id === printerId)) throw new Error('The assigned printer is missing or renamed. Choose a printer again; no other queue was selected.')
+      if (!state.printGrants.includes(printerId)) throw new Error('Approve the saved printer assignments on this device in Printing → Printers.')
       const limits = await capabilities(printerId, { cached: true })
       options = { ...(format === 'raw' ? {} : selected.options?.[role] || {}), ...options }
       if (format !== 'raw' && (options.color === true && !limits?.color || options.duplex && options.duplex !== 'none' && !limits?.duplex)) throw new Error('The selected printer does not support these color/duplex options.')
@@ -266,6 +276,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       await connect(); await refreshJobs()
       const record = await journal.get(key)
       if (!record || !['prepared', 'unknown', 'failed'].includes(record.state) || record.agentJobId) throw new Error('Inspect the existing job. Reprinting an accepted job needs a new authorized intent.')
+      if (record.workstation !== await device()) throw new Error('This print intent belongs to another device. Reprint the document from History on this device.')
       await authorize(record)
       return submit(record) // Exactly the stored bytes, options and idempotency key.
     })
@@ -273,6 +284,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
   async function cancel(key) {
     const record = await journal.get(key)
     if (!record?.agentJobId) throw new Error('No accepted native job is known. Refresh its status first.')
+    if (record.workstation !== await device()) throw new Error('This print job belongs to another device.')
     return observe(record, await client.jobs.cancel(record.agentJobId))
   }
   async function reprint(key) {
@@ -286,6 +298,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
     const original = await journal.get(key)
     if (original?.role === 'drawer') throw new Error('Drawer pulses cannot be reprinted. Use an explicit new opening.')
     if (!original?.agentJobId) throw new Error('Refresh the original job before requesting another copy.')
+    if (original.workstation !== await device()) throw new Error('This print job belongs to another device. Reprint the document from History on this device.')
     await connect()
     const id = crypto.randomUUID()
     const record = { ...original, key: id, intentId: id, reference: { ...original.reference, reprint: 1 },
@@ -364,9 +377,12 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
   }
   async function waitSubmitted(record, timeoutMs = 20000) {
     record = await journal.get(record?.key) || record
-    if (!record?.agentJobId || ['failed', 'cancelled', 'unknown'].includes(record.state)) throw new Error('Receipt submission is not confirmed; the drawer was not opened.')
+    if (record?.workstation && record.workstation !== await device()) throw new Error('This print confirmation belongs to another device.')
+    const drawer = record?.role === 'drawer'
+    const unavailable = drawer ? 'Cash drawer opening is not confirmed; receipt printing is paused.' : 'Receipt submission is not confirmed; the drawer was not opened.'
+    if (!record?.agentJobId || ['failed', 'cancelled', 'unknown'].includes(record.state)) throw new Error(unavailable)
     async function confirmed(value) {
-      // The server requires this receipt state before authorizing its drawer.
+      // Record the confirmed job before continuing the payment output sequence.
       // Retry only the audit update, never the print or drawer pulse.
       try { await queueReport(value) } catch { await queueReport(value) }
       return value
@@ -382,7 +398,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       const check = (job) => {
         if (job?.id !== record.agentJobId) return
         if (['submitted', 'completed'].includes(job.state)) finish(null, job)
-        else if (['failed', 'cancelled', 'unknown'].includes(job.state)) finish(new Error('Receipt failed or is uncertain; the drawer was not opened.'))
+        else if (['failed', 'cancelled', 'unknown'].includes(job.state)) finish(new Error(drawer ? unavailable : 'Receipt failed or is uncertain; the drawer was not opened.'))
       }
       const poll = async () => {
         if (done || polling) return
@@ -392,8 +408,8 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
         catch { /* A missed status read can recover on the next poll/event. */ }
         finally { polling = false; if (!done) pollTimer = setTimeout(poll, 500) }
       }
-      const timer = setTimeout(() => finish(new Error('Receipt submission was not confirmed in time. The drawer was not opened.')), timeoutMs)
-      stops.push(client.on('job.changed', check), client.on('connection.closed', () => finish(new Error('Connection lost; automatic drawer opening was stopped.'))), client.on('resync', poll))
+      const timer = setTimeout(() => finish(new Error(drawer ? unavailable : 'Receipt submission was not confirmed in time. The drawer was not opened.')), timeoutMs)
+      stops.push(client.on('job.changed', check), client.on('connection.closed', () => finish(new Error(drawer ? unavailable : 'Connection lost; automatic drawer opening was stopped.'))), client.on('resync', poll))
       poll()
     })
   }

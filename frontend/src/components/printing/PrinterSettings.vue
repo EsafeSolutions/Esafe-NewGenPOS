@@ -14,6 +14,7 @@
       <fieldset :disabled="!canWrite || loading || saving || session.offline">
         <section class="setup-section">
           <h3>{{ t('Server network printer') }}</h3>
+          <p>{{ t('This server printer address is shared by the outlet. Use the Esafe workstation assignments above when each device has its own printer.') }}</p>
           <p>{{ t('Leave the network address empty to use the Print Format or browser print window.') }}</p>
           <div class="fields"><label class="field"><span>{{ t('Printer IP address or hostname') }}</span><input v-model="form.host" maxlength="253" autocomplete="off" placeholder="192.168.1.100" /></label><label class="field port"><span>{{ t('Printer port') }}</span><input v-model="form.port" type="number" min="1" max="65535" step="1" /></label></div>
           <p class="hint">{{ t('Network receipts use ESC/POS. The printer must be reachable from the ERPNext server; a cloud server may not reach your shop network.') }}</p>

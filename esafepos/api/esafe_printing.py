@@ -137,7 +137,10 @@ def document_printview(doctype, name):
 
 
 @frappe.whitelist(methods=["POST"])
-def register_intent(pos_profile, request_id, workstation, payload_hash, reference, role, output, reprint_of="", automatic=0, printer_id="", drawer=None):
+def register_intent(pos_profile, request_id, workstation, payload_hash, reference, role, output, reprint_of="", automatic=0, printer_id="", drawer=None, device_token=""):
+    if device_token:
+        from esafepos.api.device_settings import assert_print_workstation
+        assert_print_workstation(device_token, workstation)
     if isinstance(reference, str):
         reference = json.loads(reference)
     source = _source(pos_profile, reference, role=role)

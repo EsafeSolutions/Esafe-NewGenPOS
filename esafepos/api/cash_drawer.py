@@ -88,8 +88,8 @@ def authorize(profile_name, workstation, printer_id, source, values, existing=Fa
     else:
         frappe.throw(_("Choose an explicit drawer test, manual opening or eligible cash payment."))
     linked = values.get("receiptIntent") or ""
-    if mode == "payment" and profile.get("esafepos_silent_printing") and profile.get("esafepos_auto_print_receipt") and not linked:
-        frappe.throw(_("This outlet requires the original automatic receipt before its drawer pulse."), frappe.PermissionError)
+    # New clients open after the submitted cash sale and before receipt output.
+    # Validate an optional receipt link for older clients that still send one.
     if linked:
         receipt = frappe.get_doc("EsafePOS Print Intent", linked)
         if (mode != "payment" or receipt.role != "receipt" or not receipt.get("original_key") or receipt.get("reprint_of")

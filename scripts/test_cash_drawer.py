@@ -115,9 +115,10 @@ class DrawerTests(unittest.TestCase):
         self.invoice["owner"]="cashier";self.shift["deny"]=True
         with self.assertRaises(PermissionError):self.pulse()
 
-    def test_auto_receipt_policy_cannot_skip_linked_receipt(self):
+    def test_auto_receipt_policy_allows_drawer_before_receipt(self):
         self.profile.update(esafepos_silent_printing=1,esafepos_auto_print_receipt=1)
-        with self.assertRaises(PermissionError):self.pulse()
+        self.pulse()
+        self.assertIsNone(base.STORE[base.ID].drawer_receipt)
 
     def test_setup_test_and_manual_permissions_are_separate(self):
         values=dict(self.settings, mode="test")
@@ -147,6 +148,15 @@ class DrawerTests(unittest.TestCase):
         self.assertEqual(entries[other]["pin"],1)
         self.assertEqual(self.profile.print_format,"Preserved")
         fake.db.sql.assert_called_once()
+
+    def test_same_user_shared_shift_does_not_authorize_another_devices_drawer(self):
+        other="44444444-4444-4444-8444-444444444444"
+        with self.assertRaises(PermissionError):
+            self.pulse(workstation=other, printer_id="second-id")
+        drawer.save_setup("Till",other,"second-id",dict(self.settings,pin=1))
+        self.pulse()
+        with self.assertRaises(PermissionError):
+            self.pulse(workstation=other, printer_id="second-id", request_id="33333333-3333-4333-8333-333333333333",drawer={"pin":1})
 
     def test_outcomes_do_not_mutate_sale_or_claim_physical_opening(self):
         before=dict(self.invoice);self.pulse()

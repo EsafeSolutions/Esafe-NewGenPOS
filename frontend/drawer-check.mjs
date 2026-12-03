@@ -122,4 +122,27 @@ function cloneRequest(r){return {...r,data:[...r.data]}}
   assert.equal(h.calls.length,1,'An unconfirmed ERP audit never authorizes a linked pulse')
   console.log('PASS already-submitted acknowledgement still needs ERP confirmation; persistent audit failure does not pulse')
 }
+{
+  const h=harness();await setup(h)
+  const done=h.drawer.beforeReceipt(sale).then(()=>h.service.dispatch({key:'drawer-first-receipt',profile:'Till',user:'cashier',role:'receipt',format:'pdf',data:'receipt',options:{copies:3},title:'Receipt',reference:{doctype:'POS Invoice',name:'SALE-1'}}))
+  for(let n=0;n<100 && !h.events.get('job.changed')?.size;n++)await tick()
+  assert.equal(h.calls.length,1,'Receipt output must wait while the drawer is queued')
+  assert.equal(h.calls[0].format,'raw');assert.deepEqual(h.calls[0].options,{copies:1})
+  const job=h.jobs[0];job.state='submitted'
+  for(const fn of h.events.get('job.changed') || [])fn(job)
+  await done
+  assert.deepEqual(h.calls.map(call=>call.format),['raw','pdf'])
+  assert.equal(h.calls[1].options.copies,3)
+  assert.equal(h.authorized[0].drawer.receiptIntent,'')
+  await h.drawer.beforeReceipt(sale)
+  assert.equal(h.calls.length,2,'A later callback or failed receipt preparation cannot repeat the pulse')
+  console.log('PASS confirmed single-copy drawer pulse precedes all receipt output and copies; subsequent callbacks do not reopen it')
+}
+{
+  const h=harness();await setup(h);h.client.lost=true;h.client.hide=true
+  await assert.rejects(h.drawer.beforeReceipt(sale),/drawer opening is not confirmed/)
+  await assert.rejects(h.drawer.beforeReceipt(sale),/drawer opening is not confirmed/)
+  assert.equal(h.calls.length,1,'Unknown drawer acceptance must pause printing and never replay the pulse')
+  console.log('PASS uncertain drawer opening pauses receipt printing without automatic pulse retry')
+}
 console.log('All cash drawer software checks passed; no hardware was opened')

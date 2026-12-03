@@ -43,6 +43,7 @@ class DeviceSettingsTests(unittest.TestCase):
                        print_workstation_id=str(uuid4()), device_key=api._key(self.token), recovery_hash=None,
                        settings=json.dumps({"Till A": {"display": {"defaultMode": "closed"}}, "Till B": {"display": {"screen": "B"}}}))
         self.doc.save = Mock()
+        self.doc.reload = Mock()
         self.doc.insert = Mock()
         self.doc.check_permission = Mock()
         fake.session.user = "cashier@example.com"
@@ -129,7 +130,13 @@ class DeviceSettingsTests(unittest.TestCase):
         self.assertEqual(api._preferences("printers", value), {"receipt": "queue", "receiptLayout": {}})
 
     def test_concurrent_registration_uses_the_winning_workstation_ids(self):
-        fake.db.get_value.side_effect = [None, self.doc]
+        lookups = []
+        def lookup(doctype, filters, fields="name", **kwargs):
+            if isinstance(filters, dict) and "device_key" in filters:
+                lookups.append(filters)
+                return self.doc if len(lookups) == 3 else None
+            return None
+        fake.db.get_value.side_effect = lookup
         self.doc.insert.side_effect = fake.DuplicateEntryError()
         result = api.resolve(self.token, str(uuid4()), str(uuid4()))
         self.assertEqual(result["print_workstation"], self.doc.print_workstation_id)
@@ -146,12 +153,14 @@ class DeviceSettingsTests(unittest.TestCase):
     def test_recovery_rotates_token_consumes_code_and_preserves_workstations(self):
         self.manager()
         old_workstation = self.doc.workstation_id
+        old_print_workstation = self.doc.print_workstation_id
         fresh = str(uuid4())
         fake.db.exists.side_effect = lambda doctype, filters=None: doctype == "DocType"
         result = api.recover(fresh, str(uuid4()), "Till A")
         self.assertEqual(self.doc.device_key, api._key(fresh))
         self.assertIsNone(self.doc.recovery_hash)
         self.assertEqual(result["workstation"], old_workstation)
+        self.assertNotEqual(result["print_workstation"], old_print_workstation)
         self.assertNotIn("settings", result)
         audit.log.assert_called_once()
 
@@ -165,6 +174,48 @@ class DeviceSettingsTests(unittest.TestCase):
         values = fake.get_doc.call_args.args[0]
         self.assertEqual(values["device_key"], api._key(self.token))
         self.assertNotIn(self.token, json.dumps(values))
+
+    def test_copied_workstation_ids_are_not_reused_for_a_new_device(self):
+        def lookup(doctype, filters, fields="name", **kwargs):
+            if isinstance(filters, dict) and ("workstation_id" in filters or "print_workstation_id" in filters):
+                return "another-device"
+            return None
+        fake.db.get_value.side_effect = lookup
+        api.resolve(self.token, self.doc.workstation_id, self.doc.print_workstation_id)
+        values = fake.get_doc.call_args[0][0]
+        self.assertNotEqual(values["workstation_id"], self.doc.workstation_id)
+        self.assertNotEqual(values["print_workstation_id"], self.doc.print_workstation_id)
+
+    def test_existing_duplicate_print_workstation_is_repaired(self):
+        before = self.doc.print_workstation_id
+        def lookup(doctype, filters, *args, **kwargs):
+            if isinstance(filters, dict) and "print_workstation_id" in filters and "name" in filters:
+                return "another-device"
+            return "device"
+        fake.db.get_value.side_effect = lookup
+        result = api.resolve(self.token, self.doc.workstation_id, before)
+        self.assertNotEqual(result["print_workstation"], before)
+        self.doc.save.assert_called_once_with(ignore_permissions=True)
+
+    def test_printing_rejects_another_devices_workstation_even_for_same_user(self):
+        api.assert_print_workstation(self.token, self.doc.print_workstation_id)
+        with self.assertRaises(PermissionError):
+            api.assert_print_workstation(self.token, str(uuid4()))
+
+    def test_same_user_and_outlet_keep_two_device_preferences_separate(self):
+        self.manager()
+        second_token = str(uuid4())
+        second = Doc(name="second", label="Second computer", workstation_id=str(uuid4()),
+                     print_workstation_id=str(uuid4()), recovery_hash=None, settings="{}")
+        second.save = Mock()
+        docs = {"device": self.doc, "second": second}
+        fake.db.get_value.side_effect = lambda doctype, filters, *args, **kwargs: "second" if filters.get("device_key") == api._key(second_token) else "device"
+        fake.get_doc.side_effect = lambda doctype, name: docs[name] if doctype == api.DOCTYPE else self.doc
+        api.save(self.token, "Till A", "printers", {"receipt": "printer-A"})
+        api.save(second_token, "Till A", "printers", {"receipt": "printer-B"})
+        self.assertEqual(api.load(self.token, "Till A")["preferences"]["printers"]["receipt"], "printer-A")
+        self.assertEqual(api.load(second_token, "Till A")["preferences"]["printers"]["receipt"], "printer-B")
+        self.assertNotEqual(api.load(self.token, "Till A")["device_id"], api.load(second_token, "Till A")["device_id"])
 
 
 if __name__ == "__main__":

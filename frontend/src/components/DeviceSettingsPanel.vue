@@ -3,11 +3,14 @@
     <h3>{{ t('Saved device settings') }}</h3>
     <p role="status">{{ state.ready ? t('This device: {name}', { name: state.label }) : t('Device backup is not connected.') }}
       {{ state.pending ? t('Local changes are waiting to sync.') : state.ready ? t('Saved settings restore automatically when this device reconnects.') : '' }}</p>
+    <p v-if="state.ready">{{ t('Device ID') }}: <code>{{ state.deviceId?.slice(0, 12) }}</code></p>
+    <p>{{ t('Printer and drawer choices belong to this device and outlet. The same user and shift on another device keeps separate choices.') }}</p>
     <p v-if="state.error" class="device-error" role="alert">{{ state.error }}</p>
     <button class="btn btn-outline btn-sm" :disabled="busy || session.offline" @click="retry">{{ t('Sync device settings') }}</button>
     <details v-if="session.permissions.settings" class="device-recovery">
       <summary>{{ t('Device name and recovery') }}</summary>
       <p>{{ t('Keep a recovery code outside this browser. If all browser data is cleared, use it to reconnect this device to its saved settings. Generating a new code replaces the previous code.') }}</p>
+      <p>{{ t('Recovery transfers an existing device profile. Set up a second device separately; do not reuse the first device’s recovery code. After recovery, approve local printers and configure the local drawer again.') }}</p>
       <form class="device-form" @submit.prevent="generate">
         <label><span>{{ t('Device name') }}</span><input v-model="label" maxlength="100" required :disabled="busy" /></label>
         <button class="btn btn-outline" :disabled="busy || session.offline">{{ t('Generate recovery code') }}</button>
@@ -55,7 +58,7 @@ function recover() { if (!safeToRecover.value) return; return run(async () => {
   printManager.state.printGrants = []; printManager.state.bindingRevision++
   if (activeProfile.value === session.posProfile) selectDisplayProfile(session.posProfile)
   code.value = ''; generated.value = ''
-  notice.value = t('Device restored. Generate a new recovery code, then connect and approve the saved printers.')
+  notice.value = t('Device restored. Generate a new recovery code, approve this device’s printers and configure its cash drawer.')
   emit('restored')
 }) }
 </script>

@@ -154,7 +154,7 @@ import DeleteSaleDialog from './DeleteSaleDialog.vue'
 import SaleThankYou from './SaleThankYou.vue'
 import { playSaleGreeting } from '../posSounds'
 import { displayReceipt } from '../customerDisplay'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { call } from '../api'
 import { useSessionStore } from '../stores/session'
 import { money } from '../format'
@@ -328,25 +328,43 @@ async function connectManager() {
 }
 onMounted(async () => {
   if (canThankCustomer.value) finishButton.value?.focus()
-  if (props.autoPrint && !props.reprint && nativeConfig.value.automatic_receipt && useSilent.value) {
-    await nextTick()
-    await print(false, true)
-  } else if (props.autoPrint && !props.reprint) {
-    openAfterPayment()
+  if (props.autoPrint && !props.reprint) {
+    printing.value = true
+    try {
+      await openAfterPayment()
+    } catch (error) {
+      session.notify(t('Cash drawer opening was not confirmed. Automatic receipt printing is paused. Check the drawer before printing manually.'), true)
+      return
+    } finally { printing.value = false }
+    if (outputActive && !greetingOpen.value && !deleteSaleOpen.value && !printedOnce.value && nativeConfig.value.automatic_receipt && useSilent.value) {
+      await nextTick()
+      await print(false, true)
+    }
   }
 })
-function openAfterPayment(receiptJob) {
-  cashDrawer.afterSale({ receipt: props.receipt, profile: props.receipt.pos_profile || session.posProfile,
-    user: session.user, offline: session.offline, reprint: props.reprint, receiptJob })
-    .then((result) => { if (result) session.notify(t(result.state === 'unknown' ? 'Drawer pulse outcome is unknown. Inspect the drawer and Print jobs; nothing is replayed automatically.' : result.state === 'failed' ? `Drawer pulse failed: ${result.error}` : 'Drawer pulse accepted. Check the physical drawer.')) })
-    .catch((error) => session.notify(error.message, true))
+let outputActive = true
+onBeforeUnmount(() => { outputActive = false })
+let paymentDrawer
+function openAfterPayment() {
+  if (!paymentDrawer) paymentDrawer = cashDrawer.beforeReceipt({ receipt: props.receipt, profile: props.receipt.pos_profile || session.posProfile,
+    user: session.user, offline: session.offline, reprint: props.reprint })
+  return paymentDrawer
 }
 async function print(forceBrowser = false, automatic = false) {
-  if (printing.value) return
+  if (!outputActive || printing.value) return
   const again = isReprint.value
   if (again && !mayReprint.value) {
     session.notify(t('You are not allowed to reprint a receipt'), true)
     return
+  }
+  if (props.autoPrint && !again) {
+    printing.value = true
+    try { await openAfterPayment() }
+    catch (error) {
+      session.notify(error.message, true)
+      if (automatic || !window.confirm(t('Drawer opening was not confirmed. Print the receipt without retrying the drawer?'))) return
+    } finally { printing.value = false }
+    if (!outputActive || greetingOpen.value || deleteSaleOpen.value) return
   }
   if (!forceBrowser && useSilent.value) {
     printing.value = true
@@ -356,7 +374,6 @@ async function print(forceBrowser = false, automatic = false) {
       if (result) {
         printedOnce.value = !!result.agentJobId || result.state === 'unknown'
         session.notify(t(printStatusMessage(result)), ['failed', 'unknown'].includes(result.state))
-        if (automatic && !again) openAfterPayment(result)
       }
     } catch (error) { session.notify(error.message, true) }
     finally { printing.value = false }

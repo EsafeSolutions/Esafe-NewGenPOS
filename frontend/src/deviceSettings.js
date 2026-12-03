@@ -8,8 +8,9 @@ import { normalizePresentation, presentationKey, storePresentation } from './dis
 const IDENTITY = 'esafepos-device-identity'
 const validId = value => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value || '')
 const api = (method, args) => call('esafepos.api.device_settings.' + method, args, { timeout: 4000 })
-export const deviceSettingsState = reactive({ ready: false, label: '', error: '', pending: false, hasRecoveryCode: false })
+export const deviceSettingsState = reactive({ ready: false, deviceId: '', printWorkstation: '', label: '', error: '', pending: false, hasRecoveryCode: false })
 let token, initializing
+export function deviceToken() { return deviceSettingsState.ready ? token || '' : '' }
 const serial = (action) => navigator.locks ? navigator.locks.request('esafepos-device-settings', action) : action()
 function cookie() {
   return document.cookie.split('; ').find(row => row.startsWith(IDENTITY + '='))?.slice(IDENTITY.length + 1)
@@ -21,9 +22,26 @@ async function remember(value) {
   await kvSet(IDENTITY, value).catch(() => {})
 }
 async function applyIdentity(data) {
+  if (!data?.device_id || !/^[A-Za-z0-9-]{16,80}$/.test(data.workstation || '') || !validId(data.print_workstation)) {
+    throw new Error('The server did not return a valid device identity. Keep this device’s current printer setup and try syncing again.')
+  }
+  const previous = await printJournal.setting('workstation')
+  let changed = Boolean(previous && previous !== data.print_workstation)
+  for (const value of await printJournal.settings()) {
+    if (!value?.profile) continue
+    const foreign = value.workstation && value.workstation !== data.print_workstation
+    await printJournal.saveSetting('binding:' + value.profile, changed || foreign ? null : { ...value, workstation: data.print_workstation })
+    if (foreign) changed = true
+  }
+  if (changed) {
+    await printJournal.saveSetting('approved', false)
+    await printJournal.saveSetting('print-grants', [])
+  }
   setWorkstationId(data.workstation)
   await printJournal.saveSetting('workstation', data.print_workstation)
   deviceSettingsState.label = data.label
+  deviceSettingsState.deviceId = data.device_id
+  deviceSettingsState.printWorkstation = data.print_workstation
   deviceSettingsState.hasRecoveryCode = !!data.has_recovery_code
   deviceSettingsState.ready = true
   deviceSettingsState.error = ''
@@ -96,7 +114,13 @@ export async function restoreDeviceSettings(profile) {
   return serial(async () => {
     try {
       await flushPending()
-      const { preferences, can_save_printers } = await api('load', { device_token: token, pos_profile: profile })
+      const data = await api('load', { device_token: token, pos_profile: profile })
+      if (data.device_id !== deviceSettingsState.deviceId || data.pos_profile !== profile ||
+          data.print_workstation !== deviceSettingsState.printWorkstation ||
+          data.print_workstation !== await printJournal.setting('workstation')) {
+        throw new Error('The saved printer settings belong to another device or outlet. Sync this device again.')
+      }
+      const { preferences, can_save_printers } = data
       Object.assign(preferences, (await pending())[profile] || {})
       const local = { display: localDisplay(profile), printers: await printJournal.setting('binding:' + profile) }
       // Adopt existing browser settings once. Subsequent visits use the server copy.
@@ -107,7 +131,7 @@ export async function restoreDeviceSettings(profile) {
         }
       }
       if (preferences.display) storePresentation(profile, normalizePresentation(preferences.display))
-      if (preferences.printers) await printJournal.saveSetting('binding:' + profile, { ...preferences.printers, profile })
+      if (preferences.printers) await printJournal.saveSetting('binding:' + profile, { ...preferences.printers, profile, workstation: data.print_workstation })
       if (!deviceSettingsState.pending) deviceSettingsState.error = ''
       return preferences.display ? normalizePresentation(preferences.display) : local.display
     } catch (error) { deviceSettingsState.error = error.message }

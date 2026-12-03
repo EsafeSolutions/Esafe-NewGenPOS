@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 import types
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 fake = types.ModuleType("frappe")
@@ -89,6 +89,15 @@ class EsafePrintingTests(unittest.TestCase):
         first = self.register()
         self.assertEqual(self.register(), first)
         self.assertEqual(len(STORE), 1)
+
+    def test_registered_device_token_is_checked_before_print_authorization(self):
+        devices = types.ModuleType("esafepos.api.device_settings")
+        devices.assert_print_workstation = Mock(side_effect=PermissionError("Another device"))
+        with patch.dict(sys.modules, {devices.__name__: devices}):
+            with self.assertRaises(PermissionError):
+                self.register(device_token="device-token")
+        devices.assert_print_workstation.assert_called_once_with("device-token", DEVICE)
+        self.assertEqual(len(STORE), 0)
 
     def test_another_browser_cannot_create_a_second_original(self):
         self.register()

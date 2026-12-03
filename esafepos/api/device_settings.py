@@ -46,9 +46,24 @@ def _device(device_token, locked=False):
 
 
 def _summary(doc):
-    return {"label": doc.label, "workstation": doc.workstation_id,
+    return {"device_id": doc.name, "label": doc.label, "workstation": doc.workstation_id,
             "print_workstation": doc.print_workstation_id,
             "has_recovery_code": bool(doc.recovery_hash)}
+
+
+def _resolved_device(name):
+    doc = frappe.get_doc(DOCTYPE, name)
+    filters = {"print_workstation_id": doc.print_workstation_id, "name": ["!=", doc.name]}
+    other = frappe.db.get_value(DOCTYPE, filters, "name")
+    if other and other != doc.name:
+        frappe.db.get_value("DocType", DOCTYPE, "name", for_update=True)
+        frappe.db.get_value(DOCTYPE, doc.name, "name", for_update=True)
+        doc.reload()
+        filters["print_workstation_id"] = doc.print_workstation_id
+        if frappe.db.get_value(DOCTYPE, filters, "name", for_update=True):
+            doc.print_workstation_id = str(uuid4())
+            doc.save(ignore_permissions=True)
+    return _summary(doc)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -60,7 +75,19 @@ def resolve(device_token, workstation, print_workstation):
     _key(print_workstation)
     name = frappe.db.get_value(DOCTYPE, {"device_key": key}, "name")
     if name:
-        return _summary(frappe.get_doc(DOCTYPE, name))
+        return _resolved_device(name)
+    # Serialize first registrations until the request commits. This existing
+    # metadata row also protects copied workstation IDs across different tokens.
+    frappe.db.get_value("DocType", DOCTYPE, "name", for_update=True)
+    existing = frappe.db.get_value(DOCTYPE, {"device_key": key},
+                                   ["name", "label", "workstation_id", "print_workstation_id", "recovery_hash"],
+                                   as_dict=True, for_update=True)
+    if existing:
+        return _summary(existing)
+    if frappe.db.get_value(DOCTYPE, {"workstation_id": workstation}, "name", for_update=True):
+        workstation = str(uuid4())
+    if frappe.db.get_value(DOCTYPE, {"print_workstation_id": print_workstation}, "name", for_update=True):
+        print_workstation = str(uuid4())
     doc = frappe.get_doc({"doctype": DOCTYPE, "device_key": key,
                           "label": "POS device", "workstation_id": workstation,
                           "print_workstation_id": print_workstation, "settings": "{}"})
@@ -71,7 +98,7 @@ def resolve(device_token, workstation, print_workstation):
     except (frappe.DuplicateEntryError, frappe.UniqueValidationError):
         frappe.db.rollback(save_point="device_registration")
         row = frappe.db.get_value(DOCTYPE, {"device_key": key},
-                                  ["label", "workstation_id", "print_workstation_id", "recovery_hash"],
+                                  ["name", "label", "workstation_id", "print_workstation_id", "recovery_hash"],
                                   as_dict=True, for_update=True)
         return _summary(row)
     return _summary(doc)
@@ -88,7 +115,14 @@ def load(device_token, pos_profile):
     if "printers" in preferences:
         from esafepos.drawer_config import registry
         preferences["printers"]["drawer"] = registry(frappe.get_doc("POS Profile", pos_profile)).get(doc.print_workstation_id)
-    return {"preferences": preferences, "can_save_printers": bool(frappe.has_permission("EsafePOS Settings", "write"))}
+    return {"device_id": doc.name, "print_workstation": doc.print_workstation_id, "pos_profile": pos_profile,
+            "preferences": preferences, "can_save_printers": bool(frappe.has_permission("EsafePOS Settings", "write"))}
+
+
+def assert_print_workstation(device_token, workstation):
+    _access()
+    if _device(device_token).print_workstation_id != workstation:
+        frappe.throw(_("This printer setup belongs to another device. Sync this device's settings and approve its printers."), frappe.PermissionError)
 
 
 def _preferences(kind, value):
@@ -212,6 +246,9 @@ def recover(device_token, code, pos_profile):
     if frappe.db.exists(DOCTYPE, {"device_key": key}):
         frappe.throw(_("Use a fresh device identity to recover saved settings."))
     doc.device_key = key
+    # Recovery moves preferences, not authority over another machine's drawer.
+    # The recovered browser must approve printers and configure its own drawer.
+    doc.print_workstation_id = str(uuid4())
     doc.recovery_hash = None
     doc.save(ignore_permissions=True)
     from esafepos.api import audit

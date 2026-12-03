@@ -50,6 +50,8 @@ Editing business defaults and workstation roles requires the existing Settings a
 
 Assignments are IndexedDB records scoped by ERP origin, browser profile/workstation identity and POS Profile, backed up to the server's device profile after migration. A different browser, origin or Windows user starts with separate choices unless a manager explicitly recovers the saved profile. Previously approved browsers resume connection; after disconnection there are at most three backoff attempts (1, 2.5 and 5 seconds), with no print replay. Use current Chrome/Edge with secure-context IndexedDB, WebCrypto and Web Locks support.
 
+Sharing a login or open shift does not share printer/drawer assignments. The current device ID and scope are shown in Saved device settings; copied/foreign workstation bindings and restore responses are rejected. Every dispatch needs a local exact-printer grant. Recovery transfers preferences and creates a new print-workstation identity, requiring local printer approval and drawer setup again. For a successful cash sale with automatic opening enabled, [the drawer pulse is confirmed before receipt preparation/printing](cash-drawer-controls.md); a failed/uncertain pulse pauses automatic output without replay.
+
 ## Existing printing paths
 
 | Existing action | Esafe behavior when enabled |

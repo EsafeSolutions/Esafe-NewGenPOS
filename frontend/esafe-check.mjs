@@ -34,7 +34,7 @@ const request={key:'sale-1',profile:'Till',role:'receipt',format:'html',data:'<p
   assert.throws(()=>validateReceiptLayout({calibrated:'yes'}))
   console.log('PASS automatic defaults ignore stale/invalid legacy measurements; explicit calibration remains available')
 }
-async function prepare(h){await h.journal.saveSetting('approved',true);await h.journal.saveSetting('binding:Till',{profile:'Till',receipt:'receipt',labels:'label',document:'office',report:'receipt'})}
+async function prepare(h){await h.journal.saveSetting('approved',true);await h.journal.saveSetting('print-grants',['receipt','label','office']);h.service.state.printGrants=['receipt','label','office'];await h.journal.saveSetting('binding:Till',{profile:'Till',receipt:'receipt',labels:'label',document:'office',report:'receipt'})}
 {
   const h=harness();await prepare(h)
   const rows=await Promise.all(Array.from({length:8},()=>h.service.dispatch(request)))
@@ -197,5 +197,27 @@ async function prepare(h){await h.journal.saveSetting('approved',true);await h.j
   assert.equal((await h.journal.get(record.key)).state,'submitted','Late queued events cannot erase submission')
   h.service.dispose()
   console.log('PASS serialized status observations preserve confirmed receipt submission')
+}
+{
+  const h=harness();await prepare(h)
+  await h.journal.saveSetting('binding:Till',{profile:'Till',workstation:'other-device',receipt:'receipt',drawer:{enabled:true}})
+  await assert.rejects(h.service.dispatch(request),/another device/)
+  assert.equal(h.client.calls.length,0)
+  await h.journal.saveSetting('binding:Other',{profile:'Other',workstation:'other-device',document:'foreign-printer'})
+  await h.service.saveBinding('Till',{receipt:'receipt'},async()=>{})
+  assert.equal((await h.service.binding('Till')).workstation,'workstation')
+  assert.equal((await h.service.binding('Till')).drawer,undefined)
+  assert.equal(h.client.pairings.at(-1).some(scope=>scope.resources.includes('foreign-printer')),false)
+  h.service.state.printGrants=[]
+  await assert.rejects(h.service.dispatch(request),/Approve.*this device/)
+  await h.journal.put({key:'foreign',workstation:'other-device',state:'prepared',role:'receipt'})
+  await assert.rejects(h.service.dispatch({...request,key:'foreign'}),/another device/)
+  await assert.rejects(h.service.retry('foreign'),/another device/)
+  await h.journal.put({key:'foreign-job',workstation:'other-device',agentJobId:'foreign-job-id',role:'receipt'})
+  await assert.rejects(h.service.reprint('foreign-job'),/another device/)
+  await assert.rejects(h.service.cancel('foreign-job'),/another device/)
+  await assert.rejects(h.service.waitSubmitted({workstation:'other-device',agentJobId:'old',state:'submitted',role:'drawer'}),/another device/)
+  assert.equal(h.client.calls.length,0)
+  console.log('PASS foreign bindings/jobs and unapproved restored queues never dispatch; explicit setup grants only this device’s printers')
 }
 console.log('All Esafe printing orchestration checks passed')

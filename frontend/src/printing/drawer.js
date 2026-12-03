@@ -32,5 +32,11 @@ export function createDrawerController(service, eligible) {
     pending.set(key, task)
     return task
   }
-  return { open, afterSale }
+  async function beforeReceipt(sale) {
+    // Sale submission/eligibility is authoritative. Do not wait for a receipt
+    // that has not been dispatched yet; confirm the separate pulse first.
+    const result = await afterSale({ ...sale, receiptJob: undefined })
+    return result ? service.waitSubmitted(result) : null
+  }
+  return { open, afterSale, beforeReceipt }
 }

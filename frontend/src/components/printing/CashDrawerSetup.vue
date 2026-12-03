@@ -16,7 +16,7 @@
       </div>
       <p class="hint">{{ t('Use even whole milliseconds from 2 to 510. Defaults: ON 100, OFF 500.') }}</p>
       <label class="check"><input v-model="config.automatic" type="checkbox" :disabled="!config.enabled" />{{ t('Open after a successful cash payment') }}</label>
-      <p class="hint">{{ t('Opens once for a new paid cash sale, including paid cash/card splits. Card-only, on-account, returned and offline sales do not open it. When printing a receipt, the pulse waits for submitted/completed status. It never follows a receipt reprint.') }}</p>
+      <p class="hint">{{ t('Opens once after a new paid cash sale, before the receipt prints. Card-only, on-account, returned and offline sales do not open it. Automatic receipt printing waits for the drawer command to be confirmed. An uncertain opening is never retried automatically, and a receipt reprint never opens the drawer.') }}</p>
       <div class="actions"><button class="btn btn-primary" :disabled="busy || !ready" @click="save">{{ t('Save cash drawer settings') }}</button><button class="btn btn-outline" :disabled="busy || !ready || !config.enabled || dirty || !matched" @click="test">{{ t('Test / open cash drawer') }}</button></div>
     </fieldset>
     <p class="hint">{{ t('A job acceptance or spooler status does not prove the physical drawer opened. Unknown outcomes are never replayed automatically.') }}</p>

@@ -7,7 +7,7 @@ from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from esafepos.closing_diagnostics import error_summary
+from esafepos.closing_diagnostics import error_summary, is_selling_price_failure, SELLING_PRICE_RECOVERY
 
 
 CAUSE = "Valuation Rate for the Item flower bool, is required to do accounting entries for Sales Invoice ACC-SINV-2026-00037."
@@ -19,6 +19,17 @@ class Record(dict):
 
 
 class ErrorSummaryTests(unittest.TestCase):
+    def test_below_cost_traceback_keeps_item_and_minimum(self):
+        cause = "Row #9: Selling rate for item Paddy (small) (LS) Feed is lower than its valuation rate. Selling net rate should be atleast 150.0."
+        text = "Traceback:\nValidationError: " + cause + "\nAlternatively, you can disable validation in Selling Settings."
+        self.assertTrue(is_selling_price_failure(text))
+        self.assertEqual(error_summary(text, 500), cause)
+
+    def test_purchase_floor_is_distinct_from_missing_valuation(self):
+        self.assertTrue(is_selling_price_failure("Selling rate for item Paddy is lower than its last purchase rate."))
+        self.assertFalse(is_selling_price_failure(CAUSE))
+        self.assertFalse(is_selling_price_failure(None))
+
     def test_original_item_and_invoice_survive_followup_advice(self):
         self.assertEqual(error_summary(CAUSE + "\n\n" + ADVICE), CAUSE)
 
@@ -60,7 +71,8 @@ class SystemCheckShiftTests(unittest.TestCase):
                    "now_datetime": lambda: now, "nowdate": lambda: str(now.date()),
                    "add_to_date": lambda date, **kw: date + datetime.timedelta(**kw),
                    "add_days": lambda date, days: now + datetime.timedelta(days=days),
-                   "error_summary": error_summary, "_check_jobs": lambda since: []}
+                   "error_summary": error_summary, "is_selling_price_failure": is_selling_price_failure,
+                   "SELLING_PRICE_RECOVERY": SELLING_PRICE_RECOVERY, "_check_jobs": lambda since: []}
         tree = ast.parse((Path(__file__).parent / "api/system_check.py").read_text(encoding="utf-8"))
         for node in tree.body:
             if isinstance(node, ast.FunctionDef) and node.name in ("_row", "_check_shifts", "_check_errors"):
@@ -83,6 +95,13 @@ class SystemCheckShiftTests(unittest.TestCase):
         self.assertIn("30 attempts", item)
         self.assertNotIn("Here are the options", item)
         self.assertIn("correct the item cost", rows[0]["fix"])
+
+    def test_below_cost_failure_explains_policy_and_historical_prices(self):
+        self.stuck.closing_error = "Row #9: Selling rate for item Paddy is lower than its valuation rate. Selling net rate should be atleast 150.0."
+        result = self.ns["_check_shifts"]()[0]
+        self.assertIn("Selling Settings", result["fix"])
+        self.assertIn("already submitted", result["fix"])
+        self.assertIn("150.0", result["items"][0])
 
     def test_linked_opening_is_same_issue_and_points_to_existing_shift(self):
         rows = self.ns["_check_shifts"]()

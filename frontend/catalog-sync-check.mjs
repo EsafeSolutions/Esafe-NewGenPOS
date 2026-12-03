@@ -53,7 +53,7 @@ function fixture(overrides = {}) {
   let fail = true
   const f = fixture({ readRevision: async () => { if (fail) throw new Error('Connection lost'); return { revision: '1' } } })
   await f.sync.check(); assert.equal(f.errors.at(-1), 'Connection lost')
-  assert.equal([...f.timers.values()][0].delay, 6000)
+  assert.equal([...f.timers.values()][0].delay, 60000)
   fail = false; await f.sync.check(); assert.equal(f.errors.at(-1), '')
   f.sync.stop()
 }
@@ -61,7 +61,7 @@ function fixture(overrides = {}) {
   let permitted = false
   const f = fixture({ refresh: async () => permitted })
   await f.sync.check(); assert.equal([...f.timers.values()][0].delay, 300, 'busy catalog is retried without acknowledging its marker')
-  permitted = true; await f.sync.check(); assert.equal([...f.timers.values()][0].delay, 3000)
+  permitted = true; await f.sync.check(); assert.equal([...f.timers.values()][0].delay, 30000)
   f.sync.stop()
 }
 {

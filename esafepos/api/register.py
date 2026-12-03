@@ -396,11 +396,17 @@ def _assert_outlet_free(profile, closing_session=None):
             as_dict=True,
         )
         if ours and ours.status == "Closing":
+            from esafepos.accounting_periods import plain
+            from esafepos.closing_diagnostics import error_summary, is_selling_price_failure, SELLING_PRICE_RECOVERY
+
+            cause = plain(ours.closing_error or "")
             lines.append(
                 _("Shift {0} is still being closed ({1}): retry its close from the Register screen.").format(
-                    ours.name, ours.closing_error or _("the close has not finished")
+                    ours.name, error_summary(cause, length=500) or _("the close has not finished")
                 )
             )
+            if is_selling_price_failure(cause):
+                lines.append(_(SELLING_PRICE_RECOVERY))
         elif ours and ours.status == "Open":
             lines.append(_("{0} has shift {1} open since {2}: close it first.").format(who, ours.name, since))
         else:

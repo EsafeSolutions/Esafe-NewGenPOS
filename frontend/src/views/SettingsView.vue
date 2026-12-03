@@ -1408,6 +1408,9 @@
 
       <BankDisplaySettings v-if="generalSection === 'bank-display'" />
 
+      <div v-if="generalSection === 'register'" class="sec-card"><SellingPricePolicy /></div>
+      <div v-if="generalSection === 'register'" class="sec-card"><SellingPricePolicy kind="price-updates" /></div>
+
       <!-- Register & Offline -->
       <div class="sec-card" v-show="generalSection === 'register'">
         <div class="sec-title"><Icon name="store" /> {{ t('Shift Management') }}</div>
@@ -2489,6 +2492,7 @@
 <script setup>
 import Icon from '../components/Icon.vue'
 import BankDisplaySettings from '../components/BankDisplaySettings.vue'
+import SellingPricePolicy from '../components/SellingPricePolicy.vue'
 import UpdatesPanel from '../components/UpdatesPanel.vue'
 import { interfaceVersion } from '../releaseNotes'
 import OfflineLogModal from '../components/OfflineLogModal.vue'

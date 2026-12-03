@@ -5,7 +5,7 @@ export function notifyCatalogChanged(browser = window) {
 }
 
 export function startCatalogSync({ readRevision, refresh, canSync, scope, onError = () => {},
-  browser = window, intervalMs = 3000, maxAgeMs = 15000 }) {
+  browser = window, intervalMs = 30000, maxAgeMs = 300000 }) {
   let timer, busy = false, stopped = false, revision, lastRefresh = 0, activeScope = '', pending = false, failures = 0
   const schedule = delay => { browser.clearTimeout(timer); if (!stopped) timer = browser.setTimeout(() => check(), delay) }
   async function check(force = false) {
@@ -30,7 +30,7 @@ export function startCatalogSync({ readRevision, refresh, canSync, scope, onErro
     } catch (error) { failures++; pending ||= forced; onError(error.message) }
     finally {
       busy = false
-      schedule(pending && !failures ? 300 : Math.min(30000, intervalMs * 2 ** Math.min(failures, 3)))
+      schedule(pending && !failures ? 300 : Math.min(300000, intervalMs * 2 ** Math.min(failures, 4)))
     }
   }
   const wake = () => { pending = true; if (!busy) schedule(100) }

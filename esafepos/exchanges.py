@@ -9,8 +9,8 @@ touches the drawer, so the matched part has to settle somewhere that is not
 cash and not a card, or the Z-report would show a refund and a collection that
 never happened and the card terminal would never agree.
 
-That somewhere is a clearing Mode of Payment, "Exchange", backed by a liability
-account. The credit note pays into it, the new sale pays out of it, and the two
+That somewhere is a clearing Mode of Payment, "Exchange", backed by a Bank-type asset
+clearing account. The credit note pays into it, the new sale pays out of it, and the two
 cancel inside the same transaction: the account is back to zero the moment the
 exchange finishes. Anything left over (the customer took something cheaper) is
 refunded by the normal refund rules instead, it never sits in the clearing
@@ -27,41 +27,31 @@ ACCOUNT_NAME = "POS Exchange Clearing"
 
 
 def _get_or_create_account(company):
+    from esafepos.credit_sales import _bank_parent, _valid_payment_account
+
     abbr = frappe.get_cached_value("Company", company, "abbr")
-    account_name = f"{ACCOUNT_NAME} - {abbr}"
-    if frappe.db.exists("Account", account_name):
-        return account_name
-    parent = frappe.db.get_value(
-        "Account",
-        {
-            "company": company,
-            "root_type": "Liability",
-            "is_group": 1,
-            "account_name": ["in", ["Current Liabilities", "Current Liability"]],
-        },
-        "name",
-    ) or frappe.db.get_value(
-        "Account", {"company": company, "root_type": "Liability", "is_group": 1}, "name"
-    )
+    # Preserve the legacy liability ledger and its historical postings.
+    legacy = "{0} - {1}".format(ACCOUNT_NAME, abbr)
+    if frappe.db.exists("Account", legacy) and _valid_payment_account(legacy, company):
+        return legacy
+    name = "POS Exchange Payment Clearing"
+    account = "{0} - {1}".format(name, abbr)
+    if frappe.db.exists("Account", account):
+        if not _valid_payment_account(account, company):
+            frappe.throw(_("{0} must be an enabled Bank or Cash ledger for {1}.").format(account, company))
+        return account
+    parent = _bank_parent(company)
     if not parent:
-        frappe.throw(
-            _("No liability account group found for {0}, create a '{1}' liability account manually").format(
-                company, ACCOUNT_NAME
-            )
-        )
-    return (
-        frappe.get_doc(
-            {
-                "doctype": "Account",
-                "account_name": ACCOUNT_NAME,
-                "parent_account": parent,
-                "company": company,
-                "root_type": "Liability",
-            }
-        )
-        .insert(ignore_permissions=True)
-        .name
-    )
+        frappe.throw(_("No asset account group found for {0}").format(company))
+    return frappe.get_doc({
+        "doctype": "Account",
+        "account_name": name,
+        "parent_account": parent,
+        "company": company,
+        "root_type": "Asset",
+        "account_type": "Bank",
+        "account_currency": frappe.get_cached_value("Company", company, "default_currency"),
+    }).insert(ignore_permissions=True).name
 
 
 def ensure_setup(company):
@@ -89,7 +79,7 @@ def ensure_setup(company):
         mop.append("accounts", {"company": company, "default_account": account})
         fill_required_custom_fields(mop, MODE_OF_PAYMENT)
         mop.save(ignore_permissions=True)
-    elif not row.default_account:
+    elif row.default_account != account:
         row.default_account = account
         fill_required_custom_fields(mop, MODE_OF_PAYMENT)
         mop.save(ignore_permissions=True)

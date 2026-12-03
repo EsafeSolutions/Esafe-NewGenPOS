@@ -20,7 +20,7 @@ from frappe.utils import add_days, add_to_date, cint, flt, get_datetime, getdate
 
 from esafepos import __version__, erpnext_compat
 from esafepos.api import permissions
-from esafepos.closing_diagnostics import error_summary
+from esafepos.closing_diagnostics import error_summary, is_selling_price_failure, SELLING_PRICE_RECOVERY
 
 # The ERPNext release of each major version EsafePOS was last tested on (the
 # four test benches). A site on a newer one is told so, nothing more.
@@ -186,7 +186,7 @@ def _check_shifts():
                             " · " + _("Automatic retries paused after {0} attempts").format(cint(r.closing_attempts))
                             if cint(r.closing_attempts) >= 30 else "",
                         ) for r in stuck],
-                        fix=_("Register, Details for manager: correct the item cost, stock or accounting issue shown, "
+                        fix=_(SELLING_PRICE_RECOVERY) if any(is_selling_price_failure(plain(r.closing_error)) for r in stuck) else _("Register, Details for manager: correct the item cost, stock or accounting issue shown, "
                               "then Check and retry closing. Retrying alone cannot supply missing item costs.")))
     old = frappe.get_all(
         "POS Register Session",

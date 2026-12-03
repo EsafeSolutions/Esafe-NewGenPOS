@@ -8,6 +8,10 @@ export function closingIssue(state = {}) {
   if (state.closing_status !== 'Failed') {
     return { title: t('Finishing the shift'), message: t('Your closing count is saved. Sales are being posted in the background.'), action: t('You can leave this page. The status updates automatically.') }
   }
+  if (/selling rate for item .+? is lower than its (?:valuation rate|last purchase rate)/.test(text)) {
+    const item = error.match(/selling rate for item\s+(.+?)\s+is lower than/i)?.[1]?.trim()
+    return { title: t('Selling price is below cost'), item, message: t('ERPNext rejected a net selling price below the purchase or valuation cost. Your closing count is saved.'), action: t('A manager can review the site-wide validation setting or correct an incorrect valuation below, then retry closing. Changing an Item Price does not change submitted sales.') }
+  }
   if (/valuation rate|valuation_rate/.test(text)) {
     const item = error.match(/valuation rate for (?:the )?item\s+(.+?)\s*,?\s+is required/i)?.[1]?.replace(/,$/, '').trim()
     return { title: t('An item cost is missing'), item, message: t('The closing count is saved, but ERPNext needs an item cost before it can post these sales.'), action: t('Ask a manager to check the item valuation and incoming stock in ERPNext, then retry closing. Use zero cost only when the accounts team confirms it is correct.') }

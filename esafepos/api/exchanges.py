@@ -256,6 +256,7 @@ def submit_exchange(payload: dict | str):
         pos_profile=profile.name,
         refund_passcode=payload.get("refund_passcode"),
         refund_request=payload.get("refund_request"),
+        refund_customer=payload.get("customer"),
         _split_fn=split,
         _post_now=False,
     )

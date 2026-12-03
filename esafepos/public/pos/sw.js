@@ -218,6 +218,7 @@ function removeQueued(db, localId) {
 // (api.refreshCsrfToken). None means nobody is signed in: leave it all.
 async function csrfToken() {
   const response = await fetch(PAGE, { cache: 'no-store', credentials: 'same-origin' })
+  if (!response.ok) throw new Error('The server is temporarily unavailable')
   const found = (await response.text()).match(/csrf_token\s*=\s*"([^"]+)"/)
   return found && found[1] !== 'None' ? found[1] : null
 }
@@ -276,7 +277,7 @@ async function post(method, body, csrf, lang, workstation) {
   } catch (e) {
     /* not JSON */
   }
-  if (response.status >= 500 && !data.exc_type && !data._server_messages && !data.exception) {
+  if (response.status === 429 || (response.status >= 500 && !data.exc_type && !data._server_messages && !data.exception)) {
     throw new Error('The server is temporarily unavailable')
   }
   return { ok: response.ok, status: response.status, data }

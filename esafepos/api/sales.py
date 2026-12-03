@@ -1045,6 +1045,10 @@ def submit_sale(payload: dict | str):
     # them to Receivable without a party. Store Credit uses a clearing ledger;
     # its matching Journal Entry moves the amount to or from the liability.
     pin_accounts = {}
+    from esafepos import exchanges as exchange_clearing
+
+    if any(p.get("mode_of_payment") == exchange_clearing.MODE_OF_PAYMENT for p in (payload.get("payments") or [])):
+        pin_accounts[exchange_clearing.MODE_OF_PAYMENT] = exchange_clearing.ensure_setup(profile.company)
     if gc_account:
         pin_accounts[gift_cards.mode_of_payment()] = gc_account
     if sc_account:
@@ -2575,6 +2579,7 @@ def get_receipt(invoice: str):
         "can_edit_customer_details": can_edit_customer,
         "can_link_customer": can_link_customer,
         "can_create_receipt_customer": can_link_customer and frappe.has_permission("Customer", "create"),
+        "can_select_refund_customer": doc.customer in credit_sales.walk_ins() and not doc.get(walk_in.RECEIPT_CUSTOMER_FIELD),
         "linked_customer": doc.get(walk_in.RECEIPT_CUSTOMER_FIELD),
         "cashier": cashier,
         "terminal": doc.get("pos_profile") or "",
@@ -3494,6 +3499,24 @@ def refund_check(
     }
 
 
+def _store_credit_recipient(original, selected=None):
+    """Resolve a wallet owner without changing the credit note's billing party."""
+    linked = original.get(walk_in.RECEIPT_CUSTOMER_FIELD)
+    owner = linked or original.customer
+    anonymous = original.customer in credit_sales.walk_ins()
+    if selected and selected != owner:
+        if not anonymous or linked:
+            frappe.throw(_("Store credit must go to the customer on this receipt."))
+        owner = selected
+    if not owner or owner in credit_sales.walk_ins():
+        frappe.throw(_("Select or add a named customer before refunding to store credit."))
+    party = frappe.get_doc("Customer", owner)
+    party.check_permission("read")
+    if cint(party.disabled):
+        frappe.throw(_("Select an active customer for store credit."))
+    return owner
+
+
 @frappe.whitelist()
 def create_return(
     invoice: str,
@@ -3511,6 +3534,7 @@ def create_return(
     refund_request: str | None = None,
     _split_fn: Callable | None = None,
     _post_now: bool = True,
+    refund_customer: str | None = None,
 ):
     """Create a POS return (credit note) against a submitted POS sale.
 
@@ -3749,8 +3773,13 @@ def create_return(
         if any(r["mode_of_payment"] == store_credit.MODE_OF_PAYMENT for r in splits):
             currency.assert_local(sale_ctx, _("Store credit refunds"))
     store_credit_account = None
+    credit_customer = None
     if any(r["mode_of_payment"] == store_credit.MODE_OF_PAYMENT for r in splits):
+        credit_customer = _store_credit_recipient(original, refund_customer)
         store_credit_account = store_credit.ensure_mode_of_payment(original.company)
+    exchange_account = None
+    if any(r["mode_of_payment"] == exchange_clearing.MODE_OF_PAYMENT for r in splits):
+        exchange_account = exchange_clearing.ensure_setup(original.company)
     for row in return_doc.payments:
         row.amount = 0
     for r in splits:
@@ -3759,6 +3788,10 @@ def create_return(
         for row in return_doc.payments:
             if row.mode_of_payment == store_credit.MODE_OF_PAYMENT:
                 row.account = store_credit_account
+    if exchange_account:
+        for row in return_doc.payments:
+            if row.mode_of_payment == exchange_clearing.MODE_OF_PAYMENT:
+                row.account = exchange_account
     _apply_payment_references(
         return_doc,
         [{"mode_of_payment": r["mode_of_payment"], "reference_no": r["reference_no"]} for r in splits],
@@ -3809,7 +3842,7 @@ def create_return(
     )
     if credit_amount:
         store_credit.add_entry(
-            original.customer,
+            credit_customer,
             "Issue",
             credit_amount,
             return_doc.name,

@@ -473,6 +473,7 @@ onMounted(async () => {
   if (isDisplay.value) return
   appUpdater = startAppUpdates({
     currentRevision: window.esafepos_shell_revision,
+    canCheck: () => !session.offline,
     readRevision: async () => {
       const result = await call('esafepos.api.session.app_revision', {}, { timeout: 5000 })
       deployedVersion.value = result.version || ''

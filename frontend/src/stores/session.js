@@ -470,7 +470,7 @@ export const useSessionStore = defineStore('session', {
       this.startHeartbeat()
     },
 
-    // While offline, ask the server every few seconds whether it is back.
+    // Probe once a minute while offline to avoid spending compute on retries.
     // The browser's `online` event only knows about the network interface, and
     // waiting for the next sale to fail is why a cashier ends up reloading the
     // page to get the till trading again.
@@ -487,7 +487,7 @@ export const useSessionStore = defineStore('session', {
           return // still down, try again on the next tick
         }
         this.reconnect()
-      }, 5000)
+      }, 60000)
     },
 
     stopHeartbeat() {

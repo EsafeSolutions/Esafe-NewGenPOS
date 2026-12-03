@@ -78,18 +78,18 @@ export async function prepareAppUpdate(revision, browser = window) {
 }
 
 export function startAppUpdates({ currentRevision, readRevision, canReload, onPending = () => {},
-  onState = () => {}, browser = window, prepare = (revision) => prepareAppUpdate(revision, browser),
+  onState = () => {}, canCheck = () => true, browser = window, prepare = (revision) => prepareAppUpdate(revision, browser),
   reload = (revision) => {
     const url = new URL(browser.location.href)
     url.searchParams.set('v', revision)
     browser.location.replace(url.href)
-  }, interval = 15000 }) {
+  }, interval = 300000 }) {
   let stopped = false
   let checking = false
   let applying = false
   let reloading = false
   let pending = ''
-  const available = () => !stopped && !reloading && browser.navigator.onLine !== false && !browser.document.hidden
+  const available = () => !stopped && !reloading && canCheck() && browser.navigator.onLine !== false && !browser.document.hidden
   async function check() {
     if (!available() || checking || applying || !currentRevision) return
     checking = true

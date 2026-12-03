@@ -7,6 +7,10 @@ import { workstationId } from './workstation'
 
 export class ApiError extends Error {}
 
+// Share the throttle window across all API callers in this till. A missing
+// Retry-After must not produce a tight reconnect loop against an exhausted site.
+let throttledUntil = 0
+
 // The network itself failed (no connection / server unreachable), distinct
 // from the server rejecting the request. Callers use this to switch the POS
 // into offline mode.
@@ -24,7 +28,7 @@ const TIMEOUT_MS = 12000
 // Posting a sale, taking one back or pulling the whole catalogue legitimately
 // takes longer. A sale carries an idempotency key, so the retry after a
 // timeout can never post it twice.
-const SLOW_CALLS = /submit_sale|create_customer_invoice|create_return|sell_gift_card|close_register|get_full_catalog|buying\.(create_invoice|pay_supplier)|b2b\.(save_document|submit_document|convert_document|cancel_and_amend)|b2b_payments\./
+const SLOW_CALLS = /create_valuation_correction|submit_valuation_correction|submit_sale|create_customer_invoice|create_return|sell_gift_card|close_register|get_full_catalog|buying\.(create_invoice|pay_supplier)|b2b\.(save_document|submit_document|convert_document|cancel_and_amend)|b2b_payments\./
 const LONG_TIMEOUT_MS = 20000
 const CATALOG_TIMEOUT_MS = 60000
 
@@ -51,7 +55,7 @@ async function refreshCsrfToken() {
 }
 
 export async function call(method, args = {}, options = {}) {
-  if (navigator.onLine === false) throw new OfflineError()
+  if (navigator.onLine === false || Date.now() < throttledUntil) throw new OfflineError()
   let res
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), options.timeout || deadlineFor(method))
@@ -78,6 +82,14 @@ export async function call(method, args = {}, options = {}) {
     throw new OfflineError()
   } finally {
     clearTimeout(timer)
+  }
+  if (res.status === 429) {
+    const retry = res.headers.get('Retry-After')
+    const seconds = retry && Number(retry)
+    const delay = Number.isFinite(seconds) && seconds > 0
+      ? seconds * 1000 : Date.parse(retry) - Date.now()
+    throttledUntil = Date.now() + Math.max(60000, Number.isFinite(delay) ? delay : 300000)
+    throw new OfflineError()
   }
   let data = {}
   try {

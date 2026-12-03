@@ -10,6 +10,7 @@
         : t('Background recovery retries posting, up to 30 attempts. Missing costs, stock or accounting settings need a manager to correct them first.') }}
     </p>
     <a v-if="issue.item && manager" class="entry-link" :href="`/app/item/${encodeURIComponent(issue.item)}`" target="_blank" rel="noopener">{{ t('Check item in ERPNext') }}</a>
+    <ClosingRepair v-if="failed && manager && sessionName && /valuation|selling rate|last purchase/i.test(plainText(state.closing_error))" :key="sessionName" :session-name="sessionName" />
     <details v-if="state.closing_error">
       <summary>{{ t('Details for manager') }}</summary>
       <p v-if="sessionName"><b>{{ t('Session') }}: {{ sessionName }}</b></p>
@@ -21,6 +22,7 @@
 <script setup>
 import { computed } from 'vue'
 import Icon from './Icon.vue'
+import ClosingRepair from './ClosingRepair.vue'
 import { closingIssue } from '../shiftHelp'
 import { plainText } from '../format'
 import { t } from '../i18n'

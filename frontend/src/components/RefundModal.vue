@@ -12,6 +12,12 @@
       <div class="modal-body">
         <div v-if="loading" class="muted empty">{{ t('Loading…') }}</div>
         <template v-else>
+          <div v-if="receiptCustomer && !offline" class="return-toolbar">
+            <span>{{ customerName || receiptCustomer.customer_name }}</span>
+            <button v-if="receiptCustomer.can_select_refund_customer" class="btn btn-outline btn-sm" @click="customerOpen = true">
+              {{ t('Select customer') }}
+            </button>
+          </div>
           <!-- A sale this device made in this shift, taken back without a
                connection (refund.js): the return waits in the queue. -->
           <div v-if="offline" class="approval-box offline-box">
@@ -251,6 +257,8 @@
         </button>
       </div>
     </div>
+    <CustomerModal v-if="customerOpen" :select-only="true"
+      @close="customerOpen = false" @selected="onCustomerSelected" />
     <RefundApproval
       v-if="refundAsk"
       :amount="refundAsk.amount"
@@ -268,6 +276,7 @@
 
 <script setup>
 import Icon from './Icon.vue'
+import CustomerModal from './CustomerModal.vue'
 import RefundApproval from './RefundApproval.vue'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { call } from '../api'
@@ -354,6 +363,14 @@ const reqBusy = ref(false)
 const approverName = ref('')
 const customer = ref(null)
 const customerName = ref(null)
+const receiptCustomer = ref(null)
+const customerOpen = ref(false)
+function onCustomerSelected(party) {
+  customer.value = party.name
+  customerName.value = party.customer_name
+  customerOpen.value = false
+  refundOk.value = null
+}
 let pollTimer = null
 
 const reasons = computed(() => session.returnReasons)
@@ -601,8 +618,9 @@ onMounted(async () => {
     }
     returnWindow.value = data.return_window || null
     restrictions.value = data.restrictions || {}
-    customer.value = data.customer || null
-    customerName.value = data.customer_name || null
+    receiptCustomer.value = await call('esafepos.api.sales.get_receipt', { invoice: props.invoice })
+    customer.value = receiptCustomer.value.linked_customer || data.customer || null
+    customerName.value = receiptCustomer.value.customer_name || data.customer_name || null
     for (const row of returnable.value) quantities.value[row.return_key || row.item_code] = 0
     refundMode.value = refundModes.value[0] || null
   } catch (e) {
@@ -900,6 +918,7 @@ async function submit() {
       items,
       serials,
       refund_mode: refundMode.value,
+      refund_customer: customer.value,
       refund_payments: JSON.stringify(refundRows()),
       return_reason: reasonValue.value,
       return_request: returnRequest.value,

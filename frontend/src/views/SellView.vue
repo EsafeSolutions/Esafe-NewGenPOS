@@ -33,19 +33,19 @@
       <Icon name="warning" />
       {{ t('This shift belongs to {name}. Close it and open your own to sell.', { name: session.sellBlockedBy }) }}
     </div>
-    <!-- An exchange is open: the goods coming back are already picked, this
-         cart is what the customer takes instead. Nothing has posted yet. -->
-    <div v-if="cart.exchange" class="exchange-banner">
-      <span>
-        <Icon name="exchange" />
-        {{ t('Exchange against {invoice}, worth {amount}. Add what the customer is taking instead.', {
-          invoice: cart.exchange.invoice,
-          amount: money(cart.exchange.value),
-        }) }}
-      </span>
-      <button class="btn btn-ghost btn-sm" @click="cart.cancelExchange()">{{ t('Cancel exchange') }}</button>
-    </div>
     <section class="catalog">
+      <!-- An exchange is open: the goods coming back are already picked, this
+           cart is what the customer takes instead. Nothing has posted yet. -->
+      <div v-if="cart.exchange" class="exchange-banner">
+        <span>
+          <Icon name="exchange" />
+          {{ t('Exchange against {invoice}, worth {amount}. Add what the customer is taking instead.', {
+            invoice: cart.exchange.invoice,
+            amount: money(cart.exchange.value),
+          }) }}
+        </span>
+        <button class="btn btn-ghost btn-sm" @click="cart.cancelExchange()">{{ t('Cancel exchange') }}</button>
+      </div>
       <div class="catalog-toolbar">
         <div class="search-box" data-tour="sell-search">
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.3-4.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -115,7 +115,7 @@
         </article>
         <div v-if="!favourites.length" class="muted">{{ favLoading ? t('Loading…') : t('No favourites configured. Add some in Settings → Features.') }}</div>
       </div>
-      <ProductGrid v-else :mode="itemMode" data-tour="sell-products" @select="addToCart" @inspect="inspectItem" />
+      <ProductGrid v-else @speed-add="speedOpen = true" :mode="itemMode" data-tour="sell-products" @select="addToCart" @inspect="inspectItem" />
     </section>
 
     <CartPanel @pay="onPay" @park="parkOpen = true" @hold="openHold" @quotation="createQuotation" @invoice="createCustomerInvoice" @receipt="showReceipt">
@@ -132,6 +132,18 @@
       </template>
     </CartPanel>
 
+    <div v-if="speedOpen" class="modal-backdrop" @click.self="!speedBusy && (speedOpen = false)">
+      <form class="modal card speed-add-modal" role="dialog" aria-modal="true" aria-label="Speed add item" @submit.prevent="saveSpeedItem">
+        <h2>Speed add item</h2>
+        <p>Code and barcode are generated. Leave the product name blank to generate one. A reminder tomorrow will ask you to finish the details. This item starts without stock tracking.</p>
+        <label class="field"><span>Product name (optional)</span><input autofocus type="text" maxlength="140" v-model="speedName" placeholder="Enter product name" /></label>
+        <label class="field"><span>Selling price</span><input type="number" min="0.01" step="0.01" required v-model.number="speedSell" /></label>
+        <label class="field"><span>Buying price</span><input type="number" min="0" step="0.01" required v-model.number="speedBuy" /></label>
+        <p v-if="speedError" role="alert">{{ speedError }}</p>
+        <button type="button" class="btn btn-outline" :disabled="speedBusy" @click="speedOpen = false">Cancel</button>
+        <button class="btn btn-primary" :disabled="speedBusy">{{ speedBusy ? 'Creating…' : 'Create and add to sale' }}</button>
+      </form>
+    </div>
     <PaymentOverlay v-if="paymentOpen" @close="paymentOpen = false" @done="onSaleDone" />
     <HoldModal v-if="holdOpen" @close="holdOpen = false" @done="onHeld" />
     <ParkedSalesModal v-if="parkedOpen" @close="parkedOpen = false" />
@@ -197,6 +209,22 @@ import ItemDetailModal from '../components/ItemDetailModal.vue'
 import { createScanGuard } from '../scanGuard'
 import { parseScaleBarcode } from '../barcode'
 
+const speedName = ref('')
+const speedOpen = ref(false), speedBusy = ref(false), speedSell = ref(null), speedBuy = ref(0), speedError = ref('')
+async function saveSpeedItem() {
+  if (speedBusy.value) return
+  speedBusy.value = true
+  speedError.value = ''
+  try {
+    const item = await call('esafepos.api.items.speed_add_item', { pos_profile: session.posProfile, selling_price: speedSell.value, buying_price: speedBuy.value, item_name: speedName.value.trim() })
+    cart.addItem(item)
+    speedOpen.value = false
+    speedSell.value = null
+    speedName.value = ''
+    session.notify('Item added. Product completion reminder created for tomorrow.')
+  } catch (error) { speedError.value = error.message }
+  finally { speedBusy.value = false }
+}
 const router = useRouter()
 const session = useSessionStore()
 const scanGuard = createScanGuard()
@@ -615,12 +643,18 @@ function onDiscountApproved(result) {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 16px;
-  background: var(--brand-soft, rgba(19, 167, 149, 0.1));
-  color: var(--brand);
+  flex: none;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  border: 1px solid var(--brand-soft);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--brand-dark);
   font-weight: 600;
   font-size: 13px;
 }
-.exchange-banner .btn-sm { color: inherit; text-decoration: underline; }
+.exchange-banner > span { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.exchange-banner .btn-sm { flex: none; color: inherit; text-decoration: underline; }
 .sell {
   flex: 1;
   display: flex;
@@ -772,4 +806,10 @@ function onDiscountApproved(result) {
 }
 .bundle-price { font-weight: 800; font-size: 16px; color: var(--brand-dark); }
 .bundle-loose { margin-top: 10px; }
+</style>
+
+<style scoped>
+.speed-add-modal { padding: 24px; width: min(460px, calc(100vw - 32px)); }
+.speed-add-modal .field { margin-bottom: 16px; }
+.speed-add-modal p { margin: 12px 0 20px; }
 </style>

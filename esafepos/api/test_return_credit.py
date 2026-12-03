@@ -89,6 +89,29 @@ class ExchangeAccountTests(unittest.TestCase):
         self.assertEqual(row.default_account, "New clearing")
         mop.save.assert_called_once_with(ignore_permissions=True)
 
+    def test_other_company_legacy_mapping_cannot_block_current_outlet(self):
+        self.ns["_get_or_create_account"] = Mock(side_effect=lambda company: "Clearing - " + company)
+        other = SimpleNamespace(company="Other", default_account="POS Exchange Clearing - OI")
+        current = SimpleNamespace(company="Shop", default_account="Clearing - Shop")
+        custom = SimpleNamespace(company="Custom", default_account="Custom bank")
+        mop = Mock(accounts=[other, current, custom])
+        self.frappe.get_doc.return_value = mop
+        self.valid.side_effect = lambda account, company: account in ("Clearing - Shop", "Custom bank")
+        self.assertEqual(self.ns["ensure_setup"]("Shop"), "Clearing - Shop")
+        self.assertEqual(other.default_account, "Clearing - Other")
+        self.assertEqual(custom.default_account, "Custom bank")
+        self.ns["_get_or_create_account"].assert_called_once_with("Other")
+        mop.save.assert_called_once_with(ignore_permissions=True)
+
+    def test_valid_custom_mapping_is_reused_without_provisioning_or_save(self):
+        self.ns["_get_or_create_account"] = Mock()
+        self.valid.return_value = True
+        mop = Mock(accounts=[SimpleNamespace(company="Shop", default_account="Custom bank")])
+        self.frappe.get_doc.return_value = mop
+        self.assertEqual(self.ns["ensure_setup"]("Shop"), "Custom bank")
+        self.ns["_get_or_create_account"].assert_not_called()
+        mop.save.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

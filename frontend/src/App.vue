@@ -190,6 +190,7 @@
       {{ t(session.toast.message) }}
     </div>
     <LockOverlay v-if="session.locked" />
+    <TaskAlarms v-if="!session.reportsOnly" />
     <XReportModal v-if="xreportOpen && xreportSummary" :summary="xreportSummary" @close="xreportOpen = false" />
     <OfflineLogModal v-if="offlineLogOpen" @close="offlineLogOpen = false" />
     <HelpPanel />
@@ -213,6 +214,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { call } from './api'
+import TaskAlarms from './components/TaskAlarms.vue'
 import { safeToUpdate, startAppUpdates } from './appUpdates'
 import { useSessionStore } from './stores/session'
 import { useCatalogStore } from './stores/catalog'
@@ -456,6 +458,7 @@ const pageTitle = computed(
       '/messages': t('Customer messaging'),
       '/invoices': t('ESAFE B2B MODULE'),
       '/b2b': t('ESAFE B2B MODULE'),
+      '/tasks': t('Tasks & reminders'),
       '/hr': t('Human resources'),
       '/buying': t('Buying'),
       '/holds': t('Holds'),

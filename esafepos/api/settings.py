@@ -144,6 +144,8 @@ def get_settings():
         "show_out_of_stock": doc.get("show_out_of_stock") or 0,
         "serial_scan_only": 1 if doc.get("serial_scan_only") else 0,
         "enable_order_discount": 1 if doc.get("enable_order_discount") else 0,
+        "enable_speed_add": 1 if doc.get("enable_speed_add") else 0,
+        "pos_custom_charges": frappe.parse_json(doc.get("pos_custom_charges") or "[]"),
         "enable_service_charge": 1 if doc.get("enable_service_charge") else 0,
         "service_charge_percent": flt(doc.get("service_charge_percent")),
         "service_charge_account": doc.get("service_charge_account") or "",
@@ -400,6 +402,16 @@ def save_settings(payload: dict | str):
     doc.show_out_of_stock = 1 if payload.get("show_out_of_stock") else 0
     doc.serial_scan_only = 1 if payload.get("serial_scan_only") else 0
     doc.enable_order_discount = 1 if payload.get("enable_order_discount") else 0
+    from esafepos.pos_charges import clean_charges
+    charges = clean_charges(payload.get("pos_custom_charges") or [])
+    for charge in charges:
+        account = frappe.get_doc("Account", charge["account"])
+        account.check_permission("read")
+        if account.is_group or account.disabled:
+            frappe.throw("Choose an enabled ledger account for each charge.")
+        charge["company"] = account.company
+    doc.pos_custom_charges = json.dumps(charges)
+    doc.enable_speed_add = 1 if payload.get("enable_speed_add") else 0
     doc.enable_service_charge = 1 if payload.get("enable_service_charge") else 0
     doc.service_charge_percent = flt(payload.get("service_charge_percent"))
     doc.service_charge_account = payload.get("service_charge_account") or None

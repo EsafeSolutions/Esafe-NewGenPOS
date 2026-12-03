@@ -3,13 +3,14 @@
      "EsafePOS" is a trademark of Esafe (PVT) LTD. See TRADEMARKS.md. -->
 <template>
   <div ref="gridWrap" class="grid-wrap" @scroll.passive="loadNearEnd">
-    <div v-if="!visibleItems.length && !catalog.hasMore" class="grid-empty">
+    <div v-if="!session.settings.enable_speed_add && !visibleItems.length && !catalog.hasMore" class="grid-empty">
       {{ catalog.loading ? t('Loading…') : catalog.items.length ? t('No products in stock') : t('No products found') }}
     </div>
-    <div v-else-if="!visibleItems.length" class="grid-empty">
+    <div v-else-if="!session.settings.enable_speed_add && !visibleItems.length" class="grid-empty">
       {{ catalog.loading ? t('Loading…') : t('No items to show on this page. Load more items to continue.') }}
     </div>
     <div v-else class="grid" :class="mode">
+      <button v-if="session.settings.enable_speed_add" type="button" class="tile card btn btn-outline" :disabled="session.offline" @click="$emit('speed-add')"><Icon name="plus" /><strong>Speed add item</strong><small>Create and sell now</small></button>
       <article v-for="item in visibleItems.slice(0, rendered)" :key="item.item_code" class="tile card">
         <button type="button" class="tile-main" :class="{ 'tile-main--photo': mode === 'image' && item.image }"
           @click="$emit('inspect', item)">
@@ -53,7 +54,7 @@ import { t } from '../i18n'
 import { displayedStock, showsTotalStock } from '../itemStock'
 
 const props = defineProps({ mode: { type: String, default: 'image' } })
-defineEmits(['select', 'inspect'])
+defineEmits(['select', 'inspect', 'speed-add'])
 const catalog = useCatalogStore()
 const session = useSessionStore()
 const batch = computed(() => props.mode === 'detail' ? 12 : 60)

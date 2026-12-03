@@ -549,6 +549,7 @@ def _build_sale_invoice(
     }
 
     _apply_service_charge(invoice, profile, lines, per_unit_discounts)
+    _apply_custom_charges(invoice, profile, lines, per_unit_discounts)
 
     invoice.run_method("calculate_taxes_and_totals")
     return invoice, customer
@@ -1008,7 +1009,8 @@ def submit_sale(payload: dict | str):
             cb_account = cashback.ensure_mode_of_payment(profile.company)
             cashback_used += amount
         if payment["mode_of_payment"] == gift_cards.mode_of_payment():
-            gc_account = gift_cards.ensure_setup(profile.company)
+            gift_cards.ensure_setup(profile.company)
+            gc_account = gift_cards.payment_account(profile.company)
             gift_card_total += amount
         _set_payment(invoice, payment["mode_of_payment"], amount)
         paid_total += amount
@@ -4002,3 +4004,25 @@ def discard_parked(name: str):
     doc = frappe.get_doc("POS Parked Sale", name)
     doc.check_permission("delete")
     doc.delete()
+
+
+def _apply_custom_charges(invoice, profile, lines, discounts):
+    from esafepos.pos_charges import clean_charges
+    settings = frappe.get_cached_doc("EsafePOS Settings")
+    rows = clean_charges(frappe.parse_json(settings.get("pos_custom_charges") or "[]"))
+    base = sum((flt(line["price"]) - flt(discounts[i])) * flt(line["qty"])
+               for i, line in enumerate(lines))
+    if base <= 0:
+        return
+    ctx = invoice.flags.get("esafepos_currency")
+    factor = ctx.factor if ctx else 1.0
+    for row in rows:
+        if not row["enabled"] or row.get("company") != profile.company:
+            continue
+        account = frappe.get_cached_doc("Account", row["account"])
+        if account.company != profile.company or account.is_group or account.disabled:
+            frappe.throw("Invalid charge account for this company.")
+        amount = base * row["amount"] / 100 if row["kind"] == "Percent" else row["amount"]
+        invoice.append("taxes", dict(charge_type="Actual", account_head=row["account"],
+                       description=row["label"], tax_amount=flt(amount * factor, invoice.precision("grand_total")),
+                       cost_center=profile.get("cost_center")))

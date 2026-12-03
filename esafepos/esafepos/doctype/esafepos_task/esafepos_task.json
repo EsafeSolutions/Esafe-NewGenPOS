@@ -1,0 +1,91 @@
+{
+  "doctype": "DocType",
+  "name": "EsafePOS Task",
+  "module": "EsafePOS",
+  "engine": "InnoDB",
+  "autoname": "hash",
+  "track_changes": 1,
+  "field_order": [
+    "pos_profile",
+    "title",
+    "notes",
+    "customer",
+    "employee",
+    "assigned_user",
+    "due_date",
+    "remind_at",
+    "priority",
+    "status"
+  ],
+  "fields": [
+    {
+      "fieldname": "pos_profile",
+      "label": "Outlet",
+      "fieldtype": "Link",
+      "options": "POS Profile",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "title",
+      "label": "Task",
+      "fieldtype": "Data",
+      "reqd": 1
+    },
+    {
+      "fieldname": "notes",
+      "label": "Notes",
+      "fieldtype": "Small Text"
+    },
+    {
+      "fieldname": "customer",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "options": "Customer"
+    },
+    {
+      "fieldname": "employee",
+      "label": "Assigned employee",
+      "fieldtype": "Link",
+      "options": "Employee"
+    },
+    {
+      "fieldname": "assigned_user",
+      "label": "Assigned user",
+      "fieldtype": "Link",
+      "options": "User",
+      "search_index": 1
+    },
+    {
+      "fieldname": "due_date",
+      "label": "Due date",
+      "fieldtype": "Date",
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "remind_at",
+      "label": "Reminder time",
+      "fieldtype": "Datetime",
+      "reqd": 1
+    },
+    {
+      "fieldname": "priority",
+      "label": "Priority",
+      "fieldtype": "Select",
+      "options": "Low\nNormal\nHigh\nUrgent",
+      "reqd": 1
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "options": "Open\nIn progress\nCompleted\nCancelled",
+      "reqd": 1,
+      "search_index": 1
+    }
+  ],
+  "permissions": [],
+  "sort_field": "due_date",
+  "sort_order": "ASC"
+}

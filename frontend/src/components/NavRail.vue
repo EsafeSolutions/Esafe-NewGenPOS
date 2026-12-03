@@ -25,6 +25,10 @@
       <svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14l-3-1.5L13 21l-3-1.5L7 21l-1-1V3zm9 0v5h5M9 12h6M9 16h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="rail-label">{{ t('B2B') }}</span>
     </router-link>
+    <router-link v-if="!session.reportsOnly" to="/tasks" class="rail-item" :title="t('Tasks & reminders')" active-class="active">
+      <svg viewBox="0 0 24 24"><path d="M9 5h11M9 12h11M9 19h11M3 5l1 1 2-2M3 12l1 1 2-2M3 19l1 1 2-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="rail-label">{{ t('Tasks') }}</span>
+    </router-link>
     <router-link v-if="!session.reportsOnly && session.settings.enable_buying && session.permissions.buying" to="/buying" class="rail-item" :title="t('Buying')" active-class="active">
       <svg viewBox="0 0 24 24"><path d="M3 7h18v14H3zM7 7V3h10v4M9 12l3 3 3-3m-3-2v5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="rail-label">{{ t('Buying') }}</span>

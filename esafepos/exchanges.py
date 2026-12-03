@@ -57,9 +57,10 @@ def _get_or_create_account(company):
 def ensure_setup(company):
     """The Exchange mode of payment, mapped to this company's clearing account."""
     from esafepos.internal_accounts import fill_required_custom_fields
+    from esafepos.credit_sales import _valid_payment_account
 
-    account = _get_or_create_account(company)
     if not frappe.db.exists("Mode of Payment", MODE_OF_PAYMENT):
+        account = _get_or_create_account(company)
         mop = frappe.get_doc(
             {
                 "doctype": "Mode of Payment",
@@ -75,12 +76,23 @@ def ensure_setup(company):
 
     mop = frappe.get_doc("Mode of Payment", MODE_OF_PAYMENT)
     row = next((r for r in mop.accounts if r.company == company), None)
+    account = (
+        row.default_account if row and _valid_payment_account(row.default_account, company)
+        else _get_or_create_account(company)
+    )
+    changed = False
     if row is None:
         mop.append("accounts", {"company": company, "default_account": account})
-        fill_required_custom_fields(mop, MODE_OF_PAYMENT)
-        mop.save(ignore_permissions=True)
-    elif row.default_account != account:
-        row.default_account = account
+        changed = True
+    # ERPNext validates every company row, including legacy mappings elsewhere.
+    # Keep valid custom ledgers and leave historical liability accounts intact.
+    for mapping in mop.accounts:
+        if not _valid_payment_account(mapping.default_account, mapping.company):
+            mapping.default_account = (
+                account if mapping.company == company else _get_or_create_account(mapping.company)
+            )
+            changed = True
+    if changed:
         fill_required_custom_fields(mop, MODE_OF_PAYMENT)
         mop.save(ignore_permissions=True)
     return account

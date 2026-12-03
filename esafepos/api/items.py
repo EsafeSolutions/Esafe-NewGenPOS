@@ -837,3 +837,53 @@ def stock_movements(pos_profile, item_code, warehouse="", start=0, from_date=Non
                                    "qty_after_transaction", "voucher_type", "voucher_no"],
                            order_by="posting_date desc, posting_time desc, creation desc",
                            limit_start=max(0, cint(start)), limit_page_length=50)
+
+
+@frappe.whitelist(methods=["POST"])
+def speed_add_item(pos_profile, selling_price, buying_price=0, item_name=""):
+    """Create provisional product, prices and reminder in one request transaction."""
+    from uuid import uuid4
+    from frappe.utils import add_days, now_datetime
+    from esafepos.api.tasks import save_task
+    profile = _profile(pos_profile)
+    _require(_can_create() and _can_edit_prices())
+    if not frappe.get_cached_doc("EsafePOS Settings").get("enable_speed_add"):
+        frappe.throw("Speed add is disabled.")
+    sell, buy = flt(selling_price), flt(buying_price)
+    if not math.isfinite(sell) or not math.isfinite(buy) or sell <= 0 or buy < 0:
+        frappe.throw("Enter a positive selling price and nonnegative buying price.")
+    if not isinstance(item_name, str) or len(item_name.strip()) > 140:
+        frappe.throw("Enter a product name of up to 140 characters.")
+    item_name = item_name.strip()
+    code = "QUICK-" + uuid4().hex[:16].upper()
+    group = frappe.db.get_value("Item Group", {"is_group": 0}, "name")
+    uom = frappe.db.get_single_value("Stock Settings", "stock_uom") or "Nos"
+    if not group or not frappe.db.exists("UOM", uom):
+        frappe.throw("Set up a leaf item category and default stock UOM first.")
+    selling_doc = _selling_list(profile, None)
+    selling_list = selling_doc.name if selling_doc else None
+    currency = profile.currency or frappe.get_cached_value("Company", profile.company, "default_currency")
+    buying_list = frappe.db.get_single_value("Buying Settings", "buying_price_list")
+    if not selling_list or not buying_list:
+        frappe.throw("Set default selling and buying price lists first.")
+    if selling_list == buying_list:
+        frappe.throw("Choose separate selling and buying price lists.")
+    for name in (selling_list, buying_list):
+        price_list = frappe.get_doc("Price List", name)
+        price_list.check_permission("read")
+        if not price_list.enabled or price_list.currency != currency:
+            frappe.throw("Quick add requires enabled price lists in the outlet currency.")
+    item = frappe.get_doc(dict(doctype="Item", item_code=code, item_name=item_name or "Quick item " + code[6:],
+                              item_group=group, stock_uom=uom, is_stock_item=0,
+                              is_sales_item=1, is_purchase_item=1, barcodes=[dict(barcode=code)],
+                              description="Provisional product: complete details and stock setup."))
+    item.insert()
+    for name, rate in ((selling_list, sell), (buying_list, buy)):
+        frappe.get_doc(dict(doctype="Item Price", item_code=item.name, price_list=name,
+                            uom=uom, price_list_rate=rate, currency=currency)).insert()
+    due = add_days(now_datetime(), 1)
+    task = save_task(pos_profile, dict(title="Finish product details: " + code,
+                    notes="Complete name, category, barcode and stock setup: /app/item/" + item.name,
+                    due_date=str(due.date()), remind_at=str(due), status="Open", priority="Normal"))
+    return dict(item_code=item.name, item_name=item.item_name, stock_uom=uom,
+                item_group=group, price=sell, is_stock_item=0, barcode=code, task=task["name"])

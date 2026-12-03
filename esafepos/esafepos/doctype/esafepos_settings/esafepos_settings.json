@@ -210,12 +210,30 @@
   "receipt_show_custom_fields",
   "receipt_show_taxes",
   "receipt_show_change",
-  "receipt_design"
+  "receipt_design",
+  "enable_speed_add",
+  "pos_custom_charges"
  ],
  "fields": [
-  {"fieldname": "whatsapp_phone_number_id", "fieldtype": "Data", "label": "WhatsApp Business phone number ID", "hidden": 1},
-  {"fieldname": "whatsapp_api_version", "fieldtype": "Data", "label": "WhatsApp Cloud API version", "default": "v27.0", "hidden": 1},
-  {"fieldname": "whatsapp_access_token", "fieldtype": "Password", "label": "WhatsApp Business access token", "hidden": 1},
+  {
+   "fieldname": "whatsapp_phone_number_id",
+   "fieldtype": "Data",
+   "label": "WhatsApp Business phone number ID",
+   "hidden": 1
+  },
+  {
+   "fieldname": "whatsapp_api_version",
+   "fieldtype": "Data",
+   "label": "WhatsApp Cloud API version",
+   "default": "v27.0",
+   "hidden": 1
+  },
+  {
+   "fieldname": "whatsapp_access_token",
+   "fieldtype": "Password",
+   "label": "WhatsApp Business access token",
+   "hidden": 1
+  },
   {
    "fieldname": "customer_messaging_config",
    "fieldtype": "Long Text",
@@ -1593,6 +1611,18 @@
    "label": "Advanced receipt design",
    "options": "JSON",
    "default": "{}"
+  },
+  {
+   "fieldname": "enable_speed_add",
+   "label": "Speed add item",
+   "fieldtype": "Check",
+   "default": "0"
+  },
+  {
+   "fieldname": "pos_custom_charges",
+   "label": "POS custom charges",
+   "fieldtype": "Code",
+   "options": "JSON"
   }
  ],
  "index_web_pages_for_search": 0,

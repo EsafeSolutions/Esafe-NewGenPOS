@@ -285,6 +285,9 @@ export const useCartStore = defineStore('cart', {
           running = round2(running + amount)
         }
       }
+      for (const c of session.settings.pos_custom_charges || []) {
+        if (c.enabled && c.company === session.company && net > 0) exclusive.push({ description: c.label, amount: round2(c.kind === 'Percent' ? net * c.amount / 100 : c.amount) })
+      }
       return {
         exclusive,
         included,

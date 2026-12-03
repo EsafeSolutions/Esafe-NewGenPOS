@@ -1,29 +1,33 @@
 <template>
   <div ref="root" class="customer-display-menu">
-    <button ref="trigger" type="button" class="btn btn-icon display-menu-trigger" :title="t('Customer display')" :aria-label="t('Display')" :aria-expanded="open" aria-controls="customer-display-icon-menu" @click="toggle()" @keydown="triggerKey"><Icon name="monitor" :size="18" /></button>
-    <Teleport to="body">
-      <div v-if="open" id="customer-display-icon-menu" ref="menu" class="display-icon-menu" role="toolbar" :aria-label="t('Customer display quick switches')" :style="placement" @keydown="menuKey">
-        <button v-for="(mode, index) in modes" :key="mode.value" type="button" class="btn-icon" :aria-label="t(mode.label)" :title="t(mode.label)" :aria-pressed="active === mode.value" :tabindex="focused === index ? 0 : -1" @focus="focused = index" @click="choose(mode.value)"><Icon :name="mode.icon" :size="20" /></button>
-        <button type="button" class="btn-icon" :aria-label="t('Preview')" :title="t('Preview')" :aria-pressed="displayPreviewOpen" :tabindex="focused === 6 ? 0 : -1" @focus="focused = 6" @click="togglePreview"><Icon name="eye" :size="20" /></button>
-        <button type="button" class="btn-icon" :aria-label="t('Open second display')" :title="t('Open second display')" :disabled="opening" :tabindex="focused === 7 ? 0 : -1" @focus="focused = 7" @click="project"><Icon name="monitor" :size="20" /></button>
-        <button type="button" class="btn-icon" :aria-label="t('Customer display settings')" :title="t('Customer display settings')" :tabindex="focused === 8 ? 0 : -1" @focus="focused = 8" @click="settings"><Icon name="settings" :size="20" /></button>
+    <button v-if="!inline" ref="trigger" :disabled="disabled" type="button" class="btn btn-icon display-menu-trigger" :title="t('Customer display')" :aria-label="t('Display')" :aria-expanded="open" :aria-controls="menuId" @click="toggle()" @keydown="triggerKey"><Icon name="monitor" :size="18" /></button>
+    <Teleport :to="host" :disabled="inline">
+      <div v-if="inline || open" :id="menuId" ref="menu" class="display-icon-menu" :class="{ inline }" role="toolbar" :aria-label="t('Customer display quick switches')" :style="inline ? undefined : placement" @keydown="menuKey">
+        <button v-for="(mode, index) in modes" :key="mode.value" type="button" class="btn-icon" :disabled="disabled" :aria-label="t(mode.label)" :title="t(mode.label)" :aria-pressed="active === mode.value" :tabindex="focused === index ? 0 : -1" @focus="focused = index" @click="choose(mode.value)"><Icon :name="mode.icon" :size="20" /></button>
+        <button type="button" class="btn-icon" :disabled="disabled" :aria-label="t('Preview')" :title="t('Preview')" :aria-pressed="displayPreviewOpen" :tabindex="focused === 6 ? 0 : -1" @focus="focused = 6" @click="togglePreview"><Icon name="eye" :size="20" /></button>
+        <button type="button" class="btn-icon" :aria-label="t('Open second display')" :title="t('Open second display')" :disabled="opening || disabled" :tabindex="focused === 7 ? 0 : -1" @focus="focused = 7" @click="project"><Icon name="monitor" :size="20" /></button>
+        <button type="button" class="btn-icon" :disabled="disabled" :aria-label="t('Customer display settings')" :title="t('Customer display settings')" :tabindex="focused === 8 ? 0 : -1" @focus="focused = 8" @click="settings"><Icon name="settings" :size="20" /></button>
       </div>
     </Teleport>
   </div>
 </template>
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { t } from '../i18n'
 import { DISPLAY_MODES } from '../displayContent'
 import { displayPresentation, displayMonitorState, displayPreviewOpen, setDisplayMode, openDisplayWindow } from '../customerDisplay'
 import { useSessionStore } from '../stores/session'
 import Icon from './Icon.vue'
+const props = defineProps({ inline: Boolean, disabled: Boolean })
+const menuId = `customer-display-icon-menu-${getCurrentInstance().uid}`
+const host = ref('body')
 const emit = defineEmits(['settings'])
 const session = useSessionStore()
 const root = ref(null), trigger = ref(null), menu = ref(null), open = ref(false), focused = ref(0), opening = ref(false), placement = ref({})
 const modes = [DISPLAY_MODES.find(row => row.value === 'adverts'), ...DISPLAY_MODES.filter(row => row.value !== 'adverts')]
 const active = computed(() => displayMonitorState.value ? displayMonitorState.value.bankOpen ? 'bank' : displayMonitorState.value.popup || (displayMonitorState.value.live ? 'live' : 'adverts') : displayPresentation.value.mode)
 function choose(mode) {
+  if (props.disabled) return
   setDisplayMode(mode === active.value && !['adverts', 'live'].includes(mode) ? displayMonitorState.value?.live ? 'live' : 'adverts' : mode)
   close(true)
 }
@@ -33,6 +37,8 @@ function positionMenu() {
   placement.value = { left: `${Math.max(8, Math.min(innerWidth - box.width - 8, anchor.right - box.width))}px`, top: `${Math.max(8, Math.min(innerHeight - box.height - 8, anchor.bottom + 6))}px` }
 }
 async function toggle(last = false) {
+  if (props.disabled) return
+  host.value = root.value?.closest('dialog') || 'body'
   if (open.value) { close(true); return }
   open.value = true; focused.value = last ? 8 : 0
   await nextTick(); positionMenu(); menu.value?.querySelectorAll('button')[focused.value]?.focus()
@@ -66,11 +72,12 @@ onMounted(() => { document.addEventListener('pointerdown', outside); document.ad
 onBeforeUnmount(() => { document.removeEventListener('pointerdown', outside); document.removeEventListener('focusin', outside); window.removeEventListener('resize', positionMenu); window.removeEventListener('scroll', positionMenu, true) })
 </script>
 <style scoped>
-.customer-display-menu { display: inline-flex; align-items: center; }
+.customer-display-menu { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
 .display-menu-trigger { display: inline-grid; place-items: center; width: var(--header-tool-size, 32px); height: var(--header-tool-size, 32px); padding: 0; border-radius: 8px; background: rgba(255, 255, 255, .14); color: inherit; }
 .display-menu-trigger:hover, .display-menu-trigger[aria-expanded=true] { background: rgba(255, 255, 255, .24); }
 .display-menu-trigger:focus-visible { outline: 2px solid var(--brand-soft); outline-offset: 2px; }
 .display-icon-menu { position: fixed; z-index: 80; display: grid; grid-template-columns: repeat(3, 36px); gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); color: var(--text); box-shadow: var(--shadow-md); }
+.display-icon-menu.inline { position: static; display: flex; flex-wrap: wrap; gap: 4px; padding: 0; border: 0; background: transparent; box-shadow: none; }
 .display-icon-menu > button { width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 7px; }
 .display-icon-menu > button:hover { background: var(--surface-2); }
 .display-icon-menu [aria-pressed=true] { color: var(--brand-dark); border-color: var(--brand); background: var(--surface-2); }

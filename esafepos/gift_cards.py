@@ -7,8 +7,8 @@
   GIFT-CARD item whose income account is the 'Gift Cards' LIABILITY account, 
   cash comes in, liability goes up, no revenue yet (and no tax: tax applies
   when the card is spent).
-- REDEEMING pays via the 'Gift Card' mode of payment backed by the same
-  liability account, liability goes down against the sale.
+- REDEEMING pays through a Bank-type clearing ledger. A Journal Entry clears
+  the payment against the liability in the same transaction.
 - Balances live on POS Gift Card with an entry ledger for the audit trail.
 """
 
@@ -45,6 +45,7 @@ def ensure_setup(company):
     from esafepos.internal_accounts import fill_required_custom_fields
 
     account = _account(company)
+    payment = payment_account(company)
     mop_name = mode_of_payment()
     code = item_code()
 
@@ -55,7 +56,7 @@ def ensure_setup(company):
                 "mode_of_payment": mop_name,
                 "type": "General",
                 "enabled": 1,
-                "accounts": [{"company": company, "default_account": account}],
+                "accounts": [{"company": company, "default_account": payment}],
             }
         )
         fill_required_custom_fields(mop, mop_name)
@@ -64,14 +65,12 @@ def ensure_setup(company):
         mop = frappe.get_doc("Mode of Payment", mop_name)
         row = next((r for r in mop.accounts if r.company == company), None)
         if row is None:
-            mop.append("accounts", {"company": company, "default_account": account})
+            mop.append("accounts", {"company": company, "default_account": payment})
             fill_required_custom_fields(mop, mop_name)
             mop.save(ignore_permissions=True)
-        elif row.default_account != account:
-            # Correct a stale/wrong account (e.g. a party account that would make
-            # redemption post to Receivable and fail). `account` already honours a
-            # valid per-company override, so this reflects the intended account.
-            row.default_account = account
+        elif row.default_account != payment:
+            # Repair old liability mappings: ERPNext requires a payment ledger.
+            row.default_account = payment
             fill_required_custom_fields(mop, mop_name)
             mop.save(ignore_permissions=True)
 
@@ -124,6 +123,46 @@ def ensure_setup(company):
             "Item Default", name, "default_warehouse", None, update_modified=False
         )
     return account
+
+
+def payment_account(company):
+    """ERPNext-compatible tender ledger, separate from the card liability."""
+    from esafepos.credit_sales import _create_payment_account, _valid_payment_account
+
+    label = "Gift Card Clearing"
+    name = "{0} - {1}".format(label, frappe.get_cached_value("Company", company, "abbr"))
+    if frappe.db.exists("Account", name):
+        if not _valid_payment_account(name, company):
+            frappe.throw(_("{0} must be an enabled Bank or Cash ledger for {1}.").format(name, company))
+        return name
+    return _create_payment_account(company, label)
+
+
+def _book_redemption(invoice_name, company, amount):
+    """Debit the liability and clear the invoice payment in this transaction."""
+    from esafepos import credit_sales
+    from esafepos.api.sales import _doctype_of
+
+    invoice = frappe.get_doc(_doctype_of(invoice_name), invoice_name)
+    dimensions = credit_sales._dimensions(invoice)
+    cost_center = credit_sales._cost_center(invoice)
+    accounts = []
+    for account, side in ((_account(company), "debit"), (payment_account(company), "credit")):
+        row = {
+            "account": account,
+            side + "_in_account_currency": flt(amount),
+            "cost_center": cost_center,
+        }
+        row.update(dimensions)
+        accounts.append(row)
+    return credit_sales.post(frappe.get_doc({
+        "doctype": "Journal Entry",
+        "voucher_type": "Journal Entry",
+        "company": company,
+        "posting_date": invoice.posting_date,
+        "user_remark": _("Gift card redeemed for {0}").format(invoice_name),
+        "accounts": accounts,
+    }))
 
 
 def _account(company):
@@ -242,6 +281,8 @@ def check_redeem(card_no, amount, company=None):
 
 def redeem(card_no, amount, invoice=None, company=None):
     card = check_redeem(card_no, amount, company)
+    if invoice:
+        _book_redemption(invoice, company or card.company, amount)
     new_balance = flt(card.balance) - flt(amount)
     frappe.db.set_value("POS Gift Card", card.name, "balance", new_balance)
     if new_balance <= 0.005:

@@ -9,7 +9,16 @@
       <div />
     </header>
 
-    <div class="pay-body">
+    <div class="pay-body" :inert="cart.submitting || switching || customerOpen || displayControlsOpen">
+      <div class="payment-tools">
+        <button type="button" class="btn btn-outline payment-customer" :disabled="cart.submitting || switching" @click="customerOpen = true">
+          <Icon name="person" :size="18" /><span>{{ cart.customer?.customer_name || cart.customer?.name || t('Assign or add customer') }}</span>
+        </button>
+        <button v-if="cart.customer" type="button" class="btn btn-outline btn-icon" :title="t('Remove customer')" :aria-label="t('Remove customer')" :disabled="cart.submitting || switching" @click="selectCustomer(null)"><Icon name="close" /></button>
+        <CustomerDisplayQuickBar v-if="session.settings.enable_customer_display" inline :disabled="cart.submitting || switching" @settings="displayControlsOpen = true" />
+      </div>
+      <p v-if="customerNotice" class="muted small" role="status">{{ customerNotice }}</p>
+      <p v-if="customerQuoteError" class="muted small" role="alert">{{ t('Could not confirm customer pricing. Go back to the sale and reopen payment to retry.') }}</p>
       <!-- A walk-in who wants to pay in another currency: switch the sale to
            it here, where the question is usually asked. -->
       <div v-if="canSwitchCurrency" class="sell-in">
@@ -30,9 +39,9 @@
 
       <p v-if="displayPayment?.bankAccounts?.length" class="bank-display-hint"><Icon name="monitor" /> {{ t('Bank account details and QR are showing on the customer display.') }}</p>
       <div class="amount-due">
-        <div class="due-label">{{ remaining > 0 ? t('Remaining') : t('Change') }}</div>
-        <div class="due-value" :class="{ change: remaining < 0 }">
-          {{ remaining < 0 && sale.foreign && !changeInSale ? money(localChange, local) : money(remaining < 0 ? cashChange : remaining, sale.currency) }}
+        <div class="due-label">{{ exchangeRefund > 0 ? t('To give back') : exchange && payable === 0 ? t('Even exchange') : remaining > 0 ? t('Remaining') : t('Change') }}</div>
+        <div class="due-value" :class="{ change: remaining < 0 || exchangeRefund > 0 }">
+          {{ exchangeRefund > 0 ? money(exchangeRefund, sale.currency) : remaining < 0 && sale.foreign && !changeInSale ? money(localChange, local) : money(remaining < 0 ? cashChange : remaining, sale.currency) }}
         </div>
         <!-- A sale in another currency: what is left in local money, and the
              change: in local money from the main drawer, or in the sale's own
@@ -122,7 +131,7 @@
         </button>
       </div>
 
-      <div class="tender">
+      <div v-if="!exchange || payable > 0" class="tender">
         <!-- Each amount is typed in the money actually handed over: dollars, or
              local cash and card. The till converts at the shift's rate. On a
              sale in the outlet's own money (0.61.2) the shop's other currencies
@@ -150,18 +159,34 @@
           min="0"
           step="0.01"
           v-model.number="amount"
+          @input="countingCash = false"
           class="tender-input"
           :aria-label="t('Payment amount')"
           @keydown.enter="payWithDefault"
         />
         <div class="quick-cash">
-          <button v-for="value in quickAmounts" :key="value" class="btn btn-outline" @click="amount = value">
-            {{ money(value, typedIn) }}
+          <button v-for="(value, index) in quickAmounts" :key="value" class="btn btn-outline" @click="selectQuickAmount(value)">
+            <span v-if="index === 0" class="quick-exact">{{ t('Exact') }}</span><span>{{ money(value, typedIn) }}</span>
           </button>
+        </div>
+        <div v-if="typedIn === 'LKR' && remaining > 0" class="cash-counter">
+          <div class="cash-counter-heading">
+            <span>{{ t('Count cash') }} <small>{{ t('First tap starts a new amount') }}</small></span>
+            <button class="btn btn-ghost" @click="clearCashCount">{{ t('Clear') }}</button>
+          </div>
+          <div class="cash-denominations">
+            <button v-for="value in lkrDenominations" :key="value" class="btn btn-outline" :aria-label="t('Add {amount} cash', { amount: money(value, typedIn) })" @click="countCash(value)">
+              +{{ value.toLocaleString('en-LK') }}
+            </button>
+          </div>
+          <div v-if="countingCash" class="cash-count-result" role="status">
+            {{ t('Cash counted') }}: {{ money(amount, typedIn) }}
+            <span v-if="countedChange > 0"> · {{ t('Change') }}: {{ money(countedChange, typedIn) }}</span>
+          </div>
         </div>
       </div>
 
-      <div class="methods">
+      <div v-if="!exchange || payable > 0" class="methods">
         <button
           v-for="mode in methodTiles"
           :key="mode.mode_of_payment"
@@ -267,6 +292,8 @@
         }}
       </p>
     </div>
+    <CustomerModal v-if="customerOpen" select-only @selected="selectCustomer" @close="customerOpen = false" />
+    <CustomerDisplayControls v-if="displayControlsOpen" @close="displayControlsOpen = false" />
     <!-- An exchange that gives money back, where the shop asks a supervisor
          to approve refunds (0.63.0, esafepos.refund_approval). -->
     <RefundApproval
@@ -286,9 +313,13 @@
 
 <script setup>
 import Icon from './Icon.vue'
+import CustomerModal from './CustomerModal.vue'
+import CustomerDisplayQuickBar from './CustomerDisplayQuickBar.vue'
+import CustomerDisplayControls from './CustomerDisplayControls.vue'
 import PaymentBrand from './PaymentBrand.vue'
 import RefundApproval from './RefundApproval.vue'
-import { ref, computed, onMounted, onBeforeUnmount, watchEffect } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watchEffect, watch } from 'vue'
+import { cashSuggestions, lkrDenominations } from '../cashAmounts'
 import { displayPayment, displayReceipt, receiptSnapshot } from '../customerDisplay'
 import { bankAccounts } from '../bankDisplay'
 import { call } from '../api'
@@ -303,10 +334,15 @@ const session = useSessionStore()
 
 const payments = ref([])
 const amount = ref(0)
+const countingCash = ref(false)
 const redeemPoints = ref(0)
 const saveChange = ref(false)
 const amountInput = ref(null)
 const paymentDialog = ref(null)
+const customerOpen = ref(false)
+const displayControlsOpen = ref(false)
+const customerNotice = ref('')
+const customerQuoteError = ref(false)
 const giftCardOpen = ref(false)
 const giftCardNo = ref('')
 const giftCardInfo = ref(null)
@@ -473,10 +509,12 @@ watchEffect(() => {
 onBeforeUnmount(() => { displayPayment.value = null; paymentDialog.value?.close() })
 
 function closePayment() {
-  if (!cart.submitting && !switching.value && !refundAsk.value) emit('close')
+  if (customerOpen.value) { customerOpen.value = false; return }
+  if (!cart.submitting && !switching.value && !refundAsk.value && !customerOpen.value && !displayControlsOpen.value) emit('close')
 }
 
 const canComplete = computed(() => {
+  if (switching.value || customerOpen.value || displayControlsOpen.value || customerQuoteError.value) return false
   if (!referencesOk.value) return false
   if (exchange.value) {
     if (!cart.lines.length) return false
@@ -543,7 +581,8 @@ function setTenderCurrency(code) {
 
 // The rest still to pay, in the money the cashier is typing.
 function refillAmount() {
-  amount.value = Math.max(fromSale(total.value - paid.value - loyaltyAmount.value, typedIn.value), 0)
+  countingCash.value = false
+  amount.value = Math.max(fromSale(payable.value - paid.value - loyaltyAmount.value, typedIn.value), 0)
 }
 
 const canSwitchCurrency = computed(
@@ -553,7 +592,51 @@ const currencyChoices = computed(() => [
   session.multiCurrency?.outlet_currency || session.currency,
   ...session.saleCurrencies.map((c) => c.currency),
 ])
-const switching = ref(false)
+const switching = ref(true)
+
+async function selectCustomer(customer) {
+  if (switching.value || cart.submitting) return
+  customerOpen.value = false
+  if ((customer?.name || null) === (cart.customer?.name || null)) return
+  switching.value = true
+  customerQuoteError.value = false
+  customerNotice.value = ''
+  const before = sale.value.currency
+  try {
+    await cart.setCustomer(customer)
+    redeemPoints.value = 0
+    saveChange.value = false
+    creditFacts.value = null
+    serverTotal.value = null
+    quoted.value = null
+    giftCardOpen.value = false
+    giftCardInfo.value = null
+    if (cart.saleCurrency.currency !== before) {
+      payments.value = []
+      tenderCurrency.value = null
+    } else {
+      payments.value = payments.value.filter(row => ![session.storeCreditMode, session.cashbackMode, session.creditMode].includes(row.mode_of_payment))
+    }
+    if (cart.exchange) {
+      cart.exchange.refundApproval = null
+      if (await loadExchange() === false) customerQuoteError.value = true
+    } else {
+      await loadQuote()
+      if (!session.offline && cart.quoteError) customerQuoteError.value = true
+    }
+    refillAmount()
+    if (cart.exchange) amount.value = Math.max(fromSale(payable.value - paid.value - loyaltyAmount.value, typedIn.value), 0)
+    customerNotice.value = t('Customer updated. Review the total and payment amounts before completing the sale.')
+  } catch (e) {
+    customerQuoteError.value = true
+    session.notify(e.message, true)
+  } finally {
+    switching.value = false
+    await nextTick()
+    amountInput.value?.focus()
+    amountInput.value?.select()
+  }
+}
 
 async function switchCurrency(code) {
   if (switching.value || code === sale.value.currency) return
@@ -616,23 +699,36 @@ const methodTiles = computed(() =>
   }))
 )
 
-const quickAmounts = computed(() => {
-  const due = Math.max(fromSale(remaining.value, typedIn.value), 0)
-  if (due <= 0) return []
-  const exact = round2(due)
-  const next5 = Math.ceil(due / 5) * 5
-  const next10 = Math.ceil(due / 10) * 10
-  const next50 = Math.ceil(due / 50) * 50
-  return [...new Set([exact, next5, next10, next50])].slice(0, 4)
-})
+const quickAmounts = computed(() => cashSuggestions(Math.max(fromSale(remaining.value, typedIn.value), 0), typedIn.value))
+const countedChange = computed(() => round2(Math.max(Number(amount.value) - fromSale(Math.max(remaining.value, 0), typedIn.value), 0)))
+watch([typedIn, remaining], () => { countingCash.value = false })
+function selectQuickAmount(value) {
+  countingCash.value = false
+  amount.value = value
+}
+function clearCashCount() {
+  amount.value = 0
+  countingCash.value = true
+}
+function countCash(value) {
+  amount.value = round2((countingCash.value ? Number(amount.value) || 0 : 0) + value)
+  countingCash.value = true
+}
 
 onMounted(async () => {
   paymentDialog.value?.showModal()
   amount.value = round2(Math.max(cart.inSale(cart.total), 0))
   amountInput.value?.focus()
   amountInput.value?.select()
-  if (cart.exchange) return loadExchange()
-  await loadQuote()
+  try {
+    if (cart.exchange) await loadExchange()
+    else await loadQuote()
+  } finally {
+    switching.value = false
+    await nextTick()
+    amountInput.value?.focus()
+    amountInput.value?.select()
+  }
 })
 
 // Pull the authoritative payable from the server (same math as submit). If it
@@ -715,6 +811,7 @@ function pushPayment(mode, saleAmount, extra = {}) {
 }
 
 function addPayment(mode) {
+  if (switching.value || cart.submitting || customerOpen.value || displayControlsOpen.value) return
   if (blockedModes.value[mode]) {
     session.notify(
       t("{mode} can't be used for this sale ({why}).", {
@@ -852,8 +949,10 @@ async function loadExchange() {
     refundModes.value = q.allowed_refund_modes || []
     refundMode.value = refundModes.value.includes('Cash') ? 'Cash' : refundModes.value[0] || null
     amount.value = round2(Math.max(q.due, 0))
+    return true
   } catch (e) {
     session.notify(e.message, true)
+    return false
   }
 }
 
@@ -873,6 +972,7 @@ function onRefundApproved(data) {
 }
 
 async function complete() {
+  if (!canComplete.value || cart.submitting || switching.value) return
   if (cart.exchange && exchangeApproval.value?.needs_approval && !cart.exchange.refundApproval) {
     refundAsk.value = true
     return
@@ -931,6 +1031,9 @@ function round2(n) {
   width: 100%;
 }
 .split-ref.missing { border-color: var(--red, #e23030); background: rgba(226, 48, 48, 0.06); }
+.payment-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.payment-customer { min-width: 0; max-width: 100%; gap: 8px; }
+.payment-customer span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pay-overlay {
   width: min(720px, calc(100% - 32px));
   max-width: none;
@@ -1015,6 +1118,8 @@ function round2(n) {
   padding: 6px 0;
   font-size: 14px;
 }
+.ex-row > span { min-width: 0; overflow-wrap: anywhere; }
+.ex-row > strong { flex: none; white-space: nowrap; }
 .ex-row.credit { color: var(--pos); }
 .ex-row.net {
   border-top: 1px solid var(--border);
@@ -1070,6 +1175,19 @@ function round2(n) {
   font-weight: 700;
 }
 .quick-cash { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.quick-cash > button { flex: 1 1 140px; min-height: 44px; flex-direction: column; gap: 2px; }
+.quick-exact { font-size: 11px; color: var(--text-muted); }
+.cash-counter { border-top: 1px solid var(--border); padding-top: 8px; }
+.cash-counter-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.cash-counter-heading small { display: block; color: var(--text-muted); font-size: 12px; font-weight: 400; }
+.cash-counter-heading .btn { min-height: 44px; }
+.cash-denominations { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.cash-denominations .btn { min-width: 0; min-height: 44px; padding: 8px 4px; font-variant-numeric: tabular-nums; }
+.cash-count-result { padding-top: 8px; font-size: 13px; font-weight: 700; color: var(--brand-dark); }
+@media (max-width: 480px) {
+  .cash-denominations { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .quick-cash > button { flex-basis: 120px; }
+}
 .methods {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));

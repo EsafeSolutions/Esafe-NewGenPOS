@@ -1762,6 +1762,18 @@
             {{ t('Set the income account per company under') }} <b>{{ t('Company accounts') }}</b>.
           </p>
         </div>
+        <label class="field"><span>Speed add item (first product tile)</span><input type="checkbox" v-model="generalForm.enable_speed_add" :true-value="1" :false-value="0" /></label>
+        <h3>VAT, transportation and custom charges</h3>
+        <p class="muted small">Applied to each sale for the ledger account's company. Percent uses the discounted item total. Do not duplicate VAT already in the POS tax template.</p>
+        <div v-for="(charge, index) in generalForm.pos_custom_charges" :key="index" class="field-grid">
+          <label class="field"><span>Enabled</span><input type="checkbox" v-model="charge.enabled" /></label>
+          <label class="field"><span>Charge name</span><input v-model="charge.label" placeholder="VAT / Transportation / Other" /></label>
+          <label class="field"><span>Type</span><select v-model="charge.kind"><option>Percent</option><option>Fixed</option></select></label>
+          <label class="field"><span>Amount / %</span><input type="number" min="0" step="0.01" v-model.number="charge.amount" /></label>
+          <label class="field"><span>Ledger account</span><LinkPicker doctype="Account" v-model="charge.account" /></label>
+          <button type="button" class="btn btn-outline" @click="generalForm.pos_custom_charges.splice(index, 1)">Remove charge</button>
+        </div>
+        <button type="button" class="btn btn-outline" @click="generalForm.pos_custom_charges.push({ label: '', kind: 'Percent', amount: 0, account: '', enabled: true })">Add charge</button>
         <template v-if="generalForm.enable_quick_keys">
           <div class="sub-label" style="margin-top: 14px">{{ t('Favourite items (one-tap on the sell screen)') }}</div>
           <div v-for="(row, i) in generalForm.quick_keys" :key="i" class="item-row">
@@ -2763,6 +2775,8 @@ const generalForm = ref({
   show_out_of_stock: 0,
   serial_scan_only: 0,
   enable_order_discount: 1,
+  enable_speed_add: 0,
+  pos_custom_charges: [],
   enable_service_charge: 0,
   service_charge_percent: 0,
   service_charge_account: '',
@@ -3378,6 +3392,8 @@ async function load() {
     show_out_of_stock: info.show_out_of_stock || 0,
     serial_scan_only: info.serial_scan_only || 0,
     enable_order_discount: info.enable_order_discount ?? 1,
+    enable_speed_add: info.enable_speed_add || 0,
+    pos_custom_charges: info.pos_custom_charges || [],
     enable_service_charge: info.enable_service_charge || 0,
     service_charge_percent: info.service_charge_percent || 0,
     service_charge_account: info.service_charge_account || '',
@@ -4156,6 +4172,8 @@ async function saveGeneral() {
     session.settings.show_out_of_stock = info.show_out_of_stock || 0
     session.settings.serial_scan_only = info.serial_scan_only || 0
     session.settings.enable_order_discount = info.enable_order_discount ?? 1
+    session.settings.enable_speed_add = info.enable_speed_add || 0
+    session.settings.pos_custom_charges = info.pos_custom_charges || []
     session.settings.enable_service_charge = info.enable_service_charge || 0
     session.settings.service_charge_percent = info.service_charge_percent || 0
     session.settings.enable_price_checker = info.enable_price_checker ?? 1

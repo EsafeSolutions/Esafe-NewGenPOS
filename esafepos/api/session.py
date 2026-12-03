@@ -508,6 +508,8 @@ def _client_settings(profile_name=None):
         "one_shift_per_user": 1 if doc.get("one_shift_per_user") else 0,
         "warn_locked_periods": 1 if accounting_periods.switch() else 0,
         "enable_order_discount": 1 if doc.get("enable_order_discount") else 0,
+        "enable_speed_add": 1 if doc.get("enable_speed_add") else 0,
+        "pos_custom_charges": frappe.parse_json(doc.get("pos_custom_charges") or "[]"),
         "enable_service_charge": 1 if doc.get("enable_service_charge") else 0,
         "service_charge_percent": flt(doc.get("service_charge_percent")),
         "enable_price_checker": 1 if doc.get("enable_price_checker") else 0,

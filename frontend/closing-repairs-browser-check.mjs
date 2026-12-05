@@ -31,8 +31,9 @@ await page.route('**/api/method/**', async route => {
   const method = route.request().url().split('.').pop(), args = route.request().postDataJSON()
   calls.push({ method, args })
   let message
-  if (method === 'closing_issues' || method === 'enable_closing_item') {
+  if (method === 'closing_issues' || method === 'enable_closing_item' || method === 'enable_all_closing_items') {
     if (method === 'enable_closing_item') disabledItems = disabledItems.filter(code => code !== args.item_code)
+    if (method === 'enable_all_closing_items') disabledItems = []
     message = { issues: disabledItems.map(code => ({ item_code: code, message: `Item ${code} is disabled`, can_enable: true })) }
   }
   else if (method === 'selling_price_policy') message = { enabled: policy, can_write: canWrite }
@@ -41,10 +42,11 @@ await page.route('**/api/method/**', async route => {
   else if (method === 'set_price_update_policy') { assert.equal(args.expected, priceUpdates); priceUpdates = args.enabled; message = { enabled: priceUpdates, auto_insert_enabled: 1, can_write: true } }
   else if (method === 'repair_context') message = { status: 'Closing', can_create: true, can_submit: true, currency: 'LKR', items: [{ item_code: 'PADDY', item_name: 'Paddy (small) (LS) Feed', warehouse: 'Showroom - WA' }] }
   else if (method === 'valuation_preview') message = { item_code: 'PADDY', warehouse: 'Showroom - WA', qty: 10, valuation_rate: 150, posting_date: '2026-12-02', posting_time: '09:59:59', stock_uom: 'Kg', selling_rate: 145 }
+  else if (method === 'bulk_valuation_preview') message = { items: ['PADDY', 'FEED'].map(item_code => ({ item_code, warehouse: 'Showroom - WA', qty: 10, valuation_rate: 150, posting_date: '2026-12-02', posting_time: '09:59:59', stock_uom: 'Kg', selling_rate: 100, proposed_rate: 70, value_change: -800 })), skipped: [{ item_code: 'TRACKED', warehouse: 'Showroom - WA', reason: 'Batch item needs ERPNext review.' }] }
   else if (method === 'create_valuation_correction') {
     if (denyCreate) { await route.fulfill({ status: 403, json: { exception: 'PermissionError: Stock adjustment access was removed' } }); return }
-    assert.equal(args.valuation_rate, 140); assert.equal(args.expected_qty, 10)
-    message = { name: 'MAT-RECO-2026-00012', docstatus: 0, qty: 10, valuation_rate: 140 }
+    assert.equal(args.valuation_rate, args.reason.startsWith('Manager-approved') ? 70 : 140); assert.equal(args.expected_qty, 10)
+    message = { name: args.reason.startsWith('Manager-approved') ? `BULK-${args.item_code}` : 'MAT-RECO-2026-00012', docstatus: 0, qty: 10, valuation_rate: args.valuation_rate }
   } else if (method === 'submit_valuation_correction') message = { name: args.name, docstatus: 1 }
   else if (method === 'retry_closing') message = { status: 'Closing', closing_status: 'Queued' }
   else throw new Error('Unexpected API: ' + method)
@@ -63,6 +65,9 @@ try {
   await page.getByRole('button', { name: 'Enable product · BLOCKED-A' }).click()
   await page.getByRole('button', { name: 'Enable product · BLOCKED-A' }).waitFor({ state: 'detached' })
   assert.deepEqual(disabledItems, ['BLOCKED-B'])
+  await page.getByRole('button', { name: 'Enable all affected products', exact: true }).click()
+  await page.getByRole('button', { name: 'Enable product · BLOCKED-B' }).waitFor({ state: 'detached' })
+  assert.deepEqual(disabledItems, [])
   await page.setViewportSize({ width: 1440, height: 1100 })
   await page.evaluate(() => { window.session.offline = true })
   assert.equal(await page.getByRole('button', { name: 'Resolve price or valuation issue' }).isDisabled(), true)
@@ -94,6 +99,19 @@ try {
   await page.getByText('Valuation correction submitted', { exact: false }).waitFor()
   await page.getByRole('button', { name: 'Check and retry closing', exact: true }).click()
   await page.getByText('Closing retry queued. The register status updates automatically.').waitFor()
+  await page.getByRole('button', { name: 'Preview 70% valuations', exact: true }).click()
+  await page.getByText('Batch item needs ERPNext review.', { exact: false }).waitFor()
+  const beforeBulkSubmit = calls.filter(c => c.method === 'submit_valuation_correction').length
+  await page.getByRole('button', { name: 'Create all 70% valuation drafts', exact: true }).click()
+  await page.getByRole('link', { name: 'BULK-FEED · Draft' }).waitFor()
+  assert.equal(calls.filter(c => c.method === 'submit_valuation_correction').length, beforeBulkSubmit)
+  await page.screenshot({ path: path.join(output, 'bulk-valuations-mobile.png'), fullPage: true })
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await page.setViewportSize({ width: 1440, height: 1100 })
+  await page.screenshot({ path: path.join(output, 'bulk-valuations-desktop.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Submit all valuation corrections', exact: true }).click()
+  await page.getByRole('link', { name: 'BULK-FEED · Submitted' }).waitFor()
+  assert.equal(calls.filter(c => c.method === 'submit_valuation_correction').length, beforeBulkSubmit + 2)
   await page.goto(url + '?cashier')
   await page.getByText('Selling price is below cost', { exact: true }).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Resolve price or valuation issue' }).count(), 0)
@@ -123,4 +141,5 @@ try {
   assert.equal(await page.getByRole('checkbox').isDisabled(), true)
   assert.deepEqual(errors, [])
   console.log('Closing repair checks passed: manager/offline/permission gates, policy save, draft/review/submit/retry, desktop/mobile layouts.')
-} finally { await browser.close(); await server.close() }
+} catch (error) { console.error(error); process.exitCode = 1 }
+finally { await browser.close(); await server.close() }

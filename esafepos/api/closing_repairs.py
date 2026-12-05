@@ -132,6 +132,26 @@ def enable_closing_item(session, item_code):
     return closing_issues(session)
 
 
+@frappe.whitelist(methods=["POST"])
+def enable_all_closing_items(session):
+    context = closing_issues(session)
+    items = []
+    # Check every permission before changing any product. The request is atomic.
+    for row in context["issues"]:
+        if row.get("item_code"):
+            item = frappe.get_doc("Item", row["item_code"], for_update=True)
+            item.check_permission("read")
+            item.check_permission("write")
+            items.append(item)
+    for item in items:
+        if cint(item.disabled):
+            item.disabled = 0
+            item.save()
+            audit.log("Closing item enabled", reference_doctype="Item", reference_name=item.name,
+                      detail="Bulk enabled for failed shift " + session)
+    return closing_issues(session)
+
+
 def _company(session):
     return frappe.get_cached_value("POS Profile", session.pos_profile, "company")
 
@@ -203,6 +223,33 @@ def valuation_preview(session, item_code, warehouse, posting_date=None, posting_
     if not frappe.has_permission("Stock Reconciliation", "create"):
         frappe.throw(_("You cannot create a stock reconciliation."), frappe.PermissionError)
     return _target(session, item_code, warehouse, posting_date, posting_time)[1]
+
+
+@frappe.whitelist()
+def bulk_valuation_preview(session):
+    doc = _scope(session)
+    if not permissions.allowed(permissions.ITEM_STOCK_ADJUST) or not frappe.has_permission("Stock Reconciliation", "create"):
+        frappe.throw(_("You cannot create a stock reconciliation."), frappe.PermissionError)
+    items, skipped = [], []
+    for candidate in _candidates(doc):
+        try:
+            stock = _target(session, candidate["item_code"], candidate["warehouse"])[1]
+        except frappe.ValidationError as error:
+            skipped.append({"item_code": candidate["item_code"], "warehouse": candidate["warehouse"], "reason": str(error)})
+            continue
+        selling = stock["selling_rate"]
+        recorded = stock["valuation_rate"]
+        if not math.isfinite(selling) or selling <= 0 or not math.isfinite(recorded) or stock["qty"] <= 0:
+            skipped.append({"item_code": candidate["item_code"], "warehouse": candidate["warehouse"],
+                            "reason": _("A positive selling price and positive historical stock are required.")})
+            continue
+        # Keep valid existing costs; only estimate missing or above-sale valuations.
+        if recorded > 0 and recorded <= selling:
+            continue
+        stock["proposed_rate"] = selling * 0.7
+        stock["value_change"] = stock["qty"] * (stock["proposed_rate"] - recorded)
+        items.append(stock)
+    return {"items": items, "skipped": skipped}
 
 
 def _positive_rate(value):

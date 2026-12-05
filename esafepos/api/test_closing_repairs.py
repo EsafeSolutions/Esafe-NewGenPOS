@@ -18,6 +18,7 @@ class ClosingRepairTests(unittest.TestCase):
     def setUp(self):
         self.frappe = Mock()
         self.frappe.PermissionError = PermissionError
+        self.frappe.ValidationError = ValueError
         self.frappe.throw.side_effect = lambda message, kind=ValueError: self.refuse(message, kind)
         self.permissions = Mock(is_manager=Mock(return_value=True), allowed=Mock(return_value=True), assert_outlet=Mock())
         self.permissions.ITEM_STOCK_ADJUST = "stock_adjust"
@@ -95,6 +96,58 @@ class ClosingRepairTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.ns["enable_closing_item"]("REG-3", "PADDY")
         self.assertEqual(self.item.disabled, 1)
+
+    def test_bulk_enable_checks_all_permissions_before_saving(self):
+        first = Doc(name="A", disabled=1, check_permission=Mock(), save=Mock())
+        second = Doc(name="B", disabled=1, check_permission=Mock(side_effect=PermissionError), save=Mock())
+        self.ns["closing_issues"] = Mock(return_value={"issues": [{"item_code": "A"}, {"item_code": "B"}]})
+        self.frappe.get_doc.side_effect = [first, second]
+        with self.assertRaises(PermissionError):
+            self.ns["enable_all_closing_items"]("REG-3")
+        first.save.assert_not_called()
+        self.assertEqual(first.disabled, 1)
+
+    def test_bulk_enable_updates_all_products_and_audits(self):
+        self.item.name = "PADDY"
+        self.item.disabled = 1
+        self.item.save = Mock()
+        self.ns["enable_all_closing_items"]("REG-3")
+        self.assertEqual(self.item.disabled, 0)
+        self.item.save.assert_called_once()
+        self.ns["audit"].log.assert_called_once()
+
+    def test_bulk_valuation_uses_seventy_percent_per_stock_unit(self):
+        self.frappe.get_all.return_value[0].conversion_factor = 5
+        result = self.ns["bulk_valuation_preview"]("REG-3")
+        self.assertEqual(len(result["items"]), 1)
+        self.assertAlmostEqual(result["items"][0]["proposed_rate"], 20.3)
+        self.assertAlmostEqual(result["items"][0]["value_change"], -1297)
+        self.entry.insert.assert_not_called()
+
+    def test_bulk_valuation_keeps_valid_costs_and_includes_missing_cost(self):
+        self.stock.return_value = (10, 100)
+        self.assertEqual(self.ns["bulk_valuation_preview"]("REG-3")["items"], [])
+        self.stock.return_value = (10, 0)
+        self.assertAlmostEqual(self.ns["bulk_valuation_preview"]("REG-3")["items"][0]["proposed_rate"], 101.5)
+
+    def test_bulk_valuation_reports_unsupported_and_nonpositive_stock(self):
+        self.item.disabled = 1
+        result = self.ns["bulk_valuation_preview"]("REG-3")
+        self.assertEqual(len(result["skipped"]), 1)
+        self.assertEqual(result["items"], [])
+        self.item.disabled = 0
+        self.stock.return_value = (0, 0)
+        self.assertEqual(len(self.ns["bulk_valuation_preview"]("REG-3")["skipped"]), 1)
+
+    def test_bulk_actions_require_manager_and_stock_access(self):
+        self.permissions.is_manager.return_value = False
+        for method in ("enable_all_closing_items", "bulk_valuation_preview"):
+            with self.assertRaises(PermissionError):
+                self.ns[method]("REG-3")
+        self.permissions.is_manager.return_value = True
+        self.permissions.allowed.return_value = False
+        with self.assertRaises(PermissionError):
+            self.ns["bulk_valuation_preview"]("REG-3")
 
     def test_policy_updates_native_singleton_and_audit(self):
         self.frappe.db.sql.return_value = [("validate_selling_price", "1")]

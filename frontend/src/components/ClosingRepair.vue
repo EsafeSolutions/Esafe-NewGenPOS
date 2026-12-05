@@ -8,11 +8,29 @@
       <div class="valuation-form">
         <h3>{{ t('Correct an item valuation') }}</h3>
         <p>{{ t('Use only when the recorded cost is wrong. This creates a backdated Stock Reconciliation before the first affected sale, keeps the historical quantity and changes stock value and accounts. Later stock entries may need ERPNext reposting.') }}</p>
-        <p>{{ t('Enter the verified cost per stock unit. Do not lower the cost just to pass validation. A last purchase rate issue needs its purchase record reviewed.') }}</p>
+        <p>{{ t('Enter the verified cost per stock unit, or review the 70% selling-price estimate below. A last purchase rate issue needs its purchase record reviewed.') }}</p>
         <p v-if="loading" role="status">{{ t('Loading…') }}</p>
         <template v-else-if="context">
           <p v-if="!context.can_create" class="muted">{{ t('Stock adjustment and Stock Reconciliation create access are required.') }}</p>
           <template v-else>
+            <section class="bulk-valuation">
+              <h3>{{ t('Bulk valuation at 70% of sold price') }}</h3>
+              <p>{{ t('Uses 70% of the lowest net sold price per stock unit in company currency. Only missing or above-selling-price valuations are included. This is an estimated cost: submitting changes historical stock value, accounts and reported profit. Existing valid costs are kept.') }}</p>
+              <button class="btn btn-outline" :disabled="busy || session.offline || bulkRows.some(row => row.draft)" @click="loadBulk">{{ t('Preview 70% valuations') }}</button>
+              <template v-if="bulkLoaded">
+                <p v-if="!bulkRows.length">{{ t('No eligible valuations to correct.') }}</p>
+                <ul class="bulk-list"><li v-for="row in bulkRows" :key="`${row.item_code}:${row.warehouse}`">
+                  <strong>{{ row.item_code }} · {{ row.warehouse }}</strong>
+                  <span>{{ money(row.valuation_rate, context.currency) }} → {{ money(row.proposed_rate, context.currency) }} / {{ row.stock_uom }}</span>
+                  <span>{{ t('Stock value change') }}: {{ money(row.value_change, context.currency) }}</span>
+                  <a v-if="row.draft" :href="`/app/stock-reconciliation/${encodeURIComponent(row.draft.name)}`" target="_blank" rel="noopener">{{ row.draft.name }} · {{ row.draft.docstatus === 1 ? t('Submitted') : t('Draft') }}</a>
+                </li></ul>
+                <p v-for="row in bulkSkipped" :key="`${row.item_code}:${row.warehouse}`">{{ row.item_code }} · {{ row.warehouse }}: {{ plainText(row.reason) }}</p>
+                <button v-if="bulkRows.some(row => !row.draft)" class="btn btn-outline" :disabled="busy || session.offline || draft?.docstatus === 0" @click="createBulk">{{ t('Create all 70% valuation drafts') }}</button>
+                <button v-if="bulkRows.some(row => row.draft?.docstatus === 0) && context.can_submit" class="btn btn-primary" :disabled="busy || session.offline" @click="submitBulk">{{ t('Submit all valuation corrections') }}</button>
+                <p v-if="bulkRows.some(row => row.draft)">{{ t('Drafts are saved for review. Submission posts the estimated costs. Wait for ERPNext stock and accounting reposting before retrying closing.') }}</p>
+              </template>
+            </section>
             <label class="repair-field">{{ t('Item and warehouse from unposted sales') }}
               <select v-model="selected" :disabled="busy || !!draft" @change="preview = null">
                 <option value="">{{ t('Select an item') }}</option>
@@ -57,12 +75,13 @@ import { computed, ref } from 'vue'
 import SellingPricePolicy from './SellingPricePolicy.vue'
 import { call } from '../api'
 import { t } from '../i18n'
-import { money, parseMoney } from '../format'
+import { money, parseMoney, plainText } from '../format'
 import { useSessionStore } from '../stores/session'
 const props = defineProps({ sessionName: { type: String, required: true } })
 const session = useSessionStore()
 const opened = ref(false), loading = ref(false), busy = ref(false), context = ref(null), selected = ref(''), preview = ref(null)
 const rate = ref(''), reason = ref(''), draft = ref(null), error = ref(''), notice = ref('')
+const bulkRows = ref([]), bulkSkipped = ref([]), bulkLoaded = ref(false)
 const target = computed(() => selected.value === '' ? null : context.value?.items[Number(selected.value)])
 const parsedRate = computed(() => parseMoney(rate.value))
 const validRate = computed(() => Number.isFinite(parsedRate.value) && parsedRate.value > 0 && preview.value && Math.abs(parsedRate.value - preview.value.valuation_rate) > 0.000001)
@@ -85,6 +104,33 @@ async function loadPreview() {
   await run(async () => {
     preview.value = await call('esafepos.api.closing_repairs.valuation_preview', { session: props.sessionName, item_code: target.value.item_code, warehouse: target.value.warehouse })
     rate.value = ''
+  })
+}
+async function loadBulk() {
+  await run(async () => {
+    const result = await call('esafepos.api.closing_repairs.bulk_valuation_preview', { session: props.sessionName })
+    bulkRows.value = result.items
+    bulkSkipped.value = result.skipped
+    bulkLoaded.value = true
+  })
+}
+async function createBulk() {
+  await run(async () => {
+    for (const row of bulkRows.value.filter(row => !row.draft)) {
+      row.draft = await call('esafepos.api.closing_repairs.create_valuation_correction', {
+        session: props.sessionName, item_code: row.item_code, warehouse: row.warehouse,
+        posting_date: row.posting_date, posting_time: row.posting_time,
+        valuation_rate: row.proposed_rate, expected_qty: row.qty, expected_rate: row.valuation_rate,
+        reason: 'Manager-approved estimated valuation: 70% of lowest net sold price per stock unit (' + row.selling_rate + ').',
+      })
+    }
+  })
+}
+async function submitBulk() {
+  await run(async () => {
+    for (const row of bulkRows.value.filter(row => row.draft?.docstatus === 0)) {
+      row.draft = await call('esafepos.api.closing_repairs.submit_valuation_correction', { session: props.sessionName, name: row.draft.name })
+    }
   })
 }
 async function createDraft() {
@@ -125,5 +171,9 @@ dt { color: var(--text-muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
 a { color: var(--brand-dark); }
 .repair-error { color: var(--red); }
+.bulk-valuation, .bulk-list li { display: grid; gap: 8px; min-width: 0; }
+.bulk-valuation { border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+.bulk-list { margin: 0; padding-left: 20px; }
+.bulk-list li { margin: 10px 0; overflow-wrap: anywhere; }
 @media (max-width: 540px) { .valuation-review { grid-template-columns: 1fr; } dd { margin-bottom: 7px; } }
 </style>

@@ -7,7 +7,7 @@
   <router-view v-if="isDisplay" />
 
   <div class="shell" v-else-if="session.loaded && !session.error" @keydown.esc="closeNavigation">
-    <NavRail :mobile-open="navOpen" @navigate="closeNavigation" />
+    <NavRail :mobile-open="navOpen" @navigate="closeNavigation" @toggle="toggleNavigation" />
     <div v-if="navOpen" class="nav-backdrop" aria-hidden="true" @click="closeNavigation"></div>
     <div class="main">
       <header class="topbar">
@@ -307,7 +307,8 @@ async function toggleNavigation() {
 function closeNavigation() {
   if (!navOpen.value) return
   navOpen.value = false
-  navToggle.value?.focus()
+  const toggle = mobileNavQuery.matches ? navToggle.value : document.querySelector('.rail-toggle')
+  toggle?.focus()
 }
 
 const mobileNavQuery = window.matchMedia('(max-width: 700px)')
@@ -599,6 +600,7 @@ function setupAutoLock() {
   .update-actions .btn { flex: 1; }
 }
 .shell {
+  position: relative;
   display: flex;
   height: 100vh;
   height: 100dvh;
@@ -708,7 +710,8 @@ function setupAutoLock() {
 .lang-pill.topbar-icon { display: inline-grid; place-items: center; width: var(--header-tool-size); min-height: var(--header-tool-size); padding: 0; flex-shrink: 0; }
 .erp-link { text-decoration: none; }
 .topbar-icon:focus-visible { outline: 2px solid var(--brand-soft); outline-offset: 2px; }
-.lang-pill.nav-toggle, .nav-backdrop { display: none; }
+.lang-pill.nav-toggle { display: none; }
+.nav-backdrop { position: absolute; inset: 0; z-index: 41; background: rgba(0, 0, 0, .24); }
 .topbar-user {
   display: inline-flex;
   align-items: center;

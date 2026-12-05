@@ -11,25 +11,12 @@
       </button>
       <nav id="settings-sections" class="workspace-nav" :class="{ 'is-open': sectionMenuOpen }" :aria-label="t('Settings')">
         <div class="workspace-nav-title">{{ t('Settings') }}</div>
-        <template v-for="tab in tabs" :key="tab">
-          <button v-if="tab === 'General'" type="button" class="workspace-nav-item"
-            :class="{ 'is-current': activeTab === tab }" :aria-expanded="generalOpen"
-            aria-controls="general-sections" @click="openGeneral">
-            <Icon :name="tabIcons[tab]" /> {{ t(tab) }}
-            <Icon :name="generalOpen ? 'chevron-down' : 'chevron-right'" class="workspace-nav-chevron" />
-          </button>
-          <div v-if="tab === 'General'" v-show="generalOpen" id="general-sections" class="workspace-nav-children">
-            <button v-for="group in generalSections" :key="group.key" type="button" class="workspace-nav-item"
-              :aria-current="activeTab === 'General' && generalSection === group.key ? 'page' : undefined"
-              @click="pickSettingsTab('General', group.key)">
-              <Icon :name="group.icon" /> {{ t(group.label) }}
-            </button>
-          </div>
-          <button v-if="tab !== 'General'" type="button" class="workspace-nav-item"
-            :aria-current="activeTab === tab ? 'page' : undefined" @click="pickSettingsTab(tab)">
-            <Icon :name="tabIcons[tab]" /> {{ t(tab) }}
-          </button>
-        </template>
+        <input v-model="settingsSearch" class="settings-search" type="search" :placeholder="t('Find a setting…')" :aria-label="t('Find a setting')" />
+        <details v-for="category in settingsCategories" :key="category.label" class="settings-category" :open="Boolean(settingsSearch.trim()) || category.items.some(item => activeTab === item.tab && (item.tab !== 'General' || generalSection === item.key))">
+          <summary>{{ t(category.label) }}</summary>
+          <button v-for="item in category.items" :key="item.key || item.tab" type="button" class="workspace-nav-item" :aria-current="activeTab === item.tab && (item.tab !== 'General' || generalSection === item.key) ? 'page' : undefined" @click="pickSettingsTab(item.tab, item.key)"><Icon :name="item.icon" /> {{ t(item.label) }}</button>
+        </details>
+        <p v-if="!settingsCategories.length" class="muted small">{{ t('No matching settings') }}</p>
       </nav>
     </div>
     <div ref="settingsContent" class="workspace-content settings">
@@ -1568,8 +1555,8 @@
         <p class="muted hint-row" style="padding: 0 0 6px">
           {{ t('Turn till features on or off. Each control is independent.') }}
         </p>
-        <div class="module-toggle-grid" aria-label="Modules and Features">
-          <label v-for="row in moduleFeatureRows" :key="row.field" class="module-toggle-card" :class="{ 'span-2': row.field === 'enable_sales_rep_mode' }">
+        <section v-for="category in featureCategories" :key="category.label" class="feature-category"><h3>{{ t(category.label) }}</h3><div class="module-toggle-grid" :aria-label="t(category.label)">
+          <label v-for="row in category.rows" :key="row.field" class="module-toggle-card" :class="{ 'span-2': row.field === 'enable_sales_rep_mode' }">
             <input
               type="checkbox"
               class="setting-toggle"
@@ -1596,7 +1583,7 @@
               </span>
             </span>
           </label>
-        </div>
+        </div></section>
         <div class="setting-list">
           <label class="setting-row">
             <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_order_discount" :true-value="1" :false-value="0" />
@@ -2845,6 +2832,8 @@ const moduleFeatureRows = [
   { field: 'enable_customer_sales_progress', title: 'Customer sales progress', description: 'Show quotations, orders, deliveries, invoices, balances, receipts and pending tasks.', requires: ['enable_sales_rep_mode'] },
 ]
 
+const featureCategories = [["Products and purchasing",[0,1,2]],["Sales and delivery",[3,7,8,9,16,17,18]],["Customer balances and collections",[4,5,6]],["Employees and payroll",[10,11,12,13,14,15]]].map(([label, indexes]) => ({label, rows: indexes.map(index => moduleFeatureRows[index])}))
+
 function moduleFeatureUnavailable(row) {
   return Boolean(row.needsHr && !settingsInfo.value.hrms_installed)
 }
@@ -2913,6 +2902,12 @@ const generalSections = [
   { key: 'money', label: 'Accounts and gift cards', icon: 'bank' },
   { key: 'approvals', label: 'Approvals and access', icon: 'shield' },
 ]
+const settingsSearch = ref('')
+const settingsCategoryDefinitions = [["Till and checkout",["features","register","payments","returns","holds"],[]],["Products and pricing",["image-search","invoice-scanning"],["Promotions","Bundles","Price Books","Cashback"]],["Customers and loyalty",["customers","messaging","credit"],["Loyalty & Gift Cards"]],["Finance and companies",["companies","currencies","money","bank-display"],[]],["Staff and access",["approvals","languages","help"],[]],["System and maintenance",[],["Audit Log","System check","Updates & versions","Status"]]]
+const settingsCategories = computed(() => settingsCategoryDefinitions.map(([label, sections, categoryTabs]) => ({label, items: [
+  ...(perms.value.settings ? sections.map(key => ({...generalSections.find(section => section.key === key), tab: 'General'})) : []),
+  ...categoryTabs.filter(tab => tabs.value.includes(tab)).map(tab => ({tab, label: tab, icon: tabIcons[tab]})),
+].filter(item => !settingsSearch.value.trim() || t(label).toLocaleLowerCase().includes(settingsSearch.value.trim().toLocaleLowerCase()) || t(item.label).toLocaleLowerCase().includes(settingsSearch.value.trim().toLocaleLowerCase()))})).filter(category => category.items.length))
 const generalSection = ref('features')
 watch(() => settingsRoute.query.section, value => {
   if (value === 'messaging' && perms.value.settings) { generalSection.value = 'messaging'; activeTab.value = 'General'; generalOpen.value = true }
@@ -4277,6 +4272,12 @@ const filteredBooks = computed(() => {
 </script>
 
 <style scoped>
+.settings-search { width: 100%; min-width: 0; padding: 9px; margin-block: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg); color: var(--text); }
+.settings-category { border-bottom: 1px solid var(--border); padding-block: 4px; }
+.settings-category summary { padding: 12px 6px; cursor: pointer; font-weight: 700; font-size: 13px; color: var(--text); }
+.feature-category { margin-block: 22px; }
+.feature-category h3 { font-size: 14px; margin-bottom: 12px; }
+
 .status-update-link { margin-bottom: 16px; }
 .settings {
   overflow: auto;

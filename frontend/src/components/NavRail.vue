@@ -4,7 +4,11 @@
 <template>
   <nav id="pos-navigation" class="rail" :class="{ 'rail-open': mobileOpen }" :aria-label="t('POS navigation')"
     data-tour="nav-rail" @click="onNavClick">
-    <PosBrandMark class="rail-brand" />
+    <button type="button" class="rail-toggle" :aria-expanded="mobileOpen" :aria-label="t(mobileOpen ? 'Close menu' : 'Open menu')" @click="emit('toggle')">
+      <PosBrandMark class="rail-brand" />
+      <span v-if="mobileOpen" class="rail-menu-title">{{ t('Menu') }}</span>
+      <span v-if="mobileOpen" class="rail-menu-close" aria-hidden="true">×</span>
+    </button>
     <router-link v-if="!session.reportsOnly" to="/" class="rail-item" :title="t('Sell')" exact-active-class="active">
       <svg viewBox="0 0 24 24"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM3 2h2.5l3.1 11.6A2 2 0 0 0 10.5 15h8.2a2 2 0 0 0 1.9-1.4L23 6H6.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="rail-label">{{ t('Sell') }}</span>
@@ -64,7 +68,7 @@
       class="rail-item"
       :class="{ active: approvalsOpen }"
       :title="t('Approvals')"
-      @click="approvalsOpen = true"
+      @click="emit('navigate'); approvalsOpen = true"
     >
       <span class="icon-wrap">
         <svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -89,7 +93,7 @@ import PosBrandMark from './PosBrandMark.vue'
 import { hasInsights } from '../insightsAccess'
 
 defineProps({ mobileOpen: Boolean })
-const emit = defineEmits(['navigate'])
+const emit = defineEmits(['navigate', 'toggle'])
 
 function onNavClick(event) {
   if (event.target.closest('a')) emit('navigate')
@@ -166,7 +170,14 @@ onUnmounted(() => {
   overflow-y: auto;
   scrollbar-width: thin;
 }
-.rail-brand { align-self: center; margin-bottom: 8px; }
+.rail-brand { flex: none; }
+.rail-toggle { display: flex; align-items: center; gap: 12px; padding: 0; margin-bottom: 8px; min-height: 38px; color: var(--text); background: transparent; cursor: pointer; border: 0; flex-shrink: 0; }
+.rail-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.rail-menu-title { font-size: 15px; font-weight: 700; }
+.rail-menu-close { margin-inline-start: auto; padding-inline: 8px; font-size: 24px; }
+.rail.rail-open { position: absolute; inset-block: 0; inset-inline-start: 0; width: min(280px, 85vw); z-index: 42; box-shadow: var(--shadow); }
+.rail-open .rail-item { justify-content: flex-start; padding-inline: 10px; text-align: start; }
+.rail-open .rail-label { position: static; width: auto; height: auto; clip-path: none; white-space: normal; overflow-wrap: anywhere; }
 .rail-item {
   flex-shrink: 0;
   display: flex;
@@ -196,7 +207,7 @@ onUnmounted(() => {
   box-shadow: var(--shadow);
 }
 @media (min-width: 701px) {
-  .rail-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .rail:not(.rail-open) .rail-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @media (max-width: 700px) {
   .rail {
@@ -208,8 +219,8 @@ onUnmounted(() => {
     padding: 8px;
     z-index: 42;
   }
-  .rail-open { display: flex; }
-  .rail .rail-brand { display: none; }
+  .rail.rail-open { display: flex; inset-block-start: 52px; }
+  .rail .rail-toggle { display: none; }
   .rail-item { justify-content: flex-start; padding-inline: 10px; text-align: start; }
   .rail-label { overflow-wrap: anywhere; }
 }

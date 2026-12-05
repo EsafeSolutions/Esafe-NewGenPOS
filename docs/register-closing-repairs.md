@@ -31,6 +31,18 @@ Use this flow only when accounts have verified that the recorded stock cost is w
 
 POS requires manager status, outlet/session access, the **adjust stock** capability, item/warehouse access, and native Stock Reconciliation create access. Submission also requires native read/write/submit access. The server rechecks the source sale, historical quantity and valuation before posting, serializes against POS consolidation, and treats repeated submission of the same entry as already completed. Audit entries link the draft and submitted reconciliation. No stock quantity, valuation, ledger, price policy, or shift status is changed by simply opening the panel.
 
+## Get one report for ERPNext repairs
+
+In the failed shift panel, a manager can press **Generate ERPNext repair report**. The read-only scan covers every accessible unposted POS Invoice and packed bundle component in the shift, including returns. It shows all detected findings together, with source invoices and ERPNext links, instead of requiring a closing retry after each item repair.
+
+The report distinguishes **setup blockers** (such as disabled products or invalid warehouses), **review findings** (possible missing costs, insufficient historical stock, below-cost selling or serial/batch issues), and **checks not completed** (for example, insufficient access or a failed stock lookup). Saved shift/day errors show what ERPNext actually rejected. Historical quantity and valuation are checked before each source invoice, and selling rates/quantities are normalized to stock units. Stock details require **View warehouse stock** and native Item/Warehouse read access; invoice visibility follows native permissions.
+
+Use **Download repair report (CSV)** to give the full list to accounts or stock staff. It includes every finding regardless of the selected display filter, saved errors, scope, timestamp, currencies, source invoices, repair instructions and ERPNext links. This is a diagnostic work list, not an ERPNext Data Import template.
+
+Open **Item** for a disabled product or verified fallback cost; open the original **POS Invoice** for transaction review; use **Stock Ledger** to trace missing incoming receipts or incorrect stock history. Complete any necessary native ERPNext approval/amendment/reconciliation workflow, regenerate the report, then use **Check and retry closing**.
+
+The scan never saves costs or stock corrections. It does not simulate consolidation, accounting/tax rules, custom validations, serial/batch allocation, or this shift's unposted stock movements. A review finding is not proof of a posting failure, and an empty report is not a guarantee that closing will succeed. Inaccessible invoices are excluded. ERPNext's final posting validation remains authoritative.
+
 ## Cases that need ERPNext review
 
 - No positive historical stock: review the original receipt/opening stock; this flow does not invent incoming quantities.
@@ -43,6 +55,8 @@ POS requires manager status, outlet/session access, the **adjust stock** capabil
 ## Modules and verification
 
 `esafepos/api/closing_repairs.py` owns the narrow policy and reconciliation endpoints. `SellingPricePolicy.vue` is shared by POS Settings and `ClosingRepair.vue`; `ShiftClosingHelp.vue` hosts recovery for the register surfaces. `shiftHelp.js` distinguishes below-cost selling from missing valuation.
+
+`esafepos/api/closing_report.py` provides the read-only repair report. `ClosingIssueReport.vue` renders its findings and exports CSV. Standalone report checks: `python -m unittest esafepos.api.test_closing_report`.
 
 No new DocType, custom field, role or dependency is introduced. Deploy backend source and rebuilt `esafepos/public/pos/` assets together.
 

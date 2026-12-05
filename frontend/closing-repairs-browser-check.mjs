@@ -1,6 +1,6 @@
 // Closing recovery UI against simulated APIs; no live stock/settings are changed.
 import assert from 'node:assert/strict'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
@@ -42,6 +42,16 @@ await page.route('**/api/method/**', async route => {
   else if (method === 'set_price_update_policy') { assert.equal(args.expected, priceUpdates); priceUpdates = args.enabled; message = { enabled: priceUpdates, auto_insert_enabled: 1, can_write: true } }
   else if (method === 'repair_context') message = { status: 'Closing', can_create: true, can_submit: true, currency: 'LKR', items: [{ item_code: 'PADDY', item_name: 'Paddy (small) (LS) Feed', warehouse: 'Showroom - WA' }] }
   else if (method === 'valuation_preview') message = { item_code: 'PADDY', warehouse: 'Showroom - WA', qty: 10, valuation_rate: 150, posting_date: '2026-12-02', posting_time: '09:59:59', stock_uom: 'Kg', selling_rate: 145 }
+  else if (method === 'get_report') message = {
+    session: 'REG-0003', company: 'Test Company', pos_profile: 'Showroom', generated_at: '2026-12-05 23:40:00', currency: 'LKR', invoice_count: 76,
+    saved_errors: ['Valuation rate for item PADDY is missing.'], notes: [], limitations: 'Read-only preflight. Final ERPNext posting validations are not simulated.',
+    rows: [
+      { invoice: 'POS-INV-1', item_code: 'PADDY', item_name: '=1+1', warehouse: 'Showroom - WA', posting_date: '2026-12-05', posting_time: '10:30:00', source: 'POS Invoice Item', stock_qty: 5, stock_uom: 'Kg', selling_rate: 280, historical_qty: 0, historical_rate: 0, item_valuation_rate: 0,
+        findings: [{ code: 'disabled_item', severity: 'blocker', message: 'Item is disabled.', action: 'Open Item, clear Disabled, and save.', doctype: 'Item', name: 'PADDY' }, { code: 'missing_valuation', severity: 'review', message: 'Historical valuation and Item fallback valuation are both missing or zero.', action: 'Review incoming stock and verified Item valuation.', doctype: 'Item', name: 'PADDY' }] },
+      { invoice: 'POS-INV-2', item_code: 'FEED', item_name: 'Feed', warehouse: 'Showroom - WA', posting_date: '2026-12-05', posting_time: '11:30:00', source: 'Packed Item', stock_qty: 2, stock_uom: 'Kg', selling_rate: null, historical_qty: null, historical_rate: null, item_valuation_rate: 0,
+        findings: [{ code: 'stock_check_failed', severity: 'unchecked', message: 'Historical stock lookup failed.', action: 'Review Stock Ledger.', doctype: 'Stock Ledger', name: 'FEED' }] },
+    ],
+  }
   else if (method === 'bulk_valuation_preview') message = { items: ['PADDY', 'FEED'].map(item_code => ({ item_code, warehouse: 'Showroom - WA', qty: 10, valuation_rate: 150, posting_date: '2026-12-02', posting_time: '09:59:59', stock_uom: 'Kg', selling_rate: 100, proposed_rate: 70, value_change: -800 })), skipped: [{ item_code: 'TRACKED', warehouse: 'Showroom - WA', reason: 'Batch item needs ERPNext review.' }] }
   else if (method === 'create_valuation_correction') {
     if (denyCreate) { await route.fulfill({ status: 403, json: { exception: 'PermissionError: Stock adjustment access was removed' } }); return }
@@ -58,6 +68,24 @@ try {
   await page.getByText('Selling price is below cost', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Enable product · BLOCKED-A' }).waitFor()
   await page.getByRole('button', { name: 'Enable product · BLOCKED-B' }).waitFor()
+  await page.getByRole('button', { name: 'Generate ERPNext repair report', exact: true }).click()
+  await page.getByText('76 unposted invoices scanned', { exact: false }).waitFor()
+  await page.getByText('Historical stock lookup failed.', { exact: false }).waitFor()
+  assert.equal(calls.filter(c => /create_|submit_|enable_/.test(c.method)).length, 0, 'report generation is read-only')
+  await page.getByLabel('Show findings').selectOption('blocker')
+  assert.equal(await page.getByRole('heading', { name: 'Feed · FEED' }).count(), 0)
+  await page.getByLabel('Show findings').selectOption('all')
+  const downloadEvent = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download repair report (CSV)', exact: true }).click()
+  const download = await downloadEvent
+  assert.equal(download.suggestedFilename(), 'closing-repair-REG-0003.csv')
+  const csv = await readFile(await download.path(), 'utf8')
+  assert.ok(csv.includes('"\'=1+1"'), 'formula-like item names must be escaped for spreadsheets')
+  assert.ok(csv.includes('POS-INV-2') && csv.includes('Stock%20Ledger') && csv.includes('Saved ERPNext error') && csv.includes('Scan note'))
+  await page.screenshot({ path: path.join(output, 'repair-report-desktop.png'), fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await page.screenshot({ path: path.join(output, 'repair-report-mobile.png'), fullPage: true })
   await page.screenshot({ path: path.join(output, 'issues-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
@@ -70,6 +98,7 @@ try {
   assert.deepEqual(disabledItems, [])
   await page.setViewportSize({ width: 1440, height: 1100 })
   await page.evaluate(() => { window.session.offline = true })
+  assert.equal(await page.getByRole('button', { name: 'Generate ERPNext repair report', exact: true }).isDisabled(), true)
   assert.equal(await page.getByRole('button', { name: 'Resolve price or valuation issue' }).isDisabled(), true)
   await page.evaluate(() => { window.session.offline = false })
   await page.getByRole('button', { name: 'Resolve price or valuation issue' }).click()
@@ -115,6 +144,7 @@ try {
   await page.goto(url + '?cashier')
   await page.getByText('Selling price is below cost', { exact: true }).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Resolve price or valuation issue' }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: 'Generate ERPNext repair report' }).count(), 0)
   canWrite = false
   await page.goto(url + '?settings')
   await page.getByText('Changing this setting requires ERPNext Selling Settings write access.').waitFor()

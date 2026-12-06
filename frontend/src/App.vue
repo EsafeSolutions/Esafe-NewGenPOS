@@ -10,6 +10,7 @@
     <NavRail :mobile-open="navOpen" @navigate="closeNavigation" @toggle="toggleNavigation" />
     <div v-if="navOpen" class="nav-backdrop" aria-hidden="true" @click="closeNavigation"></div>
     <div class="main">
+      <ConnectivityStatus />
       <header class="topbar">
         <div class="topbar-left">
           <button ref="navToggle" type="button" class="lang-pill topbar-icon nav-toggle" data-tour="nav-rail"
@@ -196,6 +197,7 @@
     <HelpPanel />
     <HelpCard v-if="!session.locked" />
     <TourOverlay />
+    <OperationStatus v-if="!session.locked" :jobs="printManager.state.jobs.filter(job => job.user === session.user && job.profile === session.posProfile)" />
     <CustomerDisplayPreview v-if="!session.reportsOnly" />
   </div>
 
@@ -207,7 +209,7 @@
     </div>
   </div>
 
-  <div v-else class="boot-loading">{{ t('Loading EsafePOS…') }}</div>
+  <div v-else class="boot-loading"><ProcessingProgress :label="t('Loading EsafePOS…')" /></div>
 </template>
 
 <script setup>
@@ -215,6 +217,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } f
 import { useRoute, useRouter } from 'vue-router'
 import { call } from './api'
 import TaskAlarms from './components/TaskAlarms.vue'
+import OperationStatus from './components/OperationStatus.vue'
+import ConnectivityStatus from './components/ConnectivityStatus.vue'
+import ProcessingProgress from './components/ProcessingProgress.vue'
 import { safeToUpdate, startAppUpdates } from './appUpdates'
 import { useSessionStore } from './stores/session'
 import { useCatalogStore } from './stores/catalog'

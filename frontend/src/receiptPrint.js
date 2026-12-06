@@ -3,6 +3,7 @@
 import receiptStyles from './styles/receipt.css?inline'
 import { receiptRollWidth, validateReceiptLayout, AUTOMATIC_RECEIPT_SPACING } from './receiptLayout.js'
 import { fitReceiptContent } from './receiptFit.js'
+import { withOperation } from './processing.js'
 
 // Print only the receipt. Hiding the rest of the POS with visibility:hidden
 // still leaves its viewport, scroll containers and modal offsets on paper.
@@ -156,6 +157,10 @@ export async function createReceiptPrintFrame(source, layout = {}) {
 }
 
 export async function printReceipt(source, layout = {}) {
+  return withOperation('Preparing browser print…', () => openReceiptPrint(source, layout), 'Please finish or cancel the browser print dialog. Paper output is not confirmed by the browser.')
+}
+
+async function openReceiptPrint(source, layout) {
   const frame = await createReceiptPrintFrame(source, layout)
   const win = frame.contentWindow
   win.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 0), { once: true })

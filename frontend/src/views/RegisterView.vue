@@ -6,6 +6,7 @@
     <nav class="register-tabs" :aria-label="t('Register workspace')"><button class="btn btn-outline" :aria-pressed="registerTab === 'current'" @click="registerTab = 'current'" :disabled="hubBusy">{{ t('This register') }}</button><button class="btn btn-outline" :aria-pressed="registerTab === 'all'" @click="registerTab = 'all'" :disabled="hubBusy"><Icon name="store" /> {{ t('All registers') }}</button></nav>
     <AllRegisters v-if="registerTab === 'all'" @busy="hubBusy = $event" @changed="refreshAfterHub" @switched="hubSwitched" />
     <template v-else>
+    <ProcessingProgress v-if="closing || preparing || uploading || retrying" :label="uploading ? t('Uploading saved sales…') : preparing ? t('Preparing shift closing…') : t('Processing shift closing…')" :detail="t('Please keep this screen open and wait for the result.')" />
     <div v-if="pending && !closedResult" class="card panel">
       <div class="panel-head">{{ t('Previous shift') }} · {{ pending.session }}</div>
       <div class="panel-body">
@@ -539,6 +540,7 @@ import { useSessionStore } from '../stores/session'
 import { money, shortTime, parseMoney, isolate } from '../format'
 import PeriodHint from '../components/PeriodHint.vue'
 import ShiftClosingHelp from '../components/ShiftClosingHelp.vue'
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { createClosingMonitor, invalidCountModes } from '../shiftHelp'
 import VarianceReason from '../components/VarianceReason.vue'
 import CashOutApproval from '../components/CashOutApproval.vue'

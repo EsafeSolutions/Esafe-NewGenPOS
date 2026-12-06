@@ -9,6 +9,7 @@
       <div />
     </header>
 
+    <ProcessingProgress v-if="cart.submitting || switching" class="pay-progress" :label="cart.submitting ? exchange ? t('Completing exchange…') : t('Completing sale…') : t('Updating payment…')" :detail="t('Please wait for the result before starting another sale.')" />
     <div class="pay-body" :inert="cart.submitting || switching || customerOpen || displayControlsOpen">
       <div class="payment-tools">
         <button type="button" class="btn btn-outline payment-customer" :disabled="cart.submitting || switching" @click="customerOpen = true">
@@ -312,6 +313,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from './ProcessingProgress.vue'
 import Icon from './Icon.vue'
 import CustomerModal from './CustomerModal.vue'
 import CustomerDisplayQuickBar from './CustomerDisplayQuickBar.vue'
@@ -1049,6 +1051,7 @@ function round2(n) {
   flex-direction: column;
 }
 .pay-overlay[open] { display: flex; }
+.pay-progress { margin: 12px 18px 0; flex-shrink: 0; }
 .pay-overlay::backdrop { background: color-mix(in srgb, var(--text) 38%, transparent); }
 .pay-header {
   min-height: 52px;

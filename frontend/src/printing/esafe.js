@@ -2,6 +2,7 @@ import { reactive } from 'vue'
 import { EsafeClient, toBase64, fromBase64, encodeCashDrawerPulse } from '@esafe/printer-manager'
 import { printJournal, workstationId } from './journal.js'
 import { validateReceiptLayout } from '../receiptLayout.js'
+import { beginOperation, withOperation } from '../processing.js'
 
 const DISCOVERY = { action: 'printers.list', resources: ['printers'] }
 const TERMINAL = new Set(['completed', 'failed', 'cancelled'])
@@ -209,7 +210,8 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
   }
   async function dispatch({ key, profile, role, format, data, options = {}, title, reference, user, reprintOf = '', automatic = false, drawer, beforeAuthorize }) {
     if (busyKeys.has(key)) return busyKeys.get(key)
-    const pending = lock(`esafepos-print:${key}`, async () => {
+    const finishProgress = beginOperation(role === 'drawer' ? 'Opening cash drawer…' : 'Sending print job…')
+    const pending = Promise.resolve().then(() => lock(`esafepos-print:${key}`, async () => {
       const existing = await journal.get(key)
       if (existing) {
         if (existing.workstation !== await device()) throw new Error('This print intent belongs to another device. Reprint the document from History on this device.')
@@ -246,7 +248,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       try { if (beforeAuthorize) await beforeAuthorize(); await authorize(record) }
       catch (error) { await journal.put({ ...record, state: 'failed', error: error.message }); await refreshJobs().catch(() => {}); throw error }
       return submit(record)
-    }).finally(() => busyKeys.delete(key))
+    })).finally(() => { busyKeys.delete(key); finishProgress() })
     busyKeys.set(key, pending)
     return pending
   }
@@ -272,6 +274,9 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
     }
   }
   async function retry(key) {
+    return withOperation('Sending print job…', () => retryStored(key))
+  }
+  async function retryStored(key) {
     return lock(`esafepos-print:${key}`, async () => {
       await connect(); await refreshJobs()
       const record = await journal.get(key)
@@ -290,7 +295,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
   async function reprint(key) {
     const busyKey = `reprint:${key}`
     if (busyKeys.has(busyKey)) return busyKeys.get(busyKey)
-    const pending = createReprint(key).finally(() => busyKeys.delete(busyKey))
+    const pending = withOperation('Preparing another print copy…', () => createReprint(key)).finally(() => busyKeys.delete(busyKey))
     busyKeys.set(busyKey, pending)
     return pending
   }

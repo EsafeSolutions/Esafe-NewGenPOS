@@ -119,6 +119,7 @@
         <button v-if="!receipt.offline" class="btn btn-outline" @click="toggleShare">
           <Icon name="globe" /> {{ t('Send e-invoice') }}
         </button>
+        <ProcessingProgress v-if="printing" class="receipt-progress" :label="t('Preparing receipt output…')" :detail="t('Please wait. Check the print dialog or print queue before requesting another copy.')" />
         <button v-if="!isReprint || mayReprint" class="btn btn-outline" data-tour="receipt-print" :disabled="printing" @click="print()">
           {{ printing ? t('Printing…') : t('Print receipt') }}
         </button>
@@ -144,6 +145,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from './ProcessingProgress.vue'
 import Icon from './Icon.vue'
 import CustomerMessageComposer from './CustomerMessageComposer.vue'
 import { useRouter } from 'vue-router'
@@ -489,6 +491,7 @@ async function print(forceBrowser = false, automatic = false) {
   margin-bottom: 14px;
 }
 .modal-footer { flex-wrap: wrap; }
+.receipt-progress { flex: 0 0 100%; }
 .share-heading {
   display: flex;
   align-items: flex-start;

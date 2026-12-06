@@ -2,6 +2,7 @@
   <div class="shift-help" role="status" aria-live="polite">
     <div class="help-heading"><Icon :name="failed ? 'warning' : 'hourglass'" :size="20" /><strong>{{ issue.title }}</strong></div>
     <p>{{ issue.message }}</p>
+    <ProcessingProgress v-if="!failed && state.status !== 'Closed' && state.closing_status !== 'Submitted'" :label="t('Posting shift sales…')" :detail="t('Your closing count is saved. Please wait while ERPNext finishes posting. You do not need to retry while this is running.')" />
     <p v-if="issue.item" class="item-name">{{ t('Item') }}: <b>{{ issue.item }}</b></p>
     <p>{{ issue.action }}</p>
     <p v-if="failed" class="muted small">
@@ -39,6 +40,7 @@ import { useSessionStore } from '../stores/session'
 import Icon from './Icon.vue'
 import ClosingRepair from './ClosingRepair.vue'
 import ClosingIssueReport from './ClosingIssueReport.vue'
+import ProcessingProgress from './ProcessingProgress.vue'
 import { closingIssue } from '../shiftHelp'
 import { plainText } from '../format'
 import { t } from '../i18n'

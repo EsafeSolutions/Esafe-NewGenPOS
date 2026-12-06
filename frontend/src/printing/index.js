@@ -7,6 +7,7 @@ import { createDrawerController } from './drawer.js'
 import { receiptLayoutFor, receiptHtmlOptions } from '../receiptLayout.js'
 import { receiptPdf } from './receiptPdf.js'
 import { saveDevicePreference, deviceToken } from '../deviceSettings'
+import { withOperation } from '../processing.js'
 
 export const printManager = createEsafeService({
   onBindingSaved: (profile, value) => saveDevicePreference(profile, 'printers', value),
@@ -25,7 +26,10 @@ export const printManager = createEsafeService({
 export const cashDrawer = createDrawerController(printManager, (profile, doctype, name) =>
   call('esafepos.api.cash_drawer.payment_eligibility', { pos_profile: profile, doctype, name }))
 export function silentPrinting(session = useSessionStore()) { return !!session.settings?.esafe_printing?.silent && !session.offline }
-export async function nativeReceipt(receipt, source, { reprint = false, automatic = false } = {}) {
+export function nativeReceipt(receipt, source, options = {}) {
+  return withOperation('Preparing receipt…', () => prepareReceipt(receipt, source, options))
+}
+async function prepareReceipt(receipt, source, { reprint = false, automatic = false } = {}) {
   const session = useSessionStore(), config = receipt.printing_defaults || session.settings.esafe_printing || {}, profile = receipt.pos_profile || session.posProfile
   if (!config.silent || session.offline || receipt.offline) return null
   const key = reprint ? crypto.randomUUID() : `receipt:${receipt.doctype || session.invoiceMode}:${receipt.name}:original`
@@ -38,7 +42,10 @@ export async function nativeReceipt(receipt, source, { reprint = false, automati
     title: `Receipt ${receipt.name}`, reference: { doctype: receipt.doctype || session.invoiceMode || 'POS Invoice', name: receipt.name, reprint: reprint ? 1 : 0 },
     reprintOf: reprint ? previous?.intentId || '' : '', user: session.user, automatic })
 }
-export async function nativeDocument(doctype, name, { profile, key } = {}) {
+export function nativeDocument(doctype, name, options = {}) {
+  return withOperation('Preparing document for printing…', () => prepareDocument(doctype, name, options))
+}
+async function prepareDocument(doctype, name, { profile, key } = {}) {
   const session = useSessionStore()
   if (!silentPrinting(session)) return null
   profile = profile || session.posProfile
@@ -52,7 +59,10 @@ export async function nativeDocument(doctype, name, { profile, key } = {}) {
     options: { copies: session.settings.esafe_printing?.copies || 1, size: paper, scale: 'actual' },
     reference: { doctype, name }, user: session.user })
 }
-export async function nativeElement(source, reference, { role = 'report', title, key, width = 80, receipt = true } = {}) {
+export function nativeElement(source, reference, options = {}) {
+  return withOperation('Preparing print job…', () => prepareElement(source, reference, options))
+}
+async function prepareElement(source, reference, { role = 'report', title, key, width = 80, receipt = true } = {}) {
   const session = useSessionStore()
   if (!silentPrinting(session)) return null
   const doc = await selfContainedHtml(source, { receipt, width })

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createEsafeService, recoveryMessage } from './src/printing/esafe.js'
 import { EsafeClient } from '@esafe/printer-manager'
 import { validateReceiptLayout, receiptHtmlOptions, receiptLayoutFor } from './src/receiptLayout.js'
+import { processingOperations } from './src/processing.js'
 assert.equal(typeof new EsafeClient().printers.capabilities, 'function')
 function memoryJournal() {
   const settings=new Map(),intents=new Map(),clone=(v)=>v===undefined ? undefined : structuredClone(v)
@@ -220,4 +221,10 @@ async function prepare(h){await h.journal.saveSetting('approved',true);await h.j
   assert.equal(h.client.calls.length,0)
   console.log('PASS foreign bindings/jobs and unapproved restored queues never dispatch; explicit setup grants only this device’s printers')
 }
+{
+  const h = harness({ lock: () => { throw new Error('Web Locks unavailable') } })
+  await assert.rejects(h.service.dispatch(request), /Web Locks unavailable/)
+  assert.equal(processingOperations.length, 0, 'progress clears even when the print lock fails synchronously')
+}
+assert.equal(processingOperations.length, 0, 'all completed/failed print operations clear their progress')
 console.log('All Esafe printing orchestration checks passed')

@@ -154,14 +154,15 @@ export const useCatalogStore = defineStore('catalog', {
     async cacheFullCatalog() {
       const session = useSessionStore()
       const profile = session.posProfile
+      const user = session.user
       const epoch = this._catalogEpoch
       if (!profile || session.offline) return
       try {
         const items = await call('esafepos.api.catalog.get_full_catalog', {
           pos_profile: profile,
         })
-        if (session.posProfile !== profile || epoch !== this._catalogEpoch) return
-        await saveCatalog(items)
+        if (session.posProfile !== profile || session.user !== user || epoch !== this._catalogEpoch) return
+        await saveCatalog(items, { pos_profile: profile, user, saved_at: new Date().toISOString() })
         // Selling in another currency without a connection: each currency
         // walk-in's own prices (esafepos.currency.offline_prices).
         if (session.multiCurrency?.enabled) {

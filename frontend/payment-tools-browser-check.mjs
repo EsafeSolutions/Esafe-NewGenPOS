@@ -29,6 +29,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
 const errors = [], calls = []
 page.on('pageerror', e => errors.push(e.message))
+await page.route('https://fonts.googleapis.com/**', route => route.abort())
+await page.route('https://fonts.gstatic.com/**', route => route.abort())
 await page.route('**/api/method/**', async route => {
   const method = route.request().url().split('/api/method/')[1]
   calls.push(method)

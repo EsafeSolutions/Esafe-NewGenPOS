@@ -4,6 +4,7 @@
 import { locale } from './i18n'
 import { plainText } from './format'
 import { workstationId } from './workstation'
+import { requestProgressLabel, withOperation } from './processing.js'
 
 export class ApiError extends Error {}
 
@@ -55,6 +56,11 @@ async function refreshCsrfToken() {
 }
 
 export async function call(method, args = {}, options = {}) {
+  const label = options.progress === false ? null : requestProgressLabel(method)
+  return label ? withOperation(label, () => request(method, args, options)) : request(method, args, options)
+}
+
+async function request(method, args = {}, options = {}) {
   if (navigator.onLine === false || Date.now() < throttledUntil) throw new OfflineError()
   let res
   const controller = new AbortController()
@@ -99,7 +105,7 @@ export async function call(method, args = {}, options = {}) {
   }
   if (!res.ok && data && data.exc_type === 'CSRFTokenError' && !options._retried) {
     if (await refreshCsrfToken()) {
-      return call(method, args, { ...options, _retried: true })
+      return request(method, args, { ...options, _retried: true })
     }
   }
   if (!res.ok) {

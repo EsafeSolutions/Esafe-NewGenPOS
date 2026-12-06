@@ -126,13 +126,16 @@ export async function kvGet(key) {
 
 // --- catalog cache ----------------------------------------------------------
 
-export async function saveCatalog(items) {
+export async function saveCatalog(items, snapshot = null) {
   const database = await db()
   return new Promise((resolve, reject) => {
-    const transaction = database.transaction('items', 'readwrite')
+    const transaction = database.transaction(['items', 'kv'], 'readwrite')
     const store = transaction.objectStore('items')
     store.clear()
     for (const item of items) store.put(JSON.parse(JSON.stringify(item)))
+    const metadata = transaction.objectStore('kv')
+    if (snapshot) metadata.put({ ...snapshot, count: items.length }, 'catalog_snapshot')
+    else metadata.delete('catalog_snapshot')
     transaction.oncomplete = () => resolve(items.length)
     transaction.onerror = () => reject(transaction.error)
   })

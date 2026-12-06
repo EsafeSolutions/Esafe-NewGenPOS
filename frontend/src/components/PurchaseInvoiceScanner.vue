@@ -3,7 +3,7 @@
     <header class="scan-header"><div><h2>{{ t(review ? 'Review detected invoice' : 'Scan a supplier invoice') }}</h2><p>{{ t('Choose a photo or PDF. Check the details, then fill a purchase draft.') }}</p></div><button type="button" class="btn btn-outline" @click="emit('close')">{{ t('Close scanner') }}</button></header>
     <ol class="scan-steps" :aria-label="t('Scanning steps')"><li :class="{ current: !review }">{{ t('1. Choose invoice') }}</li><li :class="{ current: review }">{{ t('2. Check details and products') }}</li><li>{{ t('3. Fill purchase draft') }}</li></ol>
     <p v-if="error" class="scan-error" role="alert">{{ error }}</p>
-    <p v-if="loading" role="status">{{ t('Checking invoice scanning setup…') }}</p>
+    <ProcessingProgress v-if="loading" :label="t('Checking invoice scanning setup…')" />
     <template v-else-if="!status.enabled || !status.configured">
       <div class="scan-setup"><h3>{{ t('Connect Gemini to scan invoices') }}</h3><p>{{ t(status.migrated === false ? 'Run the site migration first, then save a Gemini API key and enable invoice scanning.' : 'Save a Gemini API key and turn on invoice scanning. Manual purchase entry is always available.') }}</p><button v-if="status.can_configure && status.migrated !== false" type="button" class="btn btn-primary" @click="showConfig = !showConfig">{{ t('Set up invoice scanning') }}</button><button type="button" class="btn btn-outline" @click="loadStatus">{{ t('Check setup again') }}</button></div>
       <PurchaseOcrSettings v-if="showConfig" @saved="loadStatus" />
@@ -34,7 +34,7 @@
               <label>{{ t('Invoice currency') }}<select v-model="review.currency" required><option value="">{{ t('Choose currency') }}</option><option :value="currency">{{ currency }}</option><option v-if="originalCurrency && originalCurrency !== currency" :value="originalCurrency">{{ originalCurrency }}</option></select></label>
             </div>
           </div>
-          <p v-if="duplicateChecking" role="status">{{ t('Checking the supplier invoice reference…') }}</p>
+          <ProcessingProgress v-if="duplicateChecking" :label="t('Checking the supplier invoice reference…')" />
           <button v-if="duplicateFailed" type="button" class="btn btn-outline" @click="searchDuplicates">{{ t('Retry invoice reference check') }}</button>
           <p v-if="originalCurrency && originalCurrency !== currency" class="scan-error">{{ t('The detected invoice uses another currency. Enter this purchase through ERPNext; the simple POS form uses company currency.') }}</p>
           <div v-if="review.duplicate_invoices.length" class="scan-error"><b>{{ t('A matching invoice already exists. Review it before entering another purchase.') }}</b><a v-for="invoice in review.duplicate_invoices" :key="invoice.name" :href="`/app/purchase-invoice/${encodeURIComponent(invoice.name)}`" target="_blank" rel="noopener">{{ invoice.name }}</a></div>
@@ -72,6 +72,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { call } from '../api'
 import { money, parseMoney } from '../format'

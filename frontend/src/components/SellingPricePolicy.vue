@@ -2,7 +2,7 @@
   <section class="price-policy" :aria-label="t(priceUpdates ? 'Automatic item price updates' : 'Selling price validation')">
     <h3>{{ t(priceUpdates ? 'Automatic item price updates' : 'Validate selling price against cost') }}</h3>
     <p>{{ t(priceUpdates ? 'ERPNext setting for all companies and outlets. Off: keep existing Item Price rates when transaction rates change. On: allow ERPNext to overwrite existing prices from transaction rates.' : 'ERPNext setting for all companies and outlets. On: reject selling prices below purchase or valuation cost. Off: allow selling below cost.') }}</p>
-    <p v-if="loading" role="status">{{ t('Loading…') }}</p>
+    <ProcessingProgress v-if="loading" :label="t('Loading…')" />
     <template v-else-if="config">
       <label class="policy-choice">
         <input type="checkbox" v-model="enabled" :disabled="busy || !config.can_write || session.offline" />
@@ -21,6 +21,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, ref, onMounted } from 'vue'
 import { call } from '../api'
 import { t } from '../i18n'

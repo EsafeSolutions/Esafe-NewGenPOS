@@ -6,7 +6,7 @@
     <div class="catalogue-layout">
       <div class="catalogue-controls">
         <label class="field"><span>{{ t('Outlet') }}</span><select v-model="profile" :disabled="loading || preparing" :aria-label="t('Catalogue outlet')"><option value="">{{ t('Choose an outlet') }}</option><option v-for="name in profiles" :key="name">{{ name }}</option></select></label>
-        <p v-if="loading" role="status">{{ t('Loading all items…') }} {{ rows.length }}</p>
+        <ProcessingProgress v-if="loading" :label="t('Loading all items…')" :detail="String(rows.length)" />
         <button v-if="loading" class="btn btn-outline" @click="cancelLoad">{{ t('Cancel loading') }}</button>
         <fieldset :disabled="!loaded || loading || preparing">
           <label class="field"><span>{{ t('Document title') }}</span><input v-model="options.title" :aria-label="t('Catalogue title')" maxlength="100" /></label>
@@ -31,6 +31,7 @@
   </section>
 </template>
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { call } from '../api'
 import { t } from '../i18n'

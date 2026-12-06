@@ -10,7 +10,7 @@
       </div>
 
       <div class="modal-body">
-        <div v-if="loading" class="muted empty">{{ t('Loading…') }}</div>
+        <ProcessingProgress v-if="loading" class="muted empty" :label="t('Loading…')" />
         <template v-else>
           <div v-if="receiptCustomer && !offline" class="return-toolbar">
             <span>{{ customerName || receiptCustomer.customer_name }}</span>
@@ -275,6 +275,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import Icon from './Icon.vue'
 import CustomerModal from './CustomerModal.vue'
 import RefundApproval from './RefundApproval.vue'

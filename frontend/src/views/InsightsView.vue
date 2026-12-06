@@ -30,8 +30,7 @@
 
     <!-- Loading -->
     <div v-else-if="loading" class="state-card">
-      <div class="spinner" aria-hidden="true"></div>
-      <p class="muted">{{ t('Loading…') }}</p>
+      <ProcessingProgress :label="t('Loading reports…')" />
     </div>
 
     <!-- Failed to read status -->
@@ -70,6 +69,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, h, onMounted, ref, watch } from 'vue'
 import { call } from '../api'
 import { t, locale } from '../i18n'

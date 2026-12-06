@@ -7,7 +7,7 @@
         <form class="template-search" @submit.prevent="searchTemplates()"><input v-model="query" :aria-label="t('Find a template')" :placeholder="t('Template name or code')" /><button class="btn btn-outline" :disabled="loading">{{ t('Search') }}</button></form>
         <p class="muted">{{ t('Use templates for products with sizes, colors or other attributes. Each combination has its own price, barcode and stock.') }}</p>
         <p v-if="error" role="alert">{{ error }} <button class="btn btn-outline" @click="initialize">{{ t('Retry') }}</button></p>
-        <p v-if="loading" role="status">{{ t('Loading…') }}</p>
+        <ProcessingProgress v-if="loading" :label="t('Loading…')" />
         <div class="template-list"><button v-for="item in templates" :key="item.name" type="button" :class="{ selected: selected?.item_code === item.name }" :aria-pressed="selected?.item_code === item.name" :disabled="busy" @click="openTemplate(item.name)"><strong>{{ item.item_name }}</strong><small class="muted">{{ item.name }} <span v-if="item.disabled">· {{ t('Disabled') }}</span></small></button></div>
         <p v-if="!loading && !templates.length" class="muted">{{ t('No templates found. Create a template to start adding variants.') }}</p>
         <button v-if="hasMore" class="btn btn-outline" :disabled="loading || busy" @click="searchTemplates(true)">{{ t('Load more templates') }}</button>
@@ -51,6 +51,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { call } from '../api'
 import Icon from './Icon.vue'

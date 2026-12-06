@@ -5,7 +5,7 @@
     <p v-if="error" role="alert" class="neg hub-notice">{{ error }}</p>
     <div class="hub-toolbar"><span>{{ t('{n} open register(s)', { n: registers.length }) }}</span><button v-if="session.permissions.is_manager && canClose" class="btn btn-primary" :disabled="loading || busy || !registers.length || session.offline" @click="reviewAll = !reviewAll"><Icon name="check" /> {{ reviewAll ? t('Exit closing review') : t('Review and close all registers') }}</button></div>
     <div v-if="reviewAll" class="hub-notice"><b>{{ t('Count every register separately') }}</b><p>{{ t('Stop sales on every till and upload its offline queue. Enter each payment total, review any difference, and tick Reviewed. Linked physical drawers use their combined count below. Closing all runs one shift at a time; a failed close stops the remaining shifts.') }}</p></div>
-    <p v-if="loading && !registers.length" role="status">{{ t('Loading registers…') }}</p>
+    <ProcessingProgress v-if="loading && !registers.length" :label="t('Loading registers…')" />
     <p v-if="!loading && !registers.length && !error" class="hub-notice">{{ t('No open registers are available. Open a shift from This register.') }}</p>
     <article v-for="entry in registers" :key="entry.session" class="card hub-register" :class="{ 'is-reviewed': entry.reviewed }">
       <header class="hub-register-head"><div><span class="hub-status"><Icon :name="entry.closed ? 'check' : 'store'" /> {{ entry.closed ? t('Closing') : t('Open') }}</span><h2>{{ entry.pos_profile }}</h2><p class="muted small">{{ entry.session }} · {{ entry.opened_by_name || entry.opened_by }} · {{ shortTime(entry.opened_at) }}</p></div><div class="hub-actions"><button v-if="entry.pos_profile !== session.posProfile" class="btn btn-outline" :disabled="busy || loading || session.offline" @click="switchTo(entry)"><Icon name="exchange" /> {{ t('Switch register') }}</button><button class="btn btn-outline" :aria-expanded="expanded === entry.session" :disabled="busy" @click="expanded = expanded === entry.session ? '' : entry.session"><Icon name="detail" /> {{ t('Full summary / adjust / close') }}</button></div></header>
@@ -36,6 +36,7 @@
   </section>
 </template>
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, ref, onMounted, watch } from 'vue'
 import { call } from '../api'
 import { useSessionStore } from '../stores/session'

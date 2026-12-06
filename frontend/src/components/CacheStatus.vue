@@ -3,7 +3,7 @@
     <summary><span class="cache-dot" :class="{ good: complete && !updatePending }" aria-hidden="true" />{{ label }}</summary>
     <section class="cache-panel" :aria-label="t('POS cache details')">
       <strong>{{ t('POS cache checker') }}</strong>
-      <p role="status" v-if="busy">{{ t('Checking saved data…') }}</p>
+      <ProcessingProgress v-if="busy" :label="t('Checking saved data…')" />
       <dl v-if="snapshot">
         <dt>{{ t('Core app files') }}</dt><dd>{{ t(snapshot.core ? 'Saved for this app revision' : 'Not fully cached or unavailable') }}</dd>
         <dt>{{ t('Till settings') }}</dt><dd>{{ t(snapshot.bootstrap ? 'Saved for this user and outlet' : 'No matching saved settings') }}</dd>
@@ -20,6 +20,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useSessionStore } from '../stores/session'
 import { readCacheStatus } from '../cacheStatus'

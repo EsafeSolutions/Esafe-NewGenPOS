@@ -5,7 +5,7 @@
     <div v-if="session.posProfile !== profile" class="b2b-error">{{ t('The outlet changed. Discard this workspace before loading the selected outlet.') }} <button class="btn btn-outline" @click="switchOutlet">{{ t('Discard and switch outlet') }}</button></div>
     <p v-if="offline" class="b2b-notice">{{ t('B2B needs a connection. Your current entries remain here for retry.') }}</p>
     <p v-if="error" class="b2b-error" role="alert">{{ error }}</p>
-    <div v-if="!options && loading" class="b2b-empty">{{ t('Loading B2B workspace…') }}</div>
+    <ProcessingProgress v-if="!options && loading" class="b2b-empty" :label="t('Loading B2B workspace…')" />
     <template v-if="options">
       <section class="b2b-customer-bar">
         <div v-if="!customer" class="b2b-customer-picker"><label for="b2b-customer">{{ t('Customer') }}</label><div class="b2b-search-field"><Icon name="search" /><input id="b2b-customer" v-model="customerQuery" autocomplete="off" :placeholder="t('Search customer name, phone or code')" @input="searchCustomers" /></div><div v-if="customerResults.length" class="b2b-suggestions"><button v-for="row in customerResults" :key="row.name" @click="selectCustomer(row)"><b>{{ row.customer_name }}</b><small>{{ row.name }} {{ row.mobile_no }}</small></button></div></div>
@@ -34,7 +34,7 @@
         <section v-else class="b2b-document-list">
           <header class="b2b-section-heading"><div><h2>{{ t(currentKind) }}</h2><p class="muted">{{ t('Draft, submit, print, and continue the sale.') }}</p></div><button v-if="options.kinds[currentKind]?.create" class="btn btn-primary" :disabled="!customer || offline" @click="newDocument(currentKind)"><Icon name="plus" /> {{ t('New {document}',{document:t(currentKind)}) }}</button></header>
           <div class="b2b-list-filters"><div class="b2b-search-field"><Icon name="search" /><input v-model="documentSearch" :placeholder="t('Search document or customer')" @input="searchDocuments" /></div><select v-model="documentStatus" :aria-label="t('Status')" @change="page = 0; loadDocuments()"><option value="">{{ t('All statuses') }}</option><option v-for="value in ['Draft','Submitted','Cancelled']" :key="value">{{ value }}</option></select><label>{{ t('From') }}<input v-model="documentFrom" type="date" @change="page = 0; loadDocuments()" /></label><label>{{ t('To') }}<input v-model="documentTo" type="date" @change="page = 0; loadDocuments()" /></label></div>
-          <p v-if="loading" class="muted b2b-padded" role="status">{{ t('Loading documents…') }}</p>
+          <ProcessingProgress v-if="loading" class="muted b2b-padded" :label="t('Loading documents…')" />
           <div class="b2b-table-wrap"><table><thead><tr><th>{{ t('Document') }}</th><th>{{ t('Customer') }}</th><th>{{ t('Date') }}</th><th>{{ t('Status') }}</th><th class="b2b-num">{{ t('Total') }}</th><th v-if="currentKind === 'Sales Invoice'" class="b2b-num">{{ t('Outstanding') }}</th><th>{{ t('Process') }}</th></tr></thead><tbody><tr v-for="row in documents" :key="row.name"><td><button class="b2b-text-button" @click="openDocument({...row,doctype:currentKind})">{{ row.name }}</button></td><td>{{ row.customer_name }}</td><td>{{ row.posting_date || row.transaction_date }}</td><td><span class="b2b-status" :class="{complete:row.status === 'Paid',warning:row.status === 'Overdue'}">{{ t(row.status || docStatus(row.docstatus)) }}</span></td><td class="b2b-num">{{ money(row.grand_total,row.currency) }}</td><td v-if="currentKind === 'Sales Invoice'" class="b2b-num">{{ money(row.outstanding_amount,row.currency) }}</td><td><button class="b2b-text-button" @click="showProcess({...row,doctype:currentKind})">{{ t('View progress') }}</button></td></tr><tr v-if="!documents.length && !loading"><td colspan="7" class="b2b-empty">{{ t('No matching documents.') }}</td></tr></tbody></table></div>
           <div class="b2b-pagination"><button class="btn btn-outline" :disabled="page === 0 || loading" @click="page--; loadDocuments()">{{ t('Previous') }}</button><span>{{ t('Page') }} {{ page+1 }}</span><button class="btn btn-outline" :disabled="!hasMore || loading" @click="page++; loadDocuments()">{{ t('Next') }}</button></div>
         </section>
@@ -70,6 +70,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import B2BDocumentEditor from '../components/B2BDocumentEditor.vue'

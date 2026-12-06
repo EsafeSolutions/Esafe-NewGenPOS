@@ -68,7 +68,7 @@
           </div>
           <div v-if="balance === 'owes' && c.outstanding != null" class="customer-owed small">{{ t('Still owes') }} {{ money(c.outstanding, listCurrency) }}</div>
         </button>
-        <div v-if="loadingList" class="muted center pad">{{ t('Loading…') }}</div>
+        <ProcessingProgress v-if="loadingList" class="muted center pad" :label="t('Loading…')" />
         <div v-else-if="listError" class="list-error pad" role="alert">
           <p>{{ listError }}</p>
           <button class="btn btn-outline" @click="reload">{{ t('Retry') }}</button>
@@ -89,7 +89,7 @@
         <svg viewBox="0 0 24 24" width="46" height="46"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <p>{{ t('Select a customer to see their profile and transactions') }}</p>
       </div>
-      <div v-else-if="loadingDetail" class="muted center pad">{{ t('Loading…') }}</div>
+      <ProcessingProgress v-else-if="loadingDetail" class="muted center pad" :label="t('Loading…')" />
       <template v-else-if="detail">
         <header class="detail-head">
           <div>
@@ -196,7 +196,7 @@
           </tbody>
         </table>
         </div>
-        <div v-if="loadingTxns" class="muted center pad">{{ t('Loading…') }}</div>
+        <ProcessingProgress v-if="loadingTxns" class="muted center pad" :label="t('Loading…')" />
         <div v-else-if="!txns.length" class="muted center pad">{{ t('No transactions') }}</div>
         <button v-if="txnsMore && !loadingTxns" class="btn btn-outline load-more" @click="loadMoreTxns">
           {{ t('Load more') }}
@@ -218,6 +218,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import Icon from '../components/Icon.vue'
 import ReceiptModal from '../components/ReceiptModal.vue'
 import CustomerCredit from '../components/CustomerCredit.vue'

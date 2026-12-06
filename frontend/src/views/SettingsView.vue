@@ -1200,7 +1200,7 @@
       <div class="sec-card" v-show="generalSection === 'companies'">
         <div class="sec-title"><Icon name="bank" /> {{ t('Entries between companies') }}</div>
         <p class="sec-note">{{ t('When a balance issued by one company is spent at another, the two are settled once a day with one Inter Company Journal Entry pair per pair of companies and kind of balance. The accounts are set per company under Accounts and gift cards.') }}</p>
-        <div v-if="!icStatus" class="muted small">{{ t('Loading…') }}</div>
+        <ProcessingProgress v-if="!icStatus" class="muted small" :label="t('Loading…')" />
         <template v-else>
           <div v-if="!icStatus.pending.length" class="muted small">{{ t('Nothing is waiting to be booked.') }}</div>
           <div v-else class="ic-wrap"><table class="ic-table">
@@ -2392,7 +2392,7 @@
         </div>
         <div v-if="session.offline" class="muted small">{{ t('The system check needs a connection.') }}</div>
         <div v-else-if="checkError" class="neg small">{{ checkError }}</div>
-        <div v-else-if="!check" class="muted small">{{ t('Loading…') }}</div>
+        <ProcessingProgress v-else-if="!check" class="muted small" :label="t('Loading…')" />
         <template v-else>
           <div class="sc-chips">
             <span class="sc-chip problem">{{ t('Problems: {n}', { n: check.counts.problem }) }}</span>
@@ -2456,7 +2456,7 @@
         <p class="muted hint-row" style="padding: 0 0 10px">
           {{ t('These keep sales, search and shift reports fast on a large site. A build can fail quietly if the table is busy, rebuild it here, no deploy needed.') }}
         </p>
-        <div v-if="!indexHealth.length" class="muted small">{{ t('Loading…') }}</div>
+        <ProcessingProgress v-if="!indexHealth.length" class="muted small" :label="t('Loading…')" />
         <table v-else class="idx-table">
           <tbody>
             <tr v-for="(ix, i) in indexHealth" :key="i">
@@ -2488,6 +2488,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import Icon from '../components/Icon.vue'
 import BankDisplaySettings from '../components/BankDisplaySettings.vue'
 import SellingPricePolicy from '../components/SellingPricePolicy.vue'

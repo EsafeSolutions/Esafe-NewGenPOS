@@ -18,7 +18,7 @@ onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <style scoped>
-.processing-progress { padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; text-align: start; }
+.processing-progress { padding: 12px 14px; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; text-align: start; color: var(--text); }
 .processing-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 12px; font-size: 13px; line-height: 1.5; }
 .processing-elapsed { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .processing-track { overflow: hidden; position: relative; height: 5px; border-radius: 4px; background: var(--surface-2); margin-top: 9px; }

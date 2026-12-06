@@ -153,7 +153,7 @@
           </button>
         </template>
       </template>
-      <div v-else-if="loading" class="muted empty">{{ t('Loading…') }}</div>
+      <ProcessingProgress v-else-if="loading" class="muted empty" :label="t('Loading…')" />
       <div v-else-if="!sales.length" class="muted empty">{{ t('No sales match') }}</div>
       <!-- The history loaded before the connection went stays out of sight:
            offline, only this device's own sales can be acted on. -->
@@ -227,6 +227,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import Icon from '../components/Icon.vue'
 import { ref, computed, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

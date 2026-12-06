@@ -3,6 +3,7 @@
      "EsafePOS" is a trademark of Esafe (PVT) LTD. See TRADEMARKS.md. -->
 <template>
   <div ref="gridWrap" class="grid-wrap" @scroll.passive="loadNearEnd">
+    <ProcessingProgress v-if="catalog.loading" :label="t('Loading products…')" />
     <div v-if="!session.settings.enable_speed_add && !visibleItems.length && !catalog.hasMore" class="grid-empty">
       {{ catalog.loading ? t('Loading…') : catalog.items.length ? t('No products in stock') : t('No products found') }}
     </div>
@@ -45,6 +46,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import { useCatalogStore } from '../stores/catalog'

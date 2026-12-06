@@ -6,7 +6,7 @@
        no bootstrap, it exchanges cart/customer details over BroadcastChannel. -->
   <router-view v-if="isDisplay" />
 
-  <div class="shell" v-else-if="session.loaded && !session.error" @keydown.esc="closeNavigation">
+  <div class="shell" :class="{ 'nav-expanded': navOpen }" v-else-if="session.loaded && !session.error" @keydown.esc="closeNavigation">
     <NavRail :mobile-open="navOpen" @navigate="closeNavigation" @toggle="toggleNavigation" />
     <div v-if="navOpen" class="nav-backdrop" aria-hidden="true" @click="closeNavigation"></div>
     <div class="main">
@@ -616,6 +616,7 @@ function setupAutoLock() {
   flex-direction: column;
   min-width: 0;
 }
+@media (min-width: 701px) { .nav-expanded .main { margin-inline-start: 56px; } }
 .topbar {
   --header-tool-size: 32px;
   min-height: 48px;
@@ -627,6 +628,8 @@ function setupAutoLock() {
   padding: 6px 12px;
   gap: 6px 10px;
   flex-shrink: 0;
+  border-bottom: 1px solid rgba(0, 0, 0, .12);
+  box-shadow: 0 2px 5px rgba(16, 24, 40, .12);
 }
 .topbar-left {
   display: flex;
@@ -668,8 +671,7 @@ function setupAutoLock() {
   padding: 5px clamp(8px, 1vw, 16px);
   border: 1px solid rgba(255, 255, 255, .24);
   border-radius: 999px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, .08));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 6px 18px rgba(8, 51, 113, .16);
+  background: rgba(255, 255, 255, .12);
   text-align: center;
   letter-spacing: .01em;
   font-size: 16px;

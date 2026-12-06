@@ -11,7 +11,7 @@
       <div v-if="error" class="buying-message buying-error" role="alert">{{ error }} <button type="button" class="btn btn-outline" :disabled="busy" @click="refresh">{{ t('Refresh balances') }}</button></div>
       <div v-if="uncertain" class="buying-message buying-error" role="status">{{ t('The posting response was lost. Check this request before entering another purchase or payment.') }} <button type="button" class="btn btn-primary" :disabled="busy || session.offline" @click="retryPosting">{{ t('Check posting result') }}</button></div>
       <p v-if="success" class="buying-message buying-success" role="status">{{ success }}</p>
-      <div v-if="loading" class="buying-message" role="status">{{ t('Loading buying setup…') }}</div>
+      <ProcessingProgress v-if="loading" class="buying-message" :label="t('Loading buying setup…')" />
       <PurchaseInvoiceScanner v-if="ready && scanOpen" :pos-profile="session.posProfile" :currency="options.currency" :supplier="supplier" :cost-accounts="options.cost_accounts" :tax-accounts="options.tax_accounts || []" :can-create-supplier="options.can_create_supplier" :disabled="locked || session.offline" @close="scanOpen = false" @apply="applyScan" @need-supplier="prepareSupplier" />
       <div v-else-if="ready" class="buying-layout">
         <aside class="card supplier-directory" :class="{ 'has-selection': supplier && !showSuppliers }">
@@ -24,7 +24,7 @@
             </fieldset>
           </form>
           <label class="supplier-search">{{ t('Find supplier') }}<input v-model="supplierQuery" :disabled="locked" :placeholder="t('Name or code')" @input="searchSuppliers" /></label>
-          <p v-if="supplierLoading" class="muted" role="status">{{ t('Searching…') }}</p>
+          <ProcessingProgress v-if="supplierLoading" class="muted" :label="t('Searching…')" />
           <div class="supplier-list" :aria-label="t('Suppliers')">
             <button v-for="row in suppliers" :key="row.name" type="button" :disabled="locked" class="supplier-row" :class="{ selected: supplier?.name === row.name }" :aria-pressed="supplier?.name === row.name" @click="selectSupplier(row)">
               <strong>{{ row.supplier_name }}</strong><small v-if="row.name !== row.supplier_name">{{ row.name }}</small><small>{{ row.supplier_group }}</small>
@@ -46,7 +46,7 @@
           </nav>
 
           <section v-if="tab === 'account'" class="card account-panel" :aria-busy="accountLoading">
-            <p v-if="accountLoading" class="buying-message" role="status">{{ t('Loading supplier account…') }}</p>
+            <ProcessingProgress v-if="accountLoading" class="buying-message" :label="t('Loading supplier account…')" />
             <template v-else-if="account">
               <div class="account-overview">
                 <div><span class="muted">{{ t(account.balance < 0 ? 'Supplier credit balance' : 'Supplier balance') }}</span><strong>{{ account.balance == null ? t('Ledger access required') : showMoney(Math.abs(account.balance)) }}</strong><small class="muted">{{ t('Net ledger balance for this company, including credits and advances.') }}</small></div>
@@ -119,7 +119,7 @@
               <label class="warehouse-field">{{ t('Receive into warehouse') }}<select v-model="draft.warehouse" required><option value="">{{ t('Select warehouse') }}</option><option v-for="warehouse in options.warehouses" :key="warehouse">{{ warehouse }}</option></select></label>
               <div class="item-entry-heading"><label for="buying-item-search">{{ t('Add items') }}</label><button v-if="options.can_create_item" ref="emergencyItemButton" class="btn btn-outline" type="button" @click="openEmergencyItem">{{ t('Emergency item entry') }}</button></div>
               <input id="buying-item-search" ref="itemSearch" v-model="itemQuery" :placeholder="t('Search purchase item name or code')" autocomplete="off" @input="searchItems" />
-              <p v-if="itemLoading" class="muted" role="status">{{ t('Searching…') }}</p>
+              <ProcessingProgress v-if="itemLoading" class="muted" :label="t('Searching…')" />
               <div v-if="itemResults.length" class="item-suggestions"><button v-for="item in itemResults" :key="item.name" type="button" @click="addItem(item)"><strong>{{ item.item_name }}</strong><small>{{ item.name }} · {{ item.stock_uom }}</small></button></div>
               <div v-else-if="itemSearched && !itemLoading" class="missing-item" role="status"><p class="muted">{{ t(options.can_create_item ? 'No matching items. Use emergency item entry to add a missing product.' : 'No matching items. Ask a user with item creation access to add the product.') }}</p><button v-if="options.can_create_item" class="btn btn-outline" type="button" @click="openEmergencyItem">{{ t('Create missing item') }}</button><small class="muted">{{ t('Use ERPNext for serial, batch or asset purchases.') }}</small></div>
               <div v-for="(line, index) in draft.items" :key="line.id || line.item_code" class="purchase-line">
@@ -168,6 +168,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { call, OfflineError } from '../api'
 import { money, parseMoney } from '../format'

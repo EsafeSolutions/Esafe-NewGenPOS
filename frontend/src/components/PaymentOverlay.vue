@@ -121,7 +121,7 @@
             {{ t('Owes {amount}', { amount: money(onAccount.owed, onAccount.currency) }) }}<template v-if="onAccount.held > 0">&nbsp;· {{ t('{amount} in holds and orders', { amount: money(onAccount.held, onAccount.currency) }) }}</template><template v-if="onAccount.available != null">&nbsp;· {{ t('{amount} left of the limit', { amount: money(onAccount.available, onAccount.currency) }) }}</template>
           </span>
         </div>
-        <p v-if="creditLoading" class="muted small" role="status">{{ t('Checking customer credit…') }}</p>
+        <ProcessingProgress v-if="creditLoading" class="muted small" :label="t('Checking customer credit…')" />
         <template v-else-if="creditError">
           <p class="muted small oa-why" role="alert">{{ creditError }}</p>
           <button class="btn btn-outline" @click="loadQuote">{{ t('Retry') }}</button>

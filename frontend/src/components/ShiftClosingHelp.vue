@@ -17,7 +17,7 @@
       <strong>{{ t('Register issues') }}</strong>
       <button class="btn btn-outline btn-sm" :disabled="checking || session.offline" @click="loadIssues">{{ t('Refresh issues') }}</button>
       <button v-if="issues.some(problem => problem.item_code)" class="btn btn-outline btn-sm" :disabled="checking || session.offline || issues.some(problem => problem.item_code && !problem.can_enable)" @click="check('enable_all_closing_items')">{{ t('Enable all affected products') }}</button>
-      <p v-if="checking" role="status">{{ t('Checking…') }}</p>
+      <ProcessingProgress v-if="checking" :label="t('Checking…')" />
       <ul><li v-for="(problem, index) in issues" :key="index">
         <span>{{ plainText(problem.message) }}</span>
         <button v-if="problem.item_code && problem.can_enable" class="btn btn-outline btn-sm" :disabled="checking || session.offline" @click="enableItem(problem.item_code)">{{ t('Enable product') }} · {{ problem.item_code }}</button>

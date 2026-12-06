@@ -22,7 +22,7 @@
         <div class="result-meta"><small class="muted" role="status">{{ t('{n} items loaded', { n: items.length }) }}</small><button class="btn btn-outline" type="button" :disabled="!items.length || loading" @click="exportItems"><Icon name="download" />{{ t('Export loaded items') }}</button></div>
         <p v-if="searchError" role="alert">{{ searchError }} <button class="btn btn-outline" type="button" @click="searchItems()">{{ t('Retry') }}</button></p>
         <div class="item-results">
-          <div v-if="loading && !items.length" class="muted">{{ t('Loading…') }}</div>
+          <ProcessingProgress v-if="loading && !items.length" class="muted" :label="t('Loading…')" />
           <div v-else-if="!items.length" class="muted">{{ t('No products found') }}</div>
           <button v-for="item in items" :key="item.name" class="item-result"
             :class="{ selected: draft?.item_code === item.name }" :aria-pressed="draft?.item_code === item.name"
@@ -169,6 +169,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { call } from '../api'
 import Icon from '../components/Icon.vue'

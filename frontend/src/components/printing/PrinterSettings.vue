@@ -7,7 +7,7 @@
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <DeviceSettingsPanel :profile="profile" @restored="deviceRevision++" />
     <label class="field outlet"><span>{{ t('Outlet') }}</span><select v-model="profile" :aria-label="t('Outlet')" :disabled="loading || saving || session.offline" @change="loadProfile"><option v-for="name in profiles" :key="name" :value="name">{{ name }}</option></select></label>
-    <p v-if="loading" class="notice" role="status">{{ t('Loading printer settings…') }}</p>
+    <ProcessingProgress v-if="loading" :label="t('Loading printer settings…')" />
     <p v-else-if="!profile" class="notice">{{ t('No outlets are available for printer setup.') }}</p>
     <template v-if="loaded">
       <EsafePrinterSetup :key="profile + ':' + deviceRevision" :profile="profile" :defaults="esafeDefaults" :can-write="canWrite" :needs-migration="esafeNeedsMigration" :offline="session.offline" @saved="esafeDefaults=$event" />
@@ -33,6 +33,7 @@
   </section>
 </template>
 <script setup>
+import ProcessingProgress from '../ProcessingProgress.vue'
 import { computed, onActivated, onMounted, ref } from 'vue'
 import EsafePrinterSetup from './EsafePrinterSetup.vue'
 import DeviceSettingsPanel from '../DeviceSettingsPanel.vue'

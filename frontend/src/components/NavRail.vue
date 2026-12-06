@@ -175,7 +175,9 @@ onUnmounted(() => {
 .rail-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .rail-menu-title { font-size: 15px; font-weight: 700; }
 .rail-menu-close { margin-inline-start: auto; padding-inline: 8px; font-size: 24px; }
-.rail.rail-open { position: absolute; inset-block: 0; inset-inline-start: 0; width: min(280px, 85vw); z-index: 42; box-shadow: var(--shadow); }
+.rail.rail-open { position: absolute; inset-block: 0; inset-inline-start: 0; width: min(280px, 85vw); z-index: 42; box-shadow: var(--shadow-md); animation: rail-reveal var(--motion-normal) ease-out; }
+@keyframes rail-reveal { from { transform: translateY(-4px); } to { transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .rail.rail-open { animation: none; } }
 .rail-open .rail-item { justify-content: flex-start; padding-inline: 10px; text-align: start; }
 .rail-open .rail-label { position: static; width: auto; height: auto; clip-path: none; white-space: normal; overflow-wrap: anywhere; }
 .rail-item {
@@ -205,6 +207,8 @@ onUnmounted(() => {
   background: var(--surface-2);
   border-color: var(--border);
   box-shadow: var(--shadow);
+  color: var(--catalog-stock);
+  border-inline-start: 3px solid var(--catalog-stock);
 }
 @media (min-width: 701px) {
   .rail:not(.rail-open) .rail-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

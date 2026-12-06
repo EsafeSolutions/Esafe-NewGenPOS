@@ -261,7 +261,7 @@
           <button class="btn btn-outline" :disabled="preparing || closing || session.offline || loadingSummary" @click="prepareClose"><Icon name="refresh" /> {{ preparing ? t('Checking…') : t('Check and prepare') }}</button>
         </div>
         <div class="panel-body" v-if="loadingSummary">
-          <p class="muted">{{ t('Loading session summary…') }}</p>
+          <ProcessingProgress :label="t('Loading session summary…')" />
         </div>
         <div class="panel-body" v-else>
           <ol class="closing-guide" :aria-label="t('Closing checklist')">
@@ -390,7 +390,7 @@
           <div class="other-close-head">
             {{ t('Count the drawers of {name}, then close the shift.', { name: otherTarget.opened_by_name || otherTarget.opened_by }) }}
           </div>
-          <p v-if="otherLoading" class="muted">{{ t('Loading session summary…') }}</p>
+          <ProcessingProgress v-if="otherLoading" class="muted" :label="t('Loading session summary…')" />
           <SharedDrawerPanel v-if="!otherLoading" :key="otherTarget.session" :session-name="otherTarget.session" @changed="otherCombinedDrawer = $event" @closed="sharedClosed" />
           <RegisterSummary v-if="!otherLoading && otherSummary" :summary="otherSummary" />
           <template v-if="!otherLoading && !otherCombinedDrawer">
@@ -505,7 +505,7 @@
           </details>
           <details class="history-help" @toggle="loadPastSummary(past, $event)">
             <summary><Icon name="report" /> {{ t('Full session summary and payment counts') }}</summary>
-            <p v-if="past.summaryLoading" class="muted small">{{ t('Loading…') }}</p>
+            <ProcessingProgress v-if="past.summaryLoading" class="muted small" :label="t('Loading…')" />
             <p v-if="past.summaryError" class="neg small" role="alert">{{ past.summaryError }} <button class="btn btn-outline" @click="loadPastSummary(past)">{{ t('Retry') }}</button></p>
             <RegisterSummary v-if="past.fullSummary" :summary="past.fullSummary" />
             <div v-for="row in past.counts || []" :key="row.mode_of_payment" class="past-count small"><b>{{ row.mode_of_payment }}</b><span>{{ t('Counted') }} {{ money(row.counted_amount, row.currency || local) }}</span><span>{{ t('Difference') }} {{ past.expected_pending ? '—' : money(row.difference, row.currency || local) }}</span></div>

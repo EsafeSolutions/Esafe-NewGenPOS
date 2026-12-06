@@ -3,7 +3,7 @@
     <div class="access-heading"><h3>{{ t('ESAFE POS USER ACCESS LEVELS') }}</h3><button class="btn btn-outline" :disabled="busy" @click="load">{{ t('Refresh') }}</button></div>
     <p class="muted">{{ t('Assign a ready-made level or a named custom profile to each user. ERPNext document permissions, company/outlet assignments and existing action rules still apply. These levels do not add ERPNext roles.') }}</p>
     <p v-if="error" class="access-error" role="alert">{{ error }}</p>
-    <p v-if="loading" class="muted">{{ t('Loading…') }}</p>
+    <ProcessingProgress v-if="loading" class="muted" :label="t('Loading…')" />
     <template v-if="data">
       <label class="access-search"><span>{{ t('Find user') }}</span><input v-model="search" type="search" :placeholder="t('Name or email')" /></label>
       <div class="access-users">
@@ -36,6 +36,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, onMounted, ref } from 'vue'
 import { call } from '../api'
 import { useSessionStore } from '../stores/session'

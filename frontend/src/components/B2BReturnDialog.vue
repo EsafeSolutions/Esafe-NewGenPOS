@@ -4,7 +4,7 @@
       <section ref="dialog" class="b2b-dialog b2b-return-dialog" role="dialog" aria-modal="true" :aria-label="t('Return invoice items')" tabindex="-1" @keydown.tab="trapFocus">
         <header class="b2b-section-heading"><div><h2>{{ t('Return invoice items') }}</h2><p>{{ invoice.name }} · {{ invoice.customer_name }}</p></div><button class="b2b-icon-button" :disabled="busy" :aria-label="t('Close return')" @click="close"><Icon name="close" /></button></header>
         <p v-if="error" class="b2b-error" role="alert">{{ error }}</p>
-        <p v-if="loading" role="status">{{ t('Loading remaining return quantities…') }}</p>
+        <ProcessingProgress v-if="loading" :label="t('Loading remaining return quantities…')" />
         <template v-else-if="info">
           <B2BHowTo :context="review ? 'return-review' : 'return-select'" expanded />
           <template v-if="!review">
@@ -26,6 +26,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { call } from '../api'
 import { money } from '../format'

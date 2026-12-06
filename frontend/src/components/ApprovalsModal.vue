@@ -9,7 +9,7 @@
         <button class="btn-ghost" @click="$emit('close')"><Icon name="close" /></button>
       </div>
       <div class="modal-body">
-        <div v-if="loading && !requests.length" class="muted center pad">{{ t('Loading…') }}</div>
+        <ProcessingProgress v-if="loading && !requests.length" class="muted center pad" :label="t('Loading…')" />
         <div v-else-if="!requests.length" class="muted center pad">
           {{ t('No pending requests') }}
         </div>
@@ -62,6 +62,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import Icon from './Icon.vue'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { call } from '../api'

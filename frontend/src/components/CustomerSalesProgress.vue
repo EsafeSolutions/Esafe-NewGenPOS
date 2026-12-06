@@ -68,11 +68,12 @@
       </section>
       <footer class="sp-foot muted small">{{ t('Updated') }} {{ data.refreshed_at }}</footer>
     </template>
-    <p v-else-if="loading" class="muted small">{{ t('Loading customer sales progress.') }}</p>
+    <ProcessingProgress v-else-if="loading" class="muted small" :label="t('Loading customer sales progress.')" />
   </section>
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, ref, watch } from 'vue'
 import { call } from '../api'
 import { money } from '../format'

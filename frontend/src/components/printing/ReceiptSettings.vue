@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 Esafe (PVT) LTD; SPDX-License-Identifier: AGPL-3.0-only -->
 <template><section class="receipt-settings">
   <p v-if="session.offline" class="notice">{{ t('Connect to change receipt settings.') }}</p>
-  <p v-if="loading" class="loading" role="status">{{ t('Loading receipt settings…') }}</p>
+  <ProcessingProgress v-if="loading" :label="t('Loading receipt settings…')" />
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <fieldset v-if="ready" :disabled="loading || saving || session.offline">
 
@@ -197,6 +197,7 @@
   </footer>
 </section></template>
 <script setup>
+import ProcessingProgress from '../ProcessingProgress.vue'
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { call } from '../../api'
 import { t } from '../../i18n'

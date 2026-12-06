@@ -2,7 +2,7 @@
   <section class="warehouse-stock" :aria-label="t('Warehouse stock')">
     <div class="stock-heading"><div><h3>{{ t('Warehouse stock') }}</h3><p class="muted">{{ t('Quantities are in the stock unit.') }} {{ stock.stock_uom }}</p></div>
       <button type="button" class="btn btn-outline" :disabled="loading || saving || disabled || session.offline" @click="load()"><Icon name="refresh" />{{ t('Refresh') }}</button></div>
-    <p v-if="error" role="alert">{{ error }}</p><p v-if="refreshError" class="empty" role="status">{{ t('Live refresh paused') }}: {{ refreshError }}</p><p v-if="loading" role="status">{{ t('Loading…') }}</p>
+    <p v-if="error" role="alert">{{ error }}</p><p v-if="refreshError" class="empty" role="status">{{ t('Live refresh paused') }}: {{ refreshError }}</p><ProcessingProgress v-if="loading" :label="t('Loading…')" />
     <template v-else-if="!error">
       <div class="stock-table"><table>
         <thead><tr><th>{{ t('Warehouse') }}</th><th>{{ t('On hand') }}</th><th>{{ t('Reserved') }}</th><th>{{ t('Available') }}</th></tr></thead>
@@ -54,7 +54,7 @@
         <div v-if="movements.length" class="stock-table"><table class="movements-table"><thead><tr><th>{{ t('Date / reference') }}</th><th>{{ t('Warehouse') }}</th><th>{{ t('Change') }}</th><th>{{ t('Balance') }}</th></tr></thead><tbody>
           <tr v-for="row in movements" :key="row.name"><th scope="row">{{ row.posting_date }}<small>{{ row.voucher_type }} · {{ row.voucher_no }}</small></th><td>{{ row.warehouse }}</td><td :class="{ empty: row.actual_qty < 0 }">{{ row.actual_qty > 0 ? '+' : '' }}{{ row.actual_qty }}</td><td>{{ row.qty_after_transaction }}</td></tr>
         </tbody></table></div>
-        <p v-if="movementLoading" role="status">{{ t('Loading…') }}</p><button v-if="moreMovements" type="button" class="btn btn-outline" :disabled="movementLoading || session.offline" @click="loadMovements(true)">{{ t('Load more movements') }}</button>
+        <ProcessingProgress v-if="movementLoading" :label="t('Loading…')" /><button v-if="moreMovements" type="button" class="btn btn-outline" :disabled="movementLoading || session.offline" @click="loadMovements(true)">{{ t('Load more movements') }}</button>
       </section>
       <p v-if="!stock.can_adjust" class="muted stock-hint">{{ t('Stock adjustment requires access and an item without serial or batch tracking.') }}</p>
     </template>
@@ -62,6 +62,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { call, OfflineError } from '../api'
 import Icon from './Icon.vue'

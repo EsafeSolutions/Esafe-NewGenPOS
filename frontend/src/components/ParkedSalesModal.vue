@@ -9,7 +9,7 @@
         <button class="btn-ghost" @click="$emit('close')"><Icon name="close" /></button>
       </div>
       <div class="modal-body">
-        <div v-if="loading" class="muted empty">{{ t('Loading…') }}</div>
+        <ProcessingProgress v-if="loading" class="muted empty" :label="t('Loading…')" />
         <div v-else-if="!parked.length" class="muted empty">{{ t('No parked sales') }}</div>
         <div v-for="sale in parked" :key="sale.name" class="parked-row">
           <div class="parked-info">
@@ -27,6 +27,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import Icon from './Icon.vue'
 import { ref, onMounted } from 'vue'
 import { call } from '../api'

@@ -22,7 +22,7 @@
         {{ t('Holds and deposits are switched off for this shop. Settings, General, Holds and deposits.') }}
       </div>
       <div v-else-if="session.offline" class="muted empty">{{ t('Holds need a connection.') }}</div>
-      <div v-else-if="loading" class="muted empty">{{ t('Loading…') }}</div>
+      <ProcessingProgress v-else-if="loading" class="muted empty" :label="t('Loading…')" />
       <div v-else-if="!holds.length" class="muted empty">{{ t('Nothing is on hold right now.') }}</div>
       <button
         v-for="hold in holds"
@@ -134,6 +134,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import Icon from '../components/Icon.vue'
 import RefundApproval from '../components/RefundApproval.vue'
 import { refundNeedsApproval } from '../refundApproval'

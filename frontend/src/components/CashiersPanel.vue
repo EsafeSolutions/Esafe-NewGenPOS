@@ -22,7 +22,7 @@
       <ReportFilters @change="load" />
 
       <div v-if="session.offline" class="muted empty">{{ t('This report needs a connection.') }}</div>
-      <div v-else-if="loading && !report" class="muted empty">{{ t('Loading…') }}</div>
+      <ProcessingProgress v-else-if="loading && !report" class="muted empty" :label="t('Loading…')" />
       <div v-else-if="error" class="empty neg">{{ error }}</div>
       <div v-else-if="!report || !report.rows.length" class="muted empty">{{ t('No cashier activity in this period.') }}</div>
       <template v-else>
@@ -78,6 +78,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { ref } from 'vue'
 import Icon from './Icon.vue'
 import ReportFilters from './ReportFilters.vue'

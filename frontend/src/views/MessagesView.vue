@@ -5,7 +5,7 @@
     <div class="messages-layout">
       <section class="card customer-picker"><h3>{{ t('Find a customer') }}</h3>
         <label>{{ t('Search customers') }}<input v-model="search" :aria-label="t('Search customers')" :placeholder="t('Name, phone, code, email…')" @input="queueSearch" /></label>
-        <p v-if="searching" class="muted">{{ t('Searching…') }}</p><p v-if="searchError" class="error" role="alert">{{ searchError }}</p>
+        <ProcessingProgress v-if="searching" class="muted" :label="t('Searching…')" /><p v-if="searchError" class="error" role="alert">{{ searchError }}</p>
         <button v-for="person in customers" :key="person.name" type="button" class="customer-option" :class="{ selected: customer?.name === person.name }" @click="customer = person"><b>{{ person.customer_name }}</b><span class="muted">{{ person.mobile_no || person.name }}</span></button>
         <router-link v-if="customer" :to="{path:'/customers',query:{customer:customer.name}}" class="btn btn-outline profile-link">{{ t('Open customer profile') }}</router-link>
       </section>
@@ -21,6 +21,7 @@
   </div>
 </template>
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { call } from '../api'
 import { t } from '../i18n'

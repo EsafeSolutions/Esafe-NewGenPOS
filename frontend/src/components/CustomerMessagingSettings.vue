@@ -2,7 +2,7 @@
   <section class="messaging-settings">
     <h2>{{ t('Customer messaging') }}</h2>
     <p class="muted">{{ t('Configure SMS, WhatsApp Business API and e-invoice sharing for POS.') }}</p>
-    <p v-if="loading">{{ t('Loading…') }}</p>
+    <ProcessingProgress v-if="loading" :label="t('Loading…')" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <button v-if="!data && !loading" type="button" class="btn btn-outline" @click="load">{{ t('Retry') }}</button>
     <template v-if="data">
@@ -57,6 +57,7 @@
   </section>
 </template>
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { onMounted, ref } from 'vue'
 import { call } from '../api'
 import { t } from '../i18n'

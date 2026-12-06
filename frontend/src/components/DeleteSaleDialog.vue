@@ -7,7 +7,7 @@
       </div>
       <div class="modal-body">
         <p class="invoice-number">{{ invoice }}</p>
-        <p v-if="loading" role="status">{{ t('Checking this sale and its linked transactions…') }}</p>
+        <ProcessingProgress v-if="loading" :label="t('Checking this sale and its linked transactions…')" />
         <p v-if="error" class="delete-error" role="alert">{{ error }}</p>
         <div v-if="check && !check.eligible" class="delete-error" role="alert">
           <b>{{ t('This sale cannot be deleted here') }}</b>
@@ -46,6 +46,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import Icon from './Icon.vue'
 import { call, OfflineError } from '../api'

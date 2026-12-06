@@ -113,7 +113,8 @@
           <div v-if="fav.is_stock_item" class="muted small">{{ t('{qty} in stock', { qty: fav.actual_qty }) }}</div>
           <button class="btn btn-outline btn-sm" @click="addToCart(fav)">{{ t('Add') }}</button>
         </article>
-        <div v-if="!favourites.length" class="muted">{{ favLoading ? t('Loading…') : t('No favourites configured. Add some in Settings → Features.') }}</div>
+        <ProcessingProgress v-if="favLoading" :label="t('Loading favourites…')" />
+        <div v-else-if="!favourites.length" class="muted">{{ t('No favourites configured. Add some in Settings → Features.') }}</div>
       </div>
       <ProductGrid v-else @speed-add="speedOpen = true" :mode="itemMode" data-tour="sell-products" @select="addToCart" @inspect="inspectItem" />
     </section>
@@ -179,6 +180,7 @@
 </template>
 
 <script setup>
+import ProcessingProgress from '../components/ProcessingProgress.vue'
 import Icon from '../components/Icon.vue'
 import SearchSelect from '../components/SearchSelect.vue'
 import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'

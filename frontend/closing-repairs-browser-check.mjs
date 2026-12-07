@@ -34,7 +34,7 @@ await page.route('**/api/method/**', async route => {
   if (method === 'closing_issues' || method === 'enable_closing_item' || method === 'enable_all_closing_items') {
     if (method === 'enable_closing_item') disabledItems = disabledItems.filter(code => code !== args.item_code)
     if (method === 'enable_all_closing_items') disabledItems = []
-    message = { issues: disabledItems.map(code => ({ item_code: code, message: `Item ${code} is disabled`, can_enable: true })) }
+    message = { issues: disabledItems.map(code => ({ item_code: code, message: `Item ${code} is disabled`, can_enable: true })), saved_errors: ['Item 00102 is disabled'] }
   }
   else if (method === 'selling_price_policy') message = { enabled: policy, can_write: canWrite }
   else if (method === 'set_selling_price_policy') { assert.equal(args.expected, policy); policy = args.enabled; message = { enabled: policy, can_write: true } }
@@ -96,7 +96,16 @@ try {
   await page.getByRole('button', { name: 'Enable all affected products', exact: true }).click()
   await page.getByRole('button', { name: 'Enable product · BLOCKED-B' }).waitFor({ state: 'detached' })
   assert.deepEqual(disabledItems, [])
+  assert.equal(await page.getByText('76 unposted invoices scanned', {exact:false}).count(), 0, 'item refresh/repair invalidates the previously generated report')
+  await page.getByText('No disabled products found in the unposted sales you can access.', { exact: false }).waitFor()
+  const savedDetails = page.locator('.shift-help > details')
+  await savedDetails.getByText('Item 00102 is disabled', { exact: true }).waitFor()
+  assert.equal(await page.locator('.closing-issues li').filter({hasText:'00102'}).count(), 0, 'saved failure is not a live disabled-item finding')
+  await page.getByRole('button', { name: 'Refresh issues', exact: true }).click()
+  await page.getByText('No disabled products found in the unposted sales you can access.', { exact: false }).waitFor()
+  await page.screenshot({ path: path.join(output, 'repaired-items-mobile.png'), fullPage: true })
   await page.setViewportSize({ width: 1440, height: 1100 })
+  await page.screenshot({ path: path.join(output, 'repaired-items-desktop.png'), fullPage: true })
   await page.evaluate(() => { window.session.offline = true })
   assert.equal(await page.getByRole('button', { name: 'Generate ERPNext repair report', exact: true }).isDisabled(), true)
   assert.equal(await page.getByRole('button', { name: 'Resolve price or valuation issue' }).isDisabled(), true)

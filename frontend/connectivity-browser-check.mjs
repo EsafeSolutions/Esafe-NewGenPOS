@@ -65,7 +65,7 @@ try {
   await region.getByText('Cache: needs checking', { exact: true }).waitFor()
   await page.evaluate(()=>{window.session.posProfile='Till'})
   await region.getByText('Cache: saved', { exact: true }).waitFor()
-  assert.ok(await region.getByText(/ERPNext connected/).count())
+  assert.ok(await region.getByText(/Connected to CLOUD/).count())
   await page.screenshot({ path: path.join(out, 'online-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)

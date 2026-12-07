@@ -82,8 +82,23 @@ class ClosingRepairTests(unittest.TestCase):
         self.shift.closing_error = "Another closing failure"
         self.frappe.get_all.return_value = [Doc(item_code="A"), Doc(item_code="B")]
         result = self.ns["closing_issues"]("REG-3")
-        self.assertEqual([r.get("item_code") for r in result["issues"]], ["A", "B", None])
-        self.assertEqual(result["issues"][-1]["message"], "Another closing failure")
+        self.assertEqual([r.get("item_code") for r in result["issues"]], ["A", "B"])
+        self.assertEqual(result["saved_errors"], ["Another closing failure"])
+
+    def test_repaired_item_is_not_reported_disabled_by_saved_error(self):
+        self.shift.closing_error = "Item PADDY is disabled"
+        result = self.ns["closing_issues"]("REG-3")
+        self.assertEqual(result["issues"], [])
+        self.assertEqual(result["saved_errors"], ["Item PADDY is disabled"])
+        self.assertEqual(self.shift.closing_error, "Item PADDY is disabled")
+
+    def test_saved_day_errors_are_separate_and_deduplicated(self):
+        self.shift.closing_error = "Old valuation failure"
+        self.shift.erpnext_days = [Doc(closing_status="Failed", closing_error="Old valuation failure"),
+                                   Doc(closing_status="Failed", closing_error="Earlier day issue")]
+        result = self.ns["closing_issues"]("REG-3")
+        self.assertEqual(result["issues"], [])
+        self.assertEqual(result["saved_errors"], ["Old valuation failure", "Earlier day issue"])
 
     def test_enable_rejects_items_outside_unposted_sales(self):
         self.item.disabled = 1

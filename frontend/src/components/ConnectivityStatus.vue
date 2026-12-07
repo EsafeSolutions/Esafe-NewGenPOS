@@ -36,7 +36,7 @@ const detail = computed(() => {
   if (signInNeeded.value) return t('ERPNext could not confirm your session')
   if (available.value === true && session.offline) return t('ERPNext responded. Recheck connection to reconnect this till.')
   if (available.value === false || session.offline) return t('Online-only sales features may be unavailable')
-  if (available.value === true) return t('ERPNext connected · {ms} ms', { ms: latency.value })
+  if (available.value === true) return t('Connected to CLOUD · {ms} ms', { ms: latency.value })
   return t('Checking the server before confirming online status')
 })
 async function check(recover = false) {

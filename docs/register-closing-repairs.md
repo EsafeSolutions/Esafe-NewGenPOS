@@ -35,6 +35,10 @@ POS requires manager status, outlet/session access, the **adjust stock** capabil
 
 ## Get one report for ERPNext repairs
 
+**Refresh issues** checks which products in accessible unposted sales are disabled now. An error shown under **Details for manager** is the saved result of a previous posting attempt; it may still name an item that has since been enabled or assigned a cost. The screen labels this history separately. After changing ERPNext records, use **Check and retry closing** to run posting validation again. Automatic retries pause after repeated failures, so refreshing the list alone will not finish the close.
+
+Refreshing issues or enabling products also dismisses any previously generated repair report. Generate it again to obtain current findings rather than continuing to use an old report count.
+
 In the failed shift panel, a manager can press **Generate ERPNext repair report**. The read-only scan covers every accessible unposted POS Invoice and packed bundle component in the shift, including returns. It shows all detected findings together, with source invoices and ERPNext links, instead of requiring a closing retry after each item repair.
 
 The report distinguishes **setup blockers** (such as disabled products or invalid warehouses), **review findings** (possible missing costs, insufficient historical stock, below-cost selling or serial/batch issues), and **checks not completed** (for example, insufficient access or a failed stock lookup). Saved shift/day errors show what ERPNext actually rejected. Historical quantity and valuation are checked before each source invoice, and selling rates/quantities are normalized to stock units. Stock details require **View warehouse stock** and native Item/Warehouse read access; invoice visibility follows native permissions.

@@ -1,5 +1,6 @@
 <template>
   <div class="shift-help" role="status" aria-live="polite">
+    <p v-if="failed && state.closing_error" class="muted small">{{ t('Result of the last closing attempt') }}</p>
     <div class="help-heading"><Icon :name="failed ? 'warning' : 'hourglass'" :size="20" /><strong>{{ issue.title }}</strong></div>
     <p>{{ issue.message }}</p>
     <ProcessingProgress v-if="!failed && state.status !== 'Closed' && state.closing_status !== 'Submitted'" :label="t('Posting shift sales…')" :detail="t('Your closing count is saved. Please wait while ERPNext finishes posting. You do not need to retry while this is running.')" />
@@ -11,10 +12,10 @@
         : t('Background recovery retries posting, up to 30 attempts. Missing costs, stock or accounting settings need a manager to correct them first.') }}
     </p>
     <a v-if="issue.item && manager" class="entry-link" :href="`/app/item/${encodeURIComponent(issue.item)}`" target="_blank" rel="noopener">{{ t('Check item in ERPNext') }}</a>
-    <ClosingIssueReport v-if="failed && manager && sessionName" :key="`report:${sessionName}`" :session-name="sessionName" />
+    <ClosingIssueReport v-if="failed && manager && sessionName" :key="`report:${sessionName}:${reportVersion}`" :session-name="sessionName" />
     <ClosingRepair v-if="failed && manager && sessionName && /valuation|selling rate|last purchase/i.test(plainText(state.closing_error))" :key="sessionName" :session-name="sessionName" />
     <section v-if="failed && manager && sessionName" class="closing-issues">
-      <strong>{{ t('Register issues') }}</strong>
+      <strong>{{ t('Current disabled-product checks') }}</strong>
       <button class="btn btn-outline btn-sm" :disabled="checking || session.offline" @click="loadIssues">{{ t('Refresh issues') }}</button>
       <button v-if="issues.some(problem => problem.item_code)" class="btn btn-outline btn-sm" :disabled="checking || session.offline || issues.some(problem => problem.item_code && !problem.can_enable)" @click="check('enable_all_closing_items')">{{ t('Enable all affected products') }}</button>
       <ProcessingProgress v-if="checking" :label="t('Checking…')" />
@@ -22,13 +23,16 @@
         <span>{{ plainText(problem.message) }}</span>
         <button v-if="problem.item_code && problem.can_enable" class="btn btn-outline btn-sm" :disabled="checking || session.offline" @click="enableItem(problem.item_code)">{{ t('Enable product') }} · {{ problem.item_code }}</button>
       </li></ul>
-      <p>{{ t('All currently detected issues are listed. ERPNext may report further validation issues when closing is retried. Enabling a product makes it available for sale again in all outlets.') }}</p>
+      <p v-if="checked && !checking && !issues.length && !checkError" role="status">{{ t('No disabled products found in the unposted sales you can access. The saved error below is from the previous closing attempt. Use Check and retry closing to validate your ERPNext fixes.') }}</p>
+      <p>{{ t('Refresh checks current disabled products; it does not retry posting or revalidate valuation, stock or accounting. Generate the repair report for wider checks, then use Check and retry closing after repairs.') }}</p>
+      <p v-if="issues.length">{{ t('Enabling a product makes it available for sale again in all outlets.') }}</p>
       <p v-if="checkError" role="alert">{{ checkError }}</p>
     </section>
-    <details v-if="state.closing_error" open>
+    <details v-if="historicalErrors.length" open>
       <summary>{{ t('Details for manager') }}</summary>
       <p v-if="sessionName"><b>{{ t('Session') }}: {{ sessionName }}</b></p>
-      <pre>{{ plainText(state.closing_error) }}</pre>
+      <p>{{ t('Saved errors from previous closing attempts. These messages do not confirm the current Item settings. They are replaced or cleared when ERPNext processes another closing attempt.') }}</p>
+      <pre v-for="(error, index) in historicalErrors" :key="index">{{ plainText(error) }}</pre>
     </details>
   </div>
 </template>
@@ -49,13 +53,21 @@ const issue = computed(() => closingIssue(props.state))
 const failed = computed(() => props.state.closing_status === 'Failed')
 const session = useSessionStore()
 const issues = ref([]), checking = ref(false), checkError = ref('')
+const checked = ref(false), savedErrors = ref([])
+const reportVersion = ref(0)
+const historicalErrors = computed(() => [...new Set([props.state.closing_error, ...savedErrors.value].filter(Boolean))])
 async function check(method, args = {}) {
   if (checking.value || session.offline) return
   checking.value = true
+  const requestedSession = props.sessionName
   checkError.value = ''
   try {
-    const result = await call(`esafepos.api.closing_repairs.${method}`, { session: props.sessionName, ...args })
+    const result = await call(`esafepos.api.closing_repairs.${method}`, { session: requestedSession, ...args })
+    if (requestedSession !== props.sessionName) return
     issues.value = result.issues
+    savedErrors.value = result.saved_errors || []
+    if (checked.value) reportVersion.value++
+    checked.value = true
   } catch (e) { checkError.value = e.message }
   finally { checking.value = false }
 }
@@ -63,6 +75,9 @@ function loadIssues() { return check('closing_issues') }
 function enableItem(item_code) { return check('enable_closing_item', { item_code }) }
 watch(() => [props.sessionName, props.state.closing_error, props.state.closing_status, props.manager], () => {
   issues.value = []
+  savedErrors.value = []
+  checked.value = false
+  reportVersion.value++
   if (props.manager && props.sessionName && failed.value) loadIssues()
 }, { immediate: true })
 </script>

@@ -89,7 +89,7 @@ def _scope(session):
 
 @frappe.whitelist()
 def closing_issues(session):
-    """List known failures and every disabled product in unposted invoices."""
+    """Return current disabled products separately from saved posting failures."""
     doc = _scope(session)
     invoices = frappe.get_list("POS Invoice", filters={"esafepos_session": doc.name,
         "docstatus": 1, "consolidated_invoice": ["is", "not set"]},
@@ -110,10 +110,13 @@ def closing_issues(session):
                 "can_enable": bool(frappe.has_permission("Item", "write", doc=item))})
     errors = [doc.get("closing_error")]
     errors.extend(row.closing_error for row in doc.get("erpnext_days") or [] if row.closing_status == "Failed")
+    saved_errors = []
     for error in errors:
-        if error and not any(row["message"] == error for row in issues):
-            issues.append({"message": error})
-    return {"issues": issues}
+        if error and error not in saved_errors:
+            saved_errors.append(error)
+    # Stored posting failures are history, not a fresh item-state check.
+    # Keep them for diagnosis without presenting a repaired item as disabled.
+    return {"issues": issues, "saved_errors": saved_errors}
 
 
 @frappe.whitelist(methods=["POST"])

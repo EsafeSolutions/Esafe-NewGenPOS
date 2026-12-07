@@ -1,0 +1,351 @@
+"""Inventory valuation workspace shared by the POS and installable phone app.
+
+Valuations are warehouse costs, not Item master defaults. Corrections retain
+ledger quantity and go through native Stock Reconciliation validation/accounting.
+"""
+import hashlib
+import json
+import math
+from uuid import uuid4
+
+import frappe
+from frappe import _
+from frappe.utils import cint, flt, getdate, nowdate, now_datetime
+
+from esafepos.api import permissions
+from esafepos.api.items import _profile, _require, _warehouses, _can_view_stock, _can_adjust_stock, _stock_item
+
+PAGE_SIZE = 50
+MAX_ADJUSTMENTS = 100
+PREVIEW_TTL = 900
+
+
+def can_view():
+    return bool(_can_view_stock() and permissions.can_see_profit() and frappe.has_permission("Item", "read"))
+
+
+def _scope(pos_profile, warehouse="", write=False):
+    _require(can_view())
+    profile = _profile(pos_profile)
+    if write:
+        _require(permissions.is_manager() and _can_adjust_stock() and frappe.has_permission("Stock Ledger Entry", "read"))
+    warehouses = _warehouses(profile)
+    if warehouse:
+        _require(warehouse in warehouses)
+        warehouses = [warehouse]
+    return profile, warehouses
+
+
+@frappe.whitelist()
+def bootstrap():
+    _require(can_view())
+    from esafepos.api import session
+    profiles = [p for p in (session._user_profiles() or []) if permissions.can_use_outlet(p)]
+    return {"profiles": profiles, "today": nowdate()}
+
+
+def _prices(profile, items):
+    """Today's generic stock-unit list prices, converted to company currency."""
+    from esafepos import currency
+    base = currency.company_currency(profile.company)
+    price_currency = currency.list_currency(profile.selling_price_list)
+    result = {"prices": {}, "currency": base, "price_list": profile.selling_price_list,
+              "price_currency": price_currency, "exchange_rate": None}
+    if not items or not price_currency or not frappe.has_permission("Item Price", "read"):
+        return result
+    price_list = frappe.get_cached_value("Price List", profile.selling_price_list, ["enabled", "selling"], as_dict=True)
+    if not price_list or not cint(price_list.enabled) or not cint(price_list.selling):
+        return result
+    try:
+        rate = currency.current_rate(price_currency, base)
+    except Exception:
+        # Missing FX must not prevent a manual company-currency correction.
+        frappe.clear_last_message()
+        return result
+    if not math.isfinite(rate) or rate <= 0:
+        return result
+    result["exchange_rate"] = rate
+    rows = frappe.get_list("Item Price", filters={
+        "item_code": ["in", list(items)], "price_list": profile.selling_price_list,
+        "selling": 1, "customer": ["is", "not set"], "supplier": ["is", "not set"],
+        "batch_no": ["is", "not set"], "packing_unit": ["in", [0, 1]],
+    }, fields=["item_code", "uom", "price_list_rate", "valid_from", "valid_upto"],
+        order_by="valid_from asc, modified asc", limit_page_length=0)
+    today = getdate(nowdate())
+    for row in rows:
+        if ((row.uom and row.uom != items[row.item_code].stock_uom)
+                or (row.valid_from and getdate(row.valid_from) > today)
+                or (row.valid_upto and getdate(row.valid_upto) < today)):
+            continue
+        price = flt(row.price_list_rate) * rate
+        if math.isfinite(price) and price > 0:
+            result["prices"][row.item_code] = flt(price, 6)
+    return result
+
+
+def _rows(pos_profile, warehouse="", search="", valuation="all", stock="positive", start=0, limit=PAGE_SIZE):
+    profile, warehouses = _scope(pos_profile, warehouse)
+    if valuation not in ("all", "zero", "positive", "negative") or stock not in ("all", "positive"):
+        frappe.throw(_("Choose a valid stock and valuation filter."))
+    if not isinstance(search, str) or len(search) > 140:
+        frappe.throw(_("Search with up to 140 characters."))
+    filters = {"is_stock_item": 1, "has_variants": 0}
+    options = {}
+    if search.strip():
+        options["or_filters"] = {"name": ["like", "%" + search.strip() + "%"],
+                                 "item_name": ["like", "%" + search.strip() + "%"]}
+    items = frappe.get_list("Item", filters=filters,
+        fields=["name", "item_name", "stock_uom", "disabled", "has_serial_no", "has_batch_no"],
+        limit_page_length=0, **options)
+    by_code = {item.name: item for item in items}
+    bins = []
+    if warehouses and by_code:
+        filters = {"warehouse": ["in", warehouses], "item_code": ["in", list(by_code)]}
+        if valuation != "all":
+            filters["valuation_rate"] = [{"zero": "=", "positive": ">", "negative": "<"}[valuation], 0]
+        if stock == "positive":
+            filters["actual_qty"] = [">", 0]
+        bins = frappe.get_list("Bin", filters=filters,
+            fields=["item_code", "warehouse", "actual_qty", "valuation_rate", "stock_value"],
+            order_by="item_code asc, warehouse asc", limit_start=max(0, cint(start)), limit_page_length=limit + 1)
+    has_more = len(bins) > limit
+    bins = bins[:limit]
+    pricing = _prices(profile, {row.item_code: by_code[row.item_code] for row in bins})
+    rows = []
+    for row in bins:
+        item = by_code[row.item_code]
+        row.update({"item_name": item.item_name, "stock_uom": item.stock_uom,
+            "selling_price": pricing["prices"].get(row.item_code), "disabled": bool(item.disabled),
+            "tracked": bool(item.has_serial_no or item.has_batch_no)})
+        rows.append(row)
+    return profile, rows, has_more, pricing, warehouses
+
+
+@frappe.whitelist()
+def inventory(pos_profile, warehouse="", search="", valuation="all", stock="positive", start=0):
+    profile, rows, more, pricing, _selected = _rows(pos_profile, warehouse, search, valuation, stock, start)
+    from esafepos.api.stock_app import _has_workflow
+    return {"rows": rows, "has_more": more, "page_size": PAGE_SIZE,
+        "warehouses": _warehouses(profile), "company": profile.company,
+        "currency": pricing["currency"], "price_list": pricing["price_list"],
+        "price_currency": pricing["price_currency"], "exchange_rate": pricing["exchange_rate"],
+        "can_adjust": bool(permissions.is_manager() and _can_adjust_stock()
+            and frappe.has_permission("Stock Ledger Entry", "read") and not _has_workflow("Stock Reconciliation")),
+        "can_move": bool(frappe.has_permission("Stock Ledger Entry", "read"))}
+
+
+@frappe.whitelist()
+def movements(pos_profile, item_code, warehouse, from_date=None, to_date=None, start=0):
+    profile, _warehouses_selected = _scope(pos_profile, warehouse)
+    _require(frappe.has_permission("Stock Ledger Entry", "read"))
+    _stock_item(item_code, allow_disabled=True)
+    begin, end = getdate(from_date or nowdate()), getdate(to_date or nowdate())
+    if begin > end or (end - begin).days > 370:
+        frappe.throw(_("Choose a movement period of up to one year."))
+    rows = frappe.get_list("Stock Ledger Entry", filters={"item_code": item_code,
+        "warehouse": warehouse, "company": profile.company, "is_cancelled": 0,
+        "posting_date": ["between", [begin, end]]},
+        fields=["name", "posting_date", "posting_time", "actual_qty", "qty_after_transaction",
+                "valuation_rate", "stock_value", "stock_value_difference", "voucher_type", "voucher_no"],
+        order_by="posting_date desc, posting_time desc, creation desc",
+        limit_start=max(0, cint(start)), limit_page_length=PAGE_SIZE + 1)
+    return {"rows": rows[:PAGE_SIZE], "has_more": len(rows) > PAGE_SIZE}
+
+
+def _finite(value, positive=False):
+    try:
+        number = float(value)
+    except (ValueError, TypeError, OverflowError):
+        frappe.throw(_("Enter a finite valuation number."))
+    if not math.isfinite(number) or (positive and number <= 0):
+        frappe.throw(_("Enter a finite valuation greater than zero."))
+    return number
+
+
+def _proposed_rate(basis, amount, selling_price=None):
+    value = _finite(amount, positive=True)
+    if basis == "manual":
+        rate = flt(value, 6)
+        if rate <= 0 or not math.isfinite(rate):
+            frappe.throw(_("The valuation rounds to zero. Enter a higher rate."))
+        return rate
+    if basis != "selling_percentage" or value > 100:
+        frappe.throw(_("Choose a selling-price percentage greater than zero and at most 100."))
+    if selling_price is None or not math.isfinite(selling_price) or selling_price <= 0:
+        frappe.throw(_("No valid stock-unit selling price or exchange rate is available."))
+    rate = flt(selling_price * value / 100, 6)
+    if rate <= 0 or not math.isfinite(rate):
+        frappe.throw(_("The calculated valuation rounds to zero. Enter a higher rate."))
+    return rate
+
+
+def _snapshot(profile, code, warehouse):
+    """Use the ledger, not Item defaults or a possibly stale Bin, for a correction."""
+    _scope(profile.name, warehouse, write=True)
+    item = _stock_item(code)
+    if item.has_serial_no or item.has_batch_no:
+        frappe.throw(_("Adjust serial or batch tracked items in ERPNext."))
+    when = now_datetime()
+    from erpnext.stock.utils import get_stock_balance
+    qty, rate = get_stock_balance(code, warehouse, str(when.date()), str(when.time()), with_valuation_rate=True)
+    latest = frappe.get_list("Stock Ledger Entry", filters={"item_code": code, "warehouse": warehouse,
+        "company": profile.company, "is_cancelled": 0}, fields=["name", "posting_date", "posting_time"],
+        order_by="posting_date desc, posting_time desc, creation desc", limit_page_length=1)
+    if latest:
+        from frappe.utils import get_datetime
+        # Future-dated stock must not be overwritten with a present-day balance.
+        if get_datetime(str(latest[0].posting_date) + " " + str(latest[0].posting_time)) > when:
+            frappe.throw(_("Future-dated stock exists. Review this item in ERPNext."))
+    return {"item_code": code, "item_name": item.item_name, "stock_uom": item.stock_uom,
+            "warehouse": warehouse, "qty": _finite(qty), "old_rate": _finite(rate),
+            "ledger": latest[0].name if latest else None}
+
+
+def _cache_key(preview_id):
+    if not isinstance(preview_id, str) or len(preview_id) != 32 or any(c not in "0123456789abcdef" for c in preview_id):
+        frappe.throw(_("This preview is invalid. Preview the adjustments again."))
+    return "esafepos-inventory-valuation:" + frappe.session.user + ":" + preview_id
+
+
+@frappe.whitelist(methods=["POST"])
+def preview(pos_profile, rows=None, filters=None, basis="selling_percentage", amount=70, reason=""):
+    profile, _stores = _scope(pos_profile, write=True)
+    from esafepos.api.stock_app import _has_workflow, _refuse_unposted, _unposted
+    if _has_workflow("Stock Reconciliation"):
+        frappe.throw(_("This site requires stock approval. Adjust valuations in ERPNext."))
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > 500:
+        frappe.throw(_("Enter an adjustment reason of 1 to 500 characters."))
+    # Validate the formula even for empty selections.
+    _proposed_rate(basis, amount, 1)
+    if filters is not None:
+        filters = frappe.parse_json(filters) if isinstance(filters, str) else filters
+        if not isinstance(filters, dict) or set(filters) - {"warehouse", "search", "valuation", "stock"}:
+            frappe.throw(_("Refresh the inventory filters."))
+        _p, rows, more, _prices_unused, _stores = _rows(pos_profile, limit=MAX_ADJUSTMENTS, **filters)
+        if more:
+            frappe.throw(_("More than 100 rows match. Narrow the filters or select a page."))
+    else:
+        rows = frappe.parse_json(rows) if isinstance(rows, str) else rows
+    if not isinstance(rows, list) or not rows or len(rows) > MAX_ADJUSTMENTS or any(not isinstance(r, dict) for r in rows):
+        frappe.throw(_("Select between 1 and 100 item/warehouse rows."))
+    selected, skipped, seen, item_map = [], [], set(), {}
+    for row in rows:
+        code, warehouse = row.get("item_code"), row.get("warehouse")
+        if not isinstance(code, str) or not isinstance(warehouse, str) or not code or not warehouse:
+            frappe.throw(_("Choose valid item and warehouse rows."))
+        if (code, warehouse) in seen:
+            frappe.throw(_("Each item/warehouse may appear only once."))
+        seen.add((code, warehouse))
+        # Access denials always abort; never turn a denied scope into a skip.
+        _scope(pos_profile, warehouse, write=True)
+        item = frappe.get_doc("Item", code)
+        item.check_permission("read")
+        if item.disabled or not item.is_stock_item or item.has_variants or item.has_serial_no or item.has_batch_no:
+            skipped.append({"item_code": code, "warehouse": warehouse, "reason": _("Disabled, non-stock, template or tracked item; review in ERPNext.")})
+            continue
+        snapshot = _snapshot(profile, code, warehouse)
+        if snapshot["qty"] <= 0:
+            skipped.append({"item_code": code, "warehouse": warehouse, "reason": _("No positive ledger quantity to revalue.")})
+            continue
+        if (abs(snapshot["qty"] - _finite(row.get("actual_qty"))) > 0.000001
+                or abs(snapshot["old_rate"] - _finite(row.get("valuation_rate"))) > 0.000001):
+            frappe.throw(_("Stock changed or the Bin differs from its ledger. Refresh and review before adjusting."))
+        item_map[code] = item
+        selected.append(snapshot)
+    pricing = _prices(profile, item_map) if basis == "selling_percentage" else {}
+    proposals = []
+    for snapshot in selected:
+        selling = pricing.get("prices", {}).get(snapshot["item_code"])
+        if basis == "selling_percentage" and selling is None:
+            skipped.append({"item_code": snapshot["item_code"], "warehouse": snapshot["warehouse"],
+                            "reason": _("No valid stock-unit selling price or exchange rate.")})
+            continue
+        rate = _proposed_rate(basis, amount, selling)
+        if abs(rate - snapshot["old_rate"]) < 0.000001:
+            skipped.append({"item_code": snapshot["item_code"], "warehouse": snapshot["warehouse"], "reason": _("Valuation is unchanged.")})
+            continue
+        snapshot.update({"new_rate": rate, "selling_price": selling,
+            "old_value": flt(snapshot["qty"] * snapshot["old_rate"], 2),
+            "new_value": flt(snapshot["qty"] * rate, 2),
+            "difference": flt(snapshot["qty"] * (rate - snapshot["old_rate"]), 2)})
+        if any(not math.isfinite(snapshot[field]) for field in ("old_value", "new_value", "difference")):
+            frappe.throw(_("The resulting stock value is too large. Review this item in ERPNext."))
+        proposals.append(snapshot)
+    if proposals:
+        _refuse_unposted(_unposted(frappe._dict(items=proposals)))
+    token = uuid4().hex
+    saved = {"user": frappe.session.user, "pos_profile": pos_profile, "company": profile.company,
+        "basis": basis, "amount": _finite(amount), "reason": reason.strip(), "rows": proposals,
+        "currency": frappe.get_cached_value("Company", profile.company, "default_currency"),
+        "pricing": pricing}
+    frappe.cache().set_value(_cache_key(token), saved, expires_in_sec=PREVIEW_TTL)
+    return {"preview_id": token, "rows": proposals, "skipped": skipped, "currency": saved["currency"],
+        "difference": flt(sum(r["difference"] for r in proposals), 2), "expires_in": PREVIEW_TTL}
+
+
+@frappe.whitelist(methods=["POST"])
+def apply(preview_id):
+    saved = frappe.cache().get_value(_cache_key(preview_id))
+    if not saved or saved.get("user") != frappe.session.user or not saved.get("rows"):
+        frappe.throw(_("The preview expired or has no changes. Preview the adjustments again."))
+    profile, _stores = _scope(saved["pos_profile"], write=True)
+    if profile.company != saved["company"]:
+        frappe.throw(_("The register company changed. Preview the adjustments again."))
+    from esafepos.api import register, audit
+    from esafepos.api.stock_app import _has_workflow, _refuse_unposted, _unposted
+    if _has_workflow("Stock Reconciliation"):
+        frappe.throw(_("This site requires stock approval. Adjust valuations in ERPNext."))
+    identity = hashlib.sha256((frappe.session.user + ":" + preview_id).encode()).hexdigest()[:32]
+    name = "POS-VAL-" + identity
+    marker = "EsafePOS inventory valuation " + identity
+    lock = frappe.db.sql("select get_lock(%s, 0)", (register.CLOSING_LOCK,))
+    if not lock or lock[0][0] != 1:
+        frappe.throw(_("Closing or another valuation is running. Wait, then retry this preview."))
+    try:
+        # Locks and a deterministic document name make repeat requests safe.
+        if frappe.db.get_value("Stock Reconciliation", name, "name", for_update=True):
+            entry = frappe.get_doc("Stock Reconciliation", name, for_update=True)
+            entry.check_permission("read")
+            if entry.company != saved["company"] or entry.docstatus != 1 or not (entry.remarks or "").startswith(marker + "\n"):
+                frappe.throw(_("Review the existing valuation entry in ERPNext."))
+            return {"name": name, "docstatus": 1, "replayed": True}
+        for code in sorted({r["item_code"] for r in saved["rows"]}):
+            frappe.db.sql("select name from `tabItem` where name=%s for update", (code,))
+        item_map = {}
+        for row in sorted(saved["rows"], key=lambda r: (r["item_code"], r["warehouse"])):
+            frappe.db.sql("select name from `tabBin` where item_code=%s and warehouse=%s for update", (row["item_code"], row["warehouse"]))
+            current = _snapshot(profile, row["item_code"], row["warehouse"])
+            if (current["ledger"] != row["ledger"] or abs(current["qty"] - row["qty"]) > 0.000001
+                    or abs(current["old_rate"] - row["old_rate"]) > 0.000001):
+                frappe.throw(_("Stock or valuation changed after preview. Refresh and preview again."))
+            _proposed_rate("manual", row["new_rate"])
+            item_map[row["item_code"]] = frappe.get_doc("Item", row["item_code"])
+        if saved["basis"] == "selling_percentage":
+            pricing = _prices(profile, item_map)
+            if pricing != saved["pricing"]:
+                frappe.throw(_("Selling prices or the exchange rate changed. Preview again."))
+        when = now_datetime()
+        entry = frappe.get_doc({"doctype": "Stock Reconciliation", "company": profile.company,
+            "purpose": "Stock Reconciliation", "set_posting_time": 1,
+            "posting_date": str(when.date()), "posting_time": str(when.time()),
+            "remarks": marker + "\n" + saved["reason"],
+            "items": [{"item_code": r["item_code"], "warehouse": r["warehouse"], "qty": r["qty"],
+                       "valuation_rate": r["new_rate"]} for r in saved["rows"]]})
+        entry.check_permission("create")
+        entry.check_permission("submit")
+        _refuse_unposted(_unposted(entry))
+        entry.insert(set_name=name)
+        entry.add_comment("Comment", json.dumps({"source": "Inventory dashboard", "reason": saved["reason"],
+            "basis": saved["basis"], "amount": saved["amount"], "rows": saved["rows"]}, default=str))
+        entry.submit()
+        audit.log("Inventory valuation adjusted", pos_profile=profile.name,
+            reference_doctype=entry.doctype, reference_name=entry.name,
+            detail="{} warehouse rows. {}".format(len(saved["rows"]), saved["reason"]))
+        # Persist before releasing the POS consolidation lock, as closing repairs do.
+        frappe.db.commit()  # nosemgrep
+        return {"name": entry.name, "docstatus": cint(entry.docstatus), "replayed": False}
+    except Exception:
+        frappe.db.rollback()
+        raise
+    finally:
+        frappe.db.sql("select release_lock(%s)", (register.CLOSING_LOCK,))

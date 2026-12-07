@@ -19,6 +19,10 @@
     </div>
     <div class="workspace-content insights">
 
+    <div v-if="reportAllowed(session.permissions, 'summary')" class="board-bar">
+      <a class="btn small-btn" href="/dashboard" target="_blank" rel="noopener">{{ t('Open mobile dashboard') }}</a>
+    </div>
+
     <div v-if="!tabs.length" class="state-card" role="status"><ChartMark /><h2>{{ t('Insights access is off') }}</h2><p class="muted">{{ t('Ask a manager to allow the reports you need.') }}</p></div>
     <SummaryPanel v-else-if="active === 'summary'" />
     <ProductsPanel v-else-if="active === 'products'" />

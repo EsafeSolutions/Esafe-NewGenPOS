@@ -11,6 +11,10 @@
     </header>
     <p v-if="!tabs.length" class="card manager-empty">{{ t('You do not have access to item or stock tools.') }}</p>
     <template v-else>
+      <div v-if="visited.has('valuation') && session.permissions.inventory_dashboard" v-show="section === 'valuation'"
+        id="manager-panel-valuation" class="manager-panel" role="tabpanel" aria-labelledby="manager-tab-valuation">
+        <InventoryDashboard :pos-profile="session.posProfile" embedded :translate="t" />
+      </div>
       <div v-if="session.permissions.edit_items" v-show="section === 'details' || section === 'inventory'"
         :id="'manager-panel-' + (section === 'inventory' ? 'inventory' : 'details')" class="manager-panel" role="tabpanel"
         :aria-labelledby="'manager-tab-' + (section === 'inventory' ? 'inventory' : 'details')">
@@ -35,6 +39,7 @@ import Icon from '../components/Icon.vue'
 import ItemVariants from '../components/ItemVariants.vue'
 import ItemsView from './ItemsView.vue'
 import StockCountView from './StockCountView.vue'
+import InventoryDashboard from '../components/InventoryDashboard.vue'
 import { useSessionStore } from '../stores/session'
 import { useCatalogStore } from '../stores/catalog'
 import { t } from '../i18n'
@@ -49,6 +54,7 @@ const itemsSection = ref('details')
 const tabs = computed(() => [
   ...(session.permissions.edit_items ? [{ id: 'details', label: 'Item details', icon: 'detail' }] : []),
   ...(session.permissions.edit_items && editorOptions.value.can_view_stock ? [{ id: 'inventory', label: 'Inventory & transfers', icon: 'exchange' }] : []),
+  ...(session.permissions.inventory_dashboard ? [{ id: 'valuation', label: 'Inventory dashboard', icon: 'report' }] : []),
   ...(session.permissions.edit_items ? [{ id: 'variants', label: 'Variants', icon: 'grid' }] : []),
   ...(session.permissions.stock_count ? [{ id: 'count', label: 'Stock count', icon: 'barcode' }] : []),
 ])

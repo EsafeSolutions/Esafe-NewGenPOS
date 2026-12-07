@@ -133,6 +133,7 @@ page_renderer = ["esafepos.service_worker.ServiceWorkerPage"]
 # The POS single-page app is served at /pos (see esafepos/www/pos.py).
 # All sub-paths resolve to the same page; the frontend uses a hash router.
 website_route_rules = [
+    {"from_route": "/inventory-dashboard", "to_route": "inventory_dashboard"},
     {"from_route": "/b2b-invoice", "to_route": "b2b_invoice"},
     {"from_route": "/pos/<path:app_path>", "to_route": "pos"},
 ]

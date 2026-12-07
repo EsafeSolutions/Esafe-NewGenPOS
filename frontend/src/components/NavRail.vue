@@ -53,7 +53,7 @@
       <svg viewBox="0 0 24 24"><path d="M3 3v18h18M8 17v-6m5 6V7m5 10v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="rail-label">{{ t('Insights') }}</span>
     </router-link>
-    <router-link v-if="!session.reportsOnly && (session.permissions.edit_items || session.permissions.stock_count)" to="/items" class="rail-item" :title="t('Items & stock')" active-class="active" data-tour="count-rail">
+    <router-link v-if="!session.reportsOnly && (session.permissions.edit_items || session.permissions.stock_count || session.permissions.inventory_dashboard)" to="/items" class="rail-item" :title="t('Items & stock')" active-class="active" data-tour="count-rail">
       <svg viewBox="0 0 24 24"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4m-9 4v10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       <span class="rail-label">{{ t('Items & stock') }}</span>
     </router-link>

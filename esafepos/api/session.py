@@ -285,6 +285,7 @@ def get_user_permissions():
     from esafepos.api import reports as reports_mod
     from esafepos.api.labels import can_print_labels as labels_perm
     from esafepos.api.stock_app import can_count_in_till
+    from esafepos.api.inventory_dashboard import can_view as can_view_inventory_dashboard
     from esafepos.api.buying import can_buy
     from esafepos.api.hr import can_access as can_hr
     from esafepos import user_access
@@ -297,6 +298,7 @@ def get_user_permissions():
         # EsafePOS capability gates (role-configurable in Settings → Permissions).
         "can_edit_price": caps_mod.can_edit_price(),
         "edit_items": _can_edit_items(),
+        "inventory_dashboard": can_view_inventory_dashboard(),
         "can_return": caps_mod.can_return(),
         "can_exchange": caps_mod.can_exchange(),
         "can_exceed_return_window": caps_mod.can_exceed_return_window(),

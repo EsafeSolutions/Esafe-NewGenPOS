@@ -294,6 +294,17 @@ export const useSessionStore = defineStore('session', {
   },
 
   actions: {
+    async refreshForSync() {
+      const profile = this.posProfile, user = this.user, asked = Date.now()
+      const data = await call('esafepos.api.session.get_bootstrap', { pos_profile: profile })
+      if (this.posProfile !== profile || this.user !== user || data.pos_profile !== profile || data.user !== user) {
+        throw new Error('The user or outlet changed. Run Send & sync again.')
+      }
+      this._applyBootstrap(data)
+      this._setSiteClock(data.server_now, (asked + Date.now()) / 2)
+      this.offline = false
+      await kvSet('bootstrap', data)
+    },
     async refreshReportAccess() {
       if (this.offline || !this.user) return false
       const user = this.user, request = ++this._reportAccessRequest

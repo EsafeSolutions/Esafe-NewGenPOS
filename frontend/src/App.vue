@@ -36,6 +36,7 @@
           <bdi class="shop-name" :title="session.company">{{ session.company }}</bdi>
         </div>
         <div class="topbar-right" :inert="navOpen">
+          <FullSyncButton @show-queue="offlineLogOpen = true" />
           <div v-if="route.path === '/'" id="sell-header-tools" class="topbar-tools"></div>
           <button type="button" class="lang-pill topbar-icon" :title="themeAction" :aria-label="themeAction" @click="toggleTheme">
             <Icon :name="theme === 'dark' ? 'sun' : 'moon'" />
@@ -220,6 +221,7 @@ import TaskAlarms from './components/TaskAlarms.vue'
 import OperationStatus from './components/OperationStatus.vue'
 import ConnectivityStatus from './components/ConnectivityStatus.vue'
 import ProcessingProgress from './components/ProcessingProgress.vue'
+import FullSyncButton from './components/FullSyncButton.vue'
 import { safeToUpdate, startAppUpdates } from './appUpdates'
 import { useSessionStore } from './stores/session'
 import { useCatalogStore } from './stores/catalog'

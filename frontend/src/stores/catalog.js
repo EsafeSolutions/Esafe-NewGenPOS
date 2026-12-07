@@ -100,7 +100,7 @@ export const useCatalogStore = defineStore('catalog', {
       this.liveLastSync = Date.now(); this.liveRevision++
       return { ...applied, items: snapshots.flatMap(data => data.items || []) }
     },
-    async fetch(append = false) {
+    async fetch(append = false, { strict = false } = {}) {
       const session = useSessionStore()
       if (!session.posProfile || (append && (this.loading || !this.hasMore))) return
       const profile = session.posProfile
@@ -130,10 +130,12 @@ export const useCatalogStore = defineStore('catalog', {
             if (!current()) return
             if (!(error instanceof OfflineError)) {
               if (!append) this.hasMore = false
+              if (strict) throw error
               session.notify(error.message, true)
               return
             }
             session.markOffline()
+            if (strict) throw error
           }
         }
         const group = filters.item_group
@@ -151,46 +153,56 @@ export const useCatalogStore = defineStore('catalog', {
 
     // Pull the whole catalog into IndexedDB so search is instant and the
     // POS keeps selling if the connection drops.
-    async cacheFullCatalog() {
+    async cacheFullCatalog({ strict = false } = {}) {
       const session = useSessionStore()
       const profile = session.posProfile
       const user = session.user
       const epoch = this._catalogEpoch
-      if (!profile || session.offline) return
+      if (!profile || session.offline) return false
       try {
         const items = await call('esafepos.api.catalog.get_full_catalog', {
           pos_profile: profile,
         })
-        if (session.posProfile !== profile || session.user !== user || epoch !== this._catalogEpoch) return
+        if (session.posProfile !== profile || session.user !== user || epoch !== this._catalogEpoch) return false
         await saveCatalog(items, { pos_profile: profile, user, saved_at: new Date().toISOString() })
         // Selling in another currency without a connection: each currency
         // walk-in's own prices (esafepos.currency.offline_prices).
         if (session.multiCurrency?.enabled) {
           const prices = await call('esafepos.currency.offline_prices', {
             pos_profile: session.posProfile,
-          }).catch(() => null)
+          }).catch(error => { if (strict) throw error; return null })
+          if (session.posProfile !== profile || session.user !== user) return false
+          if (strict && !prices) throw new Error('Currency prices could not be refreshed. Try again.')
           if (prices) {
             session.offlinePrices = prices
-            await kvSet('currency_prices', prices).catch(() => {})
+            await kvSet('currency_prices', prices).catch(error => { if (strict) throw error })
           }
         }
-      } catch {
+        return true
+      } catch (error) {
+        if (strict) throw error
         /* cache refresh is best-effort */
+        return false
       }
     },
 
     // Cache a capped recent/frequent customer subset for offline SELECT (not the
     // full directory. See the offline-customers decision). Best-effort.
-    async cacheCustomers() {
+    async cacheCustomers({ strict = false } = {}) {
       const session = useSessionStore()
-      if (!session.posProfile || session.offline) return
+      const profile = session.posProfile, user = session.user
+      if (!profile || session.offline) return false
       try {
         const res = await call('esafepos.api.catalog.recent_customers', {
-          pos_profile: session.posProfile,
+          pos_profile: profile,
         })
+        if (profile !== session.posProfile || user !== session.user) return false
         await saveCustomers(res.customers || [])
-      } catch {
+        return true
+      } catch (error) {
+        if (strict) throw error
         /* best-effort */
+        return false
       }
     },
 

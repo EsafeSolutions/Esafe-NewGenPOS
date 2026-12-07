@@ -16,6 +16,18 @@
       <button class="iv-button" :disabled="busy || !profile" @click="emergency">{{ t('Emergency valuation setup') }}</button>
       <p>{{ t('Find positive stock with zero valuation; use last buying rate or estimate from selling price.') }}</p>
     </div>
+    <section class="iv-panel iv-master-check">
+      <div class="iv-heading"><div><h2>{{ t('Missing Item valuation rates') }}</h2><p>{{ t('Warehouse filters only inspect existing warehouse balances. This check reads Item records directly, including items with no warehouse record or no positive stock.') }}</p></div><button type="button" class="iv-button" :disabled="busy || masterBusy || !profile" @click="loadMissingItemRates(0)">{{ masterBusy ? t('Checking…') : t('Find missing Item valuation rates') }}</button></div>
+      <p class="iv-caption">{{ t('Uses the selected register and item search. Warehouse, stock and warehouse-valuation filters do not apply to Item master defaults. Results are for items you can access; this does not validate historical shift posting.') }}</p>
+      <p v-if="masterError" class="iv-notice iv-error" role="alert">{{ masterError }}</p>
+      <template v-if="masterData">
+        <div class="iv-table-wrap" tabindex="0" :aria-label="t('Items with missing default valuation')"><table><thead><tr><th>{{ t('Item') }}</th><th>{{ t('Stock unit') }}</th><th class="iv-number">{{ t('Item master valuation rate') }}</th><th>{{ t('Actions') }}</th></tr></thead><tbody>
+          <tr v-for="item in masterData.items" :key="item.name"><th scope="row">{{ item.item_name }}<small>{{ item.name }}<template v-if="item.disabled"> · {{ t('Disabled') }}</template></small></th><td>{{ item.stock_uom }}</td><td class="iv-number">{{ number(item.valuation_rate) }}</td><td><a class="iv-button" :href="itemUrl(item.name)" target="_blank" rel="noopener">{{ t('Open Item in ERPNext') }}</a></td></tr>
+          <tr v-if="!masterData.items.length"><td colspan="4" class="iv-empty">{{ t('No missing Item master valuations match this search. Historical stock or another posting rule may still block a shift; regenerate its repair report and retry closing.') }}</td></tr>
+        </tbody></table></div>
+        <div class="iv-pagination"><span>{{ t('Item master field only; not a warehouse valuation or a verified purchase cost.') }}</span><button type="button" class="iv-button" :disabled="masterBusy || !masterOffset" @click="loadMissingItemRates(masterOffset - 50)">{{ t('Previous') }}</button><button type="button" class="iv-button" :disabled="masterBusy || !masterData.has_more" @click="loadMissingItemRates(masterOffset + 50)">{{ t('Next') }}</button></div>
+      </template>
+    </section>
     <p v-if="busy" class="iv-notice" role="status">{{ busyLabel }}</p>
     <p v-if="error" class="iv-notice iv-error" role="alert">{{ error }}</p>
     <p v-if="success" class="iv-notice" role="status">{{ t('Valuation reconciliation submitted:') }} <a :href="documentUrl(success)" target="_blank" rel="noopener">{{ success }}</a></p>
@@ -104,6 +116,7 @@ const filters = ref({ warehouse: '', search: '', valuation: 'all', stock: 'posit
 const activeFilters = ref({ ...filters.value }), offset = ref(0), selected = ref([])
 const busy = ref(false), busyLabel = ref(''), error = ref(''), success = ref('')
 const recoverySuccess = ref(false)
+const masterData = ref(null), masterBusy = ref(false), masterError = ref(''), masterOffset = ref(0)
 const drawer = ref(null), allFiltered = ref(false), basis = ref('last_buying'), amount = ref(70), reason = ref('')
 const recoverClosing = ref(false)
 const review = ref(null), adjustError = ref(''), movementItem = ref(null), movement = ref({ rows: [], has_more: false }), movementOffset = ref(0)
@@ -117,6 +130,18 @@ const eligible = computed(() => (data.value?.rows || []).filter(adjustable))
 const allSelected = computed(() => eligible.value.length > 0 && eligible.value.every(r => selected.value.includes(key(r))))
 const pageValue = computed(() => (data.value?.rows || []).reduce((sum, r) => sum + Number(r.stock_value || 0), 0))
 const documentUrl = name => '/app/stock-reconciliation/' + encodeURIComponent(name)
+const itemUrl = name => '/app/item/' + encodeURIComponent(name)
+async function loadMissingItemRates(start = 0) {
+  if (masterBusy.value || !profile.value) return
+  const requestedProfile = profile.value, search = filters.value.search
+  masterBusy.value = true; masterError.value = ''; masterData.value = null
+  try {
+    const result = await inventoryCall('missing_item_valuations', { pos_profile: requestedProfile, search, start })
+    if (profile.value === requestedProfile && filters.value.search === search) { masterData.value = result; masterOffset.value = start }
+  } catch (e) { if (profile.value === requestedProfile && filters.value.search === search) masterError.value = e.message }
+  finally { masterBusy.value = false }
+}
+watch(() => [profile.value, filters.value.search], () => { masterData.value = null; masterError.value = ''; masterOffset.value = 0 })
 const purchaseUrl = source => '/app/' + source.doctype.toLowerCase().replaceAll(' ', '-') + '/' + encodeURIComponent(source.name)
 function clearResults() { data.value = null; selected.value = []; review.value = null; movementItem.value = null; success.value = '' }
 function changeProfile() { filters.value.warehouse = ''; warehouses.value = []; clearResults() }
@@ -199,6 +224,7 @@ onMounted(async () => {
 h1 { font-size: 26px; line-height: 1.2; letter-spacing: -.7px; margin: 0 0 6px; } h2 { font-size: 19px; margin: 0; } h3 { font-size: 16px; margin: 24px 0 12px; }
 p { margin: 0; line-height: 1.6; } .iv-heading p, .iv-caption { color: var(--iv-muted); }
 .iv-panel { background: var(--iv-surface); border: 1px solid var(--iv-border); border-radius: 10px; margin-bottom: 16px; }
+.iv-master-check { padding: 16px; }
 .iv-filters { padding: 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 14px; }
 label { display: flex; flex-direction: column; gap: 7px; font-size: 12px; font-weight: 600; }
 input:not([type=checkbox]), select, textarea { font: inherit; font-size: 14px; width: 100%; min-height: 42px; padding: 9px 11px; background: var(--iv-surface); color: var(--iv-ink); border: 1px solid var(--iv-border); border-radius: 6px; }

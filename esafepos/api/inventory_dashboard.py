@@ -196,6 +196,27 @@ def inventory(pos_profile, warehouse="", search="", valuation="all", stock="posi
 
 
 @frappe.whitelist()
+def missing_item_valuations(pos_profile, search="", start=0):
+    """Inspect Item defaults independently of Bin existence, quantity or cost."""
+    profile, _selected = _scope(pos_profile)
+    if not isinstance(search, str) or len(search) > 140:
+        frappe.throw(_("Search with up to 140 characters."))
+    options = {}
+    if search.strip():
+        options["or_filters"] = {"name": ["like", "%" + search.strip() + "%"],
+                                 "item_name": ["like", "%" + search.strip() + "%"]}
+    # Apply native Item visibility before inspecting values. NULL defaults are
+    # missing too; filtering in Python handles them consistently across sites.
+    items = frappe.get_list("Item", filters={"is_stock_item": 1, "has_variants": 0},
+        fields=["name", "item_name", "stock_uom", "valuation_rate", "disabled"],
+        order_by="name asc", limit_page_length=0, **options)
+    missing = [item for item in items if flt(item.get("valuation_rate")) <= 0]
+    offset = max(0, cint(start))
+    return {"items": missing[offset:offset + PAGE_SIZE], "has_more": len(missing) > offset + PAGE_SIZE,
+            "page_size": PAGE_SIZE, "company": profile.company}
+
+
+@frappe.whitelist()
 def movements(pos_profile, item_code, warehouse, from_date=None, to_date=None, start=0):
     profile, _warehouses_selected = _scope(pos_profile, warehouse)
     _require(frappe.has_permission("Stock Ledger Entry", "read"))

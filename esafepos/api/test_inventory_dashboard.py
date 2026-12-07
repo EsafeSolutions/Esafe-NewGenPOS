@@ -267,6 +267,43 @@ class InventoryDashboardTests(unittest.TestCase):
         self.assertEqual(args["filters"]["warehouse"], ["in", ["Shelf"]])
         self.assertEqual(args["limit_start"], 50)
 
+    def test_missing_item_rates_include_items_without_bins_and_null_defaults(self):
+        self.frappe.get_list.return_value = [
+            Row(name="A", valuation_rate=0), Row(name="B", valuation_rate=None),
+            Row(name="C", valuation_rate=25), Row(name="D", valuation_rate=-1)]
+        result = self.ns["missing_item_valuations"]("Till")
+        self.assertEqual([item.name for item in result["items"]], ["A", "B", "D"])
+        self.assertFalse(result["has_more"])
+        self.frappe.get_list.assert_called_once()
+        args = self.frappe.get_list.call_args
+        self.assertEqual(args.args[0], "Item")
+        self.assertNotIn("warehouse", args.kwargs["filters"])
+        self.assertNotIn("actual_qty", args.kwargs["filters"])
+        self.frappe.db.commit.assert_not_called()
+
+    def test_missing_item_rates_filter_before_pagination(self):
+        self.frappe.get_list.return_value = [Row(name="VALID", valuation_rate=100)] + [Row(name=str(i), valuation_rate=0) for i in range(52)]
+        result = self.ns["missing_item_valuations"]("Till", start=50)
+        self.assertEqual([item.name for item in result["items"]], ["50", "51"])
+        self.assertFalse(result["has_more"])
+        self.assertTrue(self.ns["missing_item_valuations"]("Till")["has_more"])
+
+    def test_missing_item_rate_search_and_access_are_enforced(self):
+        self.frappe.get_list.return_value = []
+        self.ns["missing_item_valuations"]("Till", search=" Rice ")
+        self.assertEqual(self.frappe.get_list.call_args.kwargs["or_filters"]["item_name"], ["like", "%Rice%"])
+        self.permissions.can_see_profit.return_value = False
+        self.frappe.get_list.reset_mock()
+        with self.assertRaises(PermissionError):
+            self.ns["missing_item_valuations"]("Till")
+        self.frappe.get_list.assert_not_called()
+
+    def test_missing_item_rate_invalid_search_is_refused(self):
+        for value in ([], "x" * 141):
+            with self.assertRaises(ValueError):
+                self.ns["missing_item_valuations"]("Till", search=value)
+        self.frappe.get_list.assert_not_called()
+
     def recovery(self):
         return {"posting_date": "2026-12-06", "posting_time": "08:59:59",
             "invoices": ["INV-1"], "shifts": ["SHIFT-1"], "pairs": [["RICE", "Shelf"]]}

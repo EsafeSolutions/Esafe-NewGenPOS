@@ -84,6 +84,66 @@ def _prices(profile, items):
     return result
 
 
+def _buying_rates(profile, items):
+    """Latest submitted company purchase price, in base currency per stock unit.
+
+    Item.last_purchase_rate is global across companies, so its currency cannot
+    safely be assumed on a multi-company site. Resolve the originating buying
+    row instead and retain its provenance for preview/submission checks.
+    """
+    from frappe.utils import get_datetime
+    currency = frappe.get_cached_value("Company", profile.company, "default_currency")
+    result = {"rates": {}, "sources": {}, "currency": currency}
+    if not items:
+        return result
+    # Otherwise a newer hidden invoice could be silently replaced by an older
+    # receipt. Cost visibility alone does not grant access to buying documents.
+    for doctype in ("Purchase Receipt", "Purchase Invoice"):
+        _require(frappe.has_permission(doctype, "read"))
+    latest = {}
+    for doctype in ("Purchase Receipt", "Purchase Invoice"):
+        child = doctype + " Item"
+        fields = ["name", "parent", "item_code", "base_net_rate", "conversion_factor", "stock_uom", "idx"]
+        if frappe.get_meta(child).has_field("is_free_item"):
+            fields.append("is_free_item")
+        lines = frappe.get_all(child, filters={"parenttype": doctype, "item_code": ["in", list(items)],
+            "qty": [">", 0]}, fields=fields, limit_page_length=0)
+        parents = sorted({line.parent for line in lines})
+        if not parents:
+            continue
+        fields = ["name", "posting_date", "posting_time", "creation", "modified"]
+        if frappe.get_meta(doctype).has_field("is_internal_supplier"):
+            fields.append("is_internal_supplier")
+        headers = frappe.get_list(doctype, filters={"name": ["in", parents], "company": profile.company,
+            "docstatus": 1, "is_return": 0, "posting_date": ["<=", nowdate()]},
+            fields=fields, limit_page_length=0)
+        by_name = {header.name: header for header in headers}
+        for line in lines:
+            header = by_name.get(line.parent)
+            if not header or header.get("is_internal_supplier") or line.get("is_free_item"):
+                continue
+            factor, base_rate = flt(line.conversion_factor), flt(line.base_net_rate)
+            if (line.stock_uom != items[line.item_code].stock_uom or not math.isfinite(factor)
+                    or factor <= 0 or not math.isfinite(base_rate) or base_rate <= 0):
+                continue
+            when = get_datetime("{} {}".format(header.posting_date, header.posting_time or "00:00:00"))
+            if when > now_datetime():
+                continue
+            rate = flt(base_rate / factor, 6)
+            if not math.isfinite(rate) or rate <= 0:
+                continue
+            order = (str(when), str(header.creation), doctype, header.name, cint(line.idx), line.name)
+            if line.item_code in latest and order <= latest[line.item_code]:
+                continue
+            latest[line.item_code] = order
+            result["rates"][line.item_code] = rate
+            result["sources"][line.item_code] = {"doctype": doctype, "name": header.name,
+                "line": line.name, "posting_date": str(header.posting_date), "posting_time": str(header.posting_time or "00:00:00"),
+                "modified": str(header.modified), "company": profile.company, "currency": currency,
+                "base_net_rate": base_rate, "conversion_factor": factor, "stock_uom": line.stock_uom, "rate": rate}
+    return result
+
+
 def _rows(pos_profile, warehouse="", search="", valuation="all", stock="positive", start=0, limit=PAGE_SIZE):
     profile, warehouses = _scope(pos_profile, warehouse)
     if valuation not in ("all", "zero", "positive", "negative") or stock not in ("all", "positive"):
@@ -164,6 +224,8 @@ def _finite(value, positive=False):
 
 
 def _proposed_rate(basis, amount, selling_price=None):
+    if basis == "last_buying":
+        return _proposed_rate("manual", selling_price)
     value = _finite(amount, positive=True)
     if basis == "manual":
         rate = flt(value, 6)
@@ -314,18 +376,25 @@ def preview(pos_profile, rows=None, filters=None, basis="selling_percentage", am
         item_map[code] = item
         selected.append(snapshot)
     pricing = _prices(profile, item_map) if basis == "selling_percentage" else {}
+    buying = _buying_rates(profile, item_map) if basis == "last_buying" else {}
     proposals = []
     for snapshot in selected:
         selling = pricing.get("prices", {}).get(snapshot["item_code"])
+        buying_rate = buying.get("rates", {}).get(snapshot["item_code"])
+        if basis == "last_buying" and buying_rate is None:
+            skipped.append({"item_code": snapshot["item_code"], "warehouse": snapshot["warehouse"],
+                "reason": _("No positive submitted buying rate in this company for the current stock unit.")})
+            continue
         if basis == "selling_percentage" and selling is None:
             skipped.append({"item_code": snapshot["item_code"], "warehouse": snapshot["warehouse"],
                             "reason": _("No valid stock-unit selling price or exchange rate.")})
             continue
-        rate = _proposed_rate(basis, amount, selling)
+        rate = _proposed_rate(basis, amount, buying_rate if basis == "last_buying" else selling)
         if abs(rate - snapshot["old_rate"]) < 0.000001:
             skipped.append({"item_code": snapshot["item_code"], "warehouse": snapshot["warehouse"], "reason": _("Valuation is unchanged.")})
             continue
         snapshot.update({"new_rate": rate, "selling_price": selling,
+            "buying_source": buying.get("sources", {}).get(snapshot["item_code"]),
             "old_value": flt(snapshot["qty"] * snapshot["old_rate"], 2),
             "new_value": flt(snapshot["qty"] * rate, 2),
             "difference": flt(snapshot["qty"] * (rate - snapshot["old_rate"]), 2)})
@@ -339,11 +408,15 @@ def preview(pos_profile, rows=None, filters=None, basis="selling_percentage", am
         # skipped rows must not make every mixed batch appear to have changed.
         codes = {row["item_code"] for row in proposals}
         pricing["prices"] = {code: price for code, price in pricing["prices"].items() if code in codes}
+    if buying:
+        codes = {row["item_code"] for row in proposals}
+        buying["rates"] = {code: rate for code, rate in buying["rates"].items() if code in codes}
+        buying["sources"] = {code: source for code, source in buying["sources"].items() if code in codes}
     token = uuid4().hex
     saved = {"user": frappe.session.user, "pos_profile": pos_profile, "company": profile.company,
-        "basis": basis, "amount": _finite(amount), "reason": reason.strip(), "rows": proposals,
+        "basis": basis, "amount": None if basis == "last_buying" else _finite(amount), "reason": reason.strip(), "rows": proposals,
         "currency": frappe.get_cached_value("Company", profile.company, "default_currency"),
-        "pricing": pricing, "recovery": recovery}
+        "pricing": pricing, "buying": buying, "recovery": recovery}
     frappe.cache().set_value(_cache_key(token), saved, expires_in_sec=PREVIEW_TTL)
     return {"preview_id": token, "rows": proposals, "skipped": skipped, "currency": saved["currency"],
         "difference": flt(sum(r["difference"] for r in proposals), 2), "expires_in": PREVIEW_TTL,
@@ -399,6 +472,8 @@ def apply(preview_id):
             pricing = _prices(profile, item_map)
             if pricing != saved["pricing"]:
                 frappe.throw(_("Selling prices or the exchange rate changed. Preview again."))
+        if saved["basis"] == "last_buying" and _buying_rates(profile, item_map) != saved.get("buying"):
+            frappe.throw(_("The latest buying rate or its purchase document changed. Preview again."))
         when = now_datetime()
         entry = frappe.get_doc({"doctype": "Stock Reconciliation", "company": profile.company,
             "purpose": "Stock Reconciliation", "set_posting_time": 1,

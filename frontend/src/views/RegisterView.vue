@@ -11,6 +11,7 @@
       <div class="panel-head">{{ t('Previous shift') }} · {{ pending.session }}</div>
       <div class="panel-body">
         <ShiftClosingHelp :state="pending" :session-name="pending.session" :manager="session.permissions.is_manager" />
+        <ForceCloseShift :key="pending.session" :session-name="pending.session" :state="pending" @released="refreshAfterHub" />
         <PeriodHint v-if="pending.closing_hint" :hint="pending.closing_hint" />
         <button
           v-if="session.permissions.close_register !== false"
@@ -540,6 +541,7 @@ import { useSessionStore } from '../stores/session'
 import { money, shortTime, parseMoney, isolate } from '../format'
 import PeriodHint from '../components/PeriodHint.vue'
 import ShiftClosingHelp from '../components/ShiftClosingHelp.vue'
+import ForceCloseShift from '../components/ForceCloseShift.vue'
 import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { createClosingMonitor, invalidCountModes } from '../shiftHelp'
 import VarianceReason from '../components/VarianceReason.vue'

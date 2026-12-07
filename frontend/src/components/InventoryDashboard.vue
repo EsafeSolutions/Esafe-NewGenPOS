@@ -14,7 +14,7 @@
     </form>
     <div class="iv-tools">
       <button class="iv-button" :disabled="busy || !profile" @click="emergency">{{ t('Emergency valuation setup') }}</button>
-      <p>{{ t('Find positive stock with zero valuation; estimate cost from selling price.') }}</p>
+      <p>{{ t('Find positive stock with zero valuation; use last buying rate or estimate from selling price.') }}</p>
     </div>
     <p v-if="busy" class="iv-notice" role="status">{{ busyLabel }}</p>
     <p v-if="error" class="iv-notice iv-error" role="alert">{{ error }}</p>
@@ -65,8 +65,9 @@
         <form @submit.prevent="previewAdjustments">
           <label class="iv-recovery-toggle"><input v-model="recoverClosing" type="checkbox" :disabled="busy">{{ t('Force recovery for failed shift closing') }}</label>
           <p v-if="recoverClosing" class="iv-caption">{{ t('Uses a date one second before the earliest affected unposted sale. Only rows belonging to failed shift postings are included. Review the historical date and quantities before submitting, then retry shift closing.') }}</p>
-          <label>{{ t('Adjustment basis') }}<select v-model="basis" :disabled="busy"><option value="selling_percentage">{{ t('Percentage of selling price') }}</option><option value="manual">{{ t('Manual valuation rate') }}</option></select></label>
-          <label>{{ basis === 'manual' ? `${t('New valuation rate')} (${data?.currency || ''})` : t('Selling price percentage') }}<input v-model="amount" type="number" min="0.000001" :max="basis === 'selling_percentage' ? 100 : undefined" step="any" required :disabled="busy"></label>
+          <label>{{ t('Adjustment basis') }}<select v-model="basis" :disabled="busy"><option value="last_buying">{{ t('Last buying rate') }}</option><option value="selling_percentage">{{ t('Percentage of selling price') }}</option><option value="manual">{{ t('Manual valuation rate') }}</option></select></label>
+          <p v-if="basis === 'last_buying'" class="iv-caption">{{ t('Uses the latest positive submitted Purchase Invoice or Purchase Receipt rate in this company, per stock unit. The exact rate is applied, without a percentage. Missing rates are skipped. Read access to both buying document types is required.') }}</p>
+          <label v-else>{{ basis === 'manual' ? `${t('New valuation rate')} (${data?.currency || ''})` : t('Selling price percentage') }}<input v-model="amount" type="number" min="0.000001" :max="basis === 'selling_percentage' ? 100 : undefined" step="any" required :disabled="busy"></label>
           <label>{{ t('Reason') }}<textarea v-model="reason" maxlength="500" rows="3" required :disabled="busy"></textarea></label>
           <button class="iv-button iv-primary" :disabled="busy">{{ t('Preview adjustments') }}</button>
         </form>
@@ -82,6 +83,7 @@
           </div>
           <div class="iv-table-wrap" tabindex="0" :aria-label="t('Proposed valuation adjustments')"><table><thead><tr><th>{{ t('Item / warehouse') }}</th><th class="iv-number">{{ t('Quantity') }}</th><th class="iv-number">{{ t('Old rate') }}</th><th class="iv-number">{{ t('New rate') }}</th><th class="iv-number">{{ t('Value change') }}</th></tr></thead><tbody><tr v-for="r in review.rows" :key="key(r)"><th scope="row">{{ r.item_code }}<small>{{ r.warehouse }}</small></th><td class="iv-number">{{ number(r.qty) }}</td><td class="iv-number">{{ number(r.old_rate) }}</td><td class="iv-number">{{ number(r.new_rate) }}</td><td class="iv-number">{{ money(r.difference) }}</td></tr></tbody></table></div>
           <p class="iv-difference">{{ t('Estimated stock value change') }} <strong>{{ money(review.difference) }} {{ review.currency }}</strong></p>
+          <details v-if="review.rows.some(r => r.buying_source)" open><summary>{{ t('Buying rate source documents') }}</summary><ul><li v-for="r in review.rows.filter(row => row.buying_source)" :key="key(r)">{{ r.item_code }} · {{ number(r.new_rate) }} {{ review.currency }} / {{ r.stock_uom }} · <a :href="purchaseUrl(r.buying_source)" target="_blank" rel="noopener">{{ r.buying_source.doctype }} {{ r.buying_source.name }}</a> · {{ r.buying_source.posting_date }}</li></ul></details>
           <p class="iv-caption">{{ t('Preview expires after 15 minutes. Changed stock, prices or access require a new preview.') }}</p>
           <details v-if="review.skipped.length" open><summary>{{ review.skipped.length }} {{ t('rows skipped') }}</summary><ul><li v-for="r in review.skipped" :key="key(r)">{{ r.item_code }} · {{ r.warehouse }}: {{ r.reason }}</li></ul></details>
           <button class="iv-button iv-primary iv-submit" :disabled="busy || !review.rows.length" @click="applyAdjustments">{{ review.recovery ? t('Submit failed-shift recovery') : t('Submit reconciliation') }}</button>
@@ -102,7 +104,7 @@ const filters = ref({ warehouse: '', search: '', valuation: 'all', stock: 'posit
 const activeFilters = ref({ ...filters.value }), offset = ref(0), selected = ref([])
 const busy = ref(false), busyLabel = ref(''), error = ref(''), success = ref('')
 const recoverySuccess = ref(false)
-const drawer = ref(null), allFiltered = ref(false), basis = ref('selling_percentage'), amount = ref(70), reason = ref('')
+const drawer = ref(null), allFiltered = ref(false), basis = ref('last_buying'), amount = ref(70), reason = ref('')
 const recoverClosing = ref(false)
 const review = ref(null), adjustError = ref(''), movementItem = ref(null), movement = ref({ rows: [], has_more: false }), movementOffset = ref(0)
 const movementPanel = ref(null)
@@ -115,6 +117,7 @@ const eligible = computed(() => (data.value?.rows || []).filter(adjustable))
 const allSelected = computed(() => eligible.value.length > 0 && eligible.value.every(r => selected.value.includes(key(r))))
 const pageValue = computed(() => (data.value?.rows || []).reduce((sum, r) => sum + Number(r.stock_value || 0), 0))
 const documentUrl = name => '/app/stock-reconciliation/' + encodeURIComponent(name)
+const purchaseUrl = source => '/app/' + source.doctype.toLowerCase().replaceAll(' ', '-') + '/' + encodeURIComponent(source.name)
 function clearResults() { data.value = null; selected.value = []; review.value = null; movementItem.value = null; success.value = '' }
 function changeProfile() { filters.value.warehouse = ''; warehouses.value = []; clearResults() }
 watch(filters, clearResults, { deep: true })
@@ -131,7 +134,7 @@ async function load(start = 0) {
 }
 async function emergency() {
   filters.value = { ...filters.value, valuation: 'zero', stock: 'positive' }
-  basis.value = 'selling_percentage'; amount.value = 70
+  basis.value = 'last_buying'; amount.value = 70
   await nextTick(); await load(0)
   if (data.value?.can_adjust && data.value.rows.length) await openAdjustment(true)
 }

@@ -88,6 +88,9 @@ class InventoryDashboardTests(unittest.TestCase):
         self.ns["_snapshot"] = Mock(side_effect=lambda *a: dict(self.snapshot))
         self.real_prices = self.ns["_prices"]
         self.ns["_prices"] = Mock(return_value={"prices": {"RICE": 100}, "currency": "LKR", "price_list": "Retail"})
+        self.real_buying = self.ns["_buying_rates"]
+        self.buying = {"rates": {"RICE": 82.5}, "sources": {"RICE": {"doctype": "Purchase Invoice", "name": "PI-1", "line": "PI-LINE-1", "rate": 82.5}}, "currency": "LKR"}
+        self.ns["_buying_rates"] = Mock(side_effect=lambda *args: json.loads(json.dumps(self.buying)))
         self.row = {"item_code": "RICE", "warehouse": "Shelf", "actual_qty": 10, "valuation_rate": 0}
 
     @staticmethod
@@ -354,6 +357,67 @@ class InventoryDashboardTests(unittest.TestCase):
         result = self.ns["preview"]("Till", rows=[self.row, other], reason="Mixed batch")
         self.assertEqual(len(result["rows"]), 1)
         self.assertEqual(self.ns["apply"](result["preview_id"])["docstatus"], 1)
+
+    def test_last_buying_rate_is_exact_not_a_percentage_and_preserves_quantity(self):
+        result = self.preview(basis="last_buying", amount="unused")
+        self.assertEqual(result["rows"][0]["new_rate"], 82.5)
+        self.assertEqual(result["rows"][0]["buying_source"]["name"], "PI-1")
+        self.assertEqual(result["difference"], 825)
+        self.ns["_prices"].assert_not_called()
+        self.ns["apply"](result["preview_id"])
+        self.assertEqual(self.document_data["items"][0], {"item_code": "RICE", "warehouse": "Shelf", "qty": 10, "valuation_rate": 82.5})
+
+    def test_last_buying_rate_supports_failed_shift_recovery(self):
+        self.ns["_recovery_context"] = Mock(return_value=self.recovery())
+        self.snapshot["qty"] = 30
+        result = self.preview(basis="last_buying", recover_closing=1)
+        self.assertEqual(result["rows"][0]["new_rate"], 82.5)
+        self.ns["apply"](result["preview_id"])
+        self.assertEqual(self.document_data["posting_date"], "2026-12-06")
+        self.assertEqual(self.document_data["items"][0]["qty"], 30)
+
+    def test_last_buying_source_changes_block_submission(self):
+        result = self.preview(basis="last_buying")
+        self.buying["sources"]["RICE"]["name"] = "NEW-PI"
+        with self.assertRaisesRegex(ValueError, "purchase document changed"):
+            self.ns["apply"](result["preview_id"])
+        self.assertIsNone(self.entry)
+        self.frappe.db.rollback.assert_called_once()
+
+    def test_missing_buying_rate_is_skipped_without_guessing_from_selling_price(self):
+        self.buying = {"rates": {}, "sources": {}, "currency": "LKR"}
+        result = self.preview(basis="last_buying")
+        self.assertEqual(result["rows"], [])
+        self.assertIn("No positive submitted buying rate", result["skipped"][0]["reason"])
+        self.ns["_prices"].assert_not_called()
+
+    def test_buying_lookup_normalizes_base_rate_to_stock_unit_and_filters_company(self):
+        def line(name, parent, rate, factor=1, unit="kg", **extra):
+            return Row(name=name, parent=parent, item_code="RICE", base_net_rate=rate,
+                       conversion_factor=factor, stock_uom=unit, idx=1, **extra)
+        def header(name, date, time="09:00:00"):
+            return Row(name=name, posting_date=date, posting_time=time, creation=date + " " + time, modified=date + " " + time)
+        self.frappe.get_all.side_effect = lambda dt, **kwargs: (
+            [line("PR-L", "PR-1", 120), line("FREE", "PR-1", 999, is_free_item=1)]
+            if dt == "Purchase Receipt Item" else [line("PI-L", "PI-1", 165, 2),
+                line("BAD-UNIT", "PI-1", 1000, 1, "bag"), line("BAD-FACTOR", "PI-1", 1000, 0),
+                line("HIDDEN", "OTHER-COMPANY-PI", 10000)])
+        self.frappe.get_list.side_effect = lambda dt, **kwargs: (
+            [header("PR-1", "2026-12-05")] if dt == "Purchase Receipt" else [header("PI-1", "2026-12-06")])
+        result = self.real_buying(self.profile, {"RICE": self.item})
+        self.assertEqual(result["rates"], {"RICE": 82.5})
+        self.assertEqual(result["sources"]["RICE"]["name"], "PI-1")
+        self.assertEqual(result["sources"]["RICE"]["currency"], "LKR")
+        for call in self.frappe.get_list.call_args_list:
+            self.assertEqual(call.kwargs["filters"]["company"], "Shop")
+            self.assertEqual(call.kwargs["filters"]["docstatus"], 1)
+            self.assertEqual(call.kwargs["filters"]["is_return"], 0)
+
+    def test_buying_lookup_requires_read_permissions_for_both_document_types(self):
+        self.frappe.has_permission.side_effect = lambda doctype, mode: doctype != "Purchase Invoice"
+        with self.assertRaises(PermissionError):
+            self.real_buying(self.profile, {"RICE": self.item})
+        self.frappe.get_all.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ import { createServer as createViteServer } from 'vite'
 
 const root = resolve('../esafepos/public/pos')
 const previews = new Map(), submitted = new Map()
+let sellingValidation = 1, automaticPriceUpdates = 1
 const rows = Array.from({ length: 55 }, (_, i) => ({
   item_code: ['RICE-25KG', 'UREA-50KG', 'SEED-CORN-10', 'SEED-RICE-20'][i] || `PRODUCT-${String(i + 1).padStart(3, '0')}`,
   item_name: ['Rice – Regular Milled (25 kg)', 'Urea Fertilizer (50 kg)', 'Hybrid Corn Seed (10 kg)', 'Rice Seed (20 kg)'][i] || `Farm supply ${i + 1}`,
@@ -16,7 +17,7 @@ const rows = Array.from({ length: 55 }, (_, i) => ({
 const filtered = args => rows.filter(row => (!args.warehouse || row.warehouse === args.warehouse)
   && (!args.search || `${row.item_name} ${row.item_code}`.toLowerCase().includes(args.search.toLowerCase()))
   && (args.valuation === 'zero' ? row.valuation_rate === 0 : args.valuation === 'positive' ? row.valuation_rate > 0 : args.valuation === 'negative' ? row.valuation_rate < 0 : true))
-const vite = await createViteServer({ configFile: false, plugins: [(await import('@vitejs/plugin-vue')).default()], server: { middlewareMode: true }, appType: 'custom', base: '/' })
+const vite = await createViteServer({ configFile: false, define: { __ESAFEPOS_VERSION__: '"QA fixture"' }, plugins: [(await import('@vitejs/plugin-vue')).default()], server: { middlewareMode: true }, appType: 'custom', base: '/' })
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost')
   try {
@@ -47,10 +48,11 @@ const server = createServer(async (req, res) => {
         const targets = args.filters ? filtered(args.filters) : args.rows
         const changes = [], skipped = []
         for (const row of targets) {
-          const rate = args.basis === 'manual' ? Number(args.amount) : Number(row.selling_price) * Number(args.amount) / 100
+          const rate = args.basis === 'last_buying' ? 82.5 : args.basis === 'manual' ? Number(args.amount) : Number(row.selling_price) * Number(args.amount) / 100
           if (row.tracked || !rate) { skipped.push({ ...row, reason: row.tracked ? 'Serial/batch tracked item; review in ERPNext.' : 'No valid selling price.' }); continue }
           if (Math.abs(rate - row.valuation_rate) < .000001) continue
-          changes.push({ ...row, qty: row.actual_qty, old_rate: row.valuation_rate, new_rate: rate, difference: row.actual_qty * (rate - row.valuation_rate) })
+          const buying_source = args.basis === 'last_buying' ? { doctype: 'Purchase Invoice', name: 'PINV-QA-001', posting_date: '2026-12-05' } : null
+          changes.push({ ...row, qty: row.actual_qty, old_rate: row.valuation_rate, new_rate: rate, difference: row.actual_qty * (rate - row.valuation_rate), buying_source })
         }
         const recovery = Number(args.recover_closing) === 1
           ? { posting_date: '2026-12-06', posting_time: '08:59:59', shifts: ['SHIFT-QA-FAILED'], invoices: ['ACC-PSINV-QA-001'], pairs: targets.map(row => [row.item_code, row.warehouse]) }
@@ -76,6 +78,30 @@ const server = createServer(async (req, res) => {
       }
       res.end(JSON.stringify({ message: result })); return
     }
+    if (url.pathname.startsWith('/api/method/')) {
+      res.setHeader('Content-Type', 'application/json')
+      let body = ''; for await (const chunk of req) body += chunk
+      const args = body ? JSON.parse(body) : {}
+      const referer = new URL(req.headers.referer || 'http://localhost')
+      const method = url.pathname.split('.').pop()
+      const writable = !referer.searchParams.has('readonly')
+      const priceUpdates = method.includes('price_update_policy')
+      if (['selling_price_policy', 'price_update_policy', 'set_selling_price_policy', 'set_price_update_policy'].includes(method)) {
+        if (method.startsWith('set_')) {
+          if (!writable) { res.writeHead(403); res.end('{}'); return }
+          if (Number(args.expected) !== (priceUpdates ? automaticPriceUpdates : sellingValidation) || referer.searchParams.has('stale')) {
+            res.writeHead(417); res.end(JSON.stringify({ _server_messages: JSON.stringify([JSON.stringify({ message: 'This setting changed. Refresh and review it before saving.' })]) })); return
+          }
+          if (priceUpdates) automaticPriceUpdates = Number(args.enabled)
+          else sellingValidation = Number(args.enabled)
+        }
+        res.end(JSON.stringify({ message: { enabled: priceUpdates ? automaticPriceUpdates : sellingValidation, can_write: writable, ...(priceUpdates ? { auto_insert_enabled: 1 } : {}) } })); return
+      }
+      let result = method.startsWith('list_') || method === 'get_index_health' ? [] : {}
+      if (url.pathname.endsWith('esafepos.inter_company.status')) result = { pending: [], recent: [] }
+      if (method === 'get_settings') result = { companies: ['ESAFE Retail Stores'], till_languages: ['en'], customer_form_fields: [] }
+      res.end(JSON.stringify({ message: result })); return
+    }
     if (url.pathname === '/inventory-dashboard') {
       res.setHeader('Content-Type', 'text/html')
       res.end((await readFile('../esafepos/www/inventory_dashboard.html', 'utf8')).replaceAll('{{ inventory_revision }}', 'fixture').replace('{{ csrf_token | tojson }}', '"fixture-token"')); return
@@ -84,6 +110,13 @@ const server = createServer(async (req, res) => {
       const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0"><div id="app"></div><script>window.csrf_token='fixture-token'</script><script type="module">
 import {createApp,h} from 'vue';import {createPinia} from 'pinia';import {createRouter,createWebHashHistory} from 'vue-router';import StockManagerView from '/src/views/StockManagerView.vue';import {useSessionStore} from '/src/stores/session';import '/src/styles.css';
 const pinia=createPinia(),session=useSessionStore(pinia);session.posProfile='Retail Register';session.user='fixture';session.permissions={inventory_dashboard:true};session.settings={};const router=createRouter({history:createWebHashHistory(),routes:[{path:'/items',component:StockManagerView}]});await router.replace('/items?section=valuation');createApp({render:()=>h('div',{style:'height:100vh;display:flex;flex-direction:column'},[h('header',{style:'background:#154f8d;color:white;padding:16px;font-weight:700'},'ESAFE POS'),h(StockManagerView)])}).use(pinia).use(router).mount('#app');
+</script></body></html>`
+      res.setHeader('Content-Type', 'text/html'); res.end(await vite.transformIndexHtml(url.pathname, html)); return
+    }
+    if (url.pathname === '/selling-settings-fixture') {
+      const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0"><div id="app"></div><script>window.csrf_token='fixture-token'</script><script type="module">
+import {createApp,h} from 'vue';import {createPinia} from 'pinia';import {createRouter,createWebHashHistory} from 'vue-router';import SettingsView from '/src/views/SettingsView.vue';import {useSessionStore} from '/src/stores/session';import '/src/styles.css';
+const pinia=createPinia(),session=useSessionStore(pinia);session.posProfile='Retail Register';session.user='fixture';session.company='ESAFE Retail Stores';session.permissions={settings:true,is_manager:true,manage_user_access:false,promotions:{read:true},cashback:{read:true},price_books:{read:true},bundles:{read:true}};session.settings={};const router=createRouter({history:createWebHashHistory(),routes:[{path:'/settings',component:SettingsView}]});await router.replace('/settings?section=selling');createApp({render:()=>h('div',{style:'height:100vh;display:flex;flex-direction:column'},[h('header',{style:'background:#154f8d;color:white;padding:16px;font-weight:700'},'ESAFE POS · Settings'),h(SettingsView)])}).use(pinia).use(router).mount('#app');
 </script></body></html>`
       res.setHeader('Content-Type', 'text/html'); res.end(await vite.transformIndexHtml(url.pathname, html)); return
     }

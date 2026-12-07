@@ -352,7 +352,7 @@ def _pending_closing(pos_profile):
     row = frappe.db.get_value(
         "POS Register Session",
         {"pos_profile": pos_profile, "status": "Closing"},
-        ["name", "closing_status", "closing_error", "closing_attempts", "pos_closing_entry", "closed_at"],
+        ["name", "closing_status", "closing_error", "closing_attempts", "pos_closing_entry", "closed_at", "force_shift_released"],
         as_dict=True,
     )
     if not row:
@@ -369,7 +369,8 @@ def _pending_closing(pos_profile):
         "closing_status": row.closing_status,
         "closing_error": row.closing_error,
         "closing_attempts": cint(row.closing_attempts),
-        "new_shift_blocked": not lightweight and erpnext_compat.one_open_shift_per_outlet(),
+        "force_shift_released": bool(row.force_shift_released),
+        "new_shift_blocked": not row.force_shift_released and not lightweight and erpnext_compat.one_open_shift_per_outlet(),
         # An ERPNext accounting period the failed close names (0.58.1).
         "closing_hint": _closing_hint(pos_profile, row.closing_error) if row.closing_status == "Failed" else None,
         "pos_closing_entry": row.pos_closing_entry,

@@ -1395,8 +1395,12 @@
 
       <BankDisplaySettings v-if="generalSection === 'bank-display'" />
 
-      <div v-if="generalSection === 'register'" class="sec-card"><SellingPricePolicy /></div>
-      <div v-if="generalSection === 'register'" class="sec-card"><SellingPricePolicy kind="price-updates" /></div>
+      <div v-if="generalSection === 'selling'" class="sec-card">
+        <div class="sec-title"><Icon name="store" /> {{ t('Selling rules') }}</div>
+        <p class="sec-note">{{ t('Control selling below cost and automatic price updates here. Payment methods, returns, deposits, credit sales and promotions have their own pages in the Selling category.') }}</p>
+        <SellingPricePolicy kind="allow-below-cost" />
+      </div>
+      <div v-if="generalSection === 'selling'" class="sec-card"><SellingPricePolicy kind="price-updates" /></div>
 
       <!-- Register & Offline -->
       <div class="sec-card" v-show="generalSection === 'register'">
@@ -2317,7 +2321,7 @@
       </div>
 
       <!-- Sticky footer -->
-      <div v-if="!['image-search', 'invoice-scanning', 'bank-display', 'messaging'].includes(generalSection)" class="editor-footer">
+      <div v-if="!['image-search', 'invoice-scanning', 'bank-display', 'messaging', 'selling'].includes(generalSection)" class="editor-footer">
         <span style="flex: 1" />
         <button class="btn btn-primary" :disabled="saving || !canManage" @click="saveGeneral">
           {{ saving ? t('Saving…') : t('Save Settings') }}
@@ -2885,6 +2889,7 @@ const keptReason = (value) => reasonByShown.value.get(value) || value
 
 // ---- General is split into groups, like the tabs on the left ----
 const generalSections = [
+  { key: 'selling', label: 'Selling rules', icon: 'store' },
   { key: 'features', label: 'Features', icon: 'bulb' },
   { key: 'register', label: 'Shift Management', icon: 'store' },
   { key: 'payments', label: 'Payments and delivery', icon: 'card' },
@@ -2904,14 +2909,22 @@ const generalSections = [
   { key: 'approvals', label: 'Approvals and access', icon: 'shield' },
 ]
 const settingsSearch = ref('')
-const settingsCategoryDefinitions = [["Till and checkout",["features","register","payments","returns","holds"],[]],["Products and pricing",["image-search","invoice-scanning"],["Promotions","Bundles","Price Books","Cashback"]],["Customers and loyalty",["customers","messaging","credit"],["Loyalty & Gift Cards"]],["Finance and companies",["companies","currencies","money","bank-display"],[]],["Staff and access",["approvals","languages","help"],[]],["System and maintenance",[],["Audit Log","System check","Updates & versions","Status"]]]
+const settingsCategoryDefinitions = [
+  ['Till and checkout', ['features', 'register'], []],
+  ['Selling', ['selling', 'payments', 'returns', 'holds', 'credit'], ['Promotions', 'Bundles', 'Price Books', 'Cashback']],
+  ['Products and purchasing', ['image-search', 'invoice-scanning'], []],
+  ['Customers and loyalty', ['customers', 'messaging'], ['Loyalty & Gift Cards']],
+  ['Finance and companies', ['companies', 'currencies', 'money', 'bank-display'], []],
+  ['Staff and access', ['approvals', 'languages', 'help'], []],
+  ['System and maintenance', [], ['Audit Log', 'System check', 'Updates & versions', 'Status']],
+]
 const settingsCategories = computed(() => settingsCategoryDefinitions.map(([label, sections, categoryTabs]) => ({label, items: [
   ...(perms.value.settings ? sections.map(key => ({...generalSections.find(section => section.key === key), tab: 'General'})) : []),
   ...categoryTabs.filter(tab => tabs.value.includes(tab)).map(tab => ({tab, label: tab, icon: tabIcons[tab]})),
 ].filter(item => !settingsSearch.value.trim() || t(label).toLocaleLowerCase().includes(settingsSearch.value.trim().toLocaleLowerCase()) || t(item.label).toLocaleLowerCase().includes(settingsSearch.value.trim().toLocaleLowerCase()))})).filter(category => category.items.length))
 const generalSection = ref('features')
 watch(() => settingsRoute.query.section, value => {
-  if (value === 'messaging' && perms.value.settings) { generalSection.value = 'messaging'; activeTab.value = 'General'; generalOpen.value = true }
+  if (generalSections.some(section => section.key === value) && perms.value.settings) { generalSection.value = value; activeTab.value = 'General'; generalOpen.value = true }
 })
 const activeGeneralLabel = computed(() => generalSections.find(group => group.key === generalSection.value)?.label || 'General')
 
@@ -3289,7 +3302,7 @@ const modeHint = computed(() => {
 
 onMounted(() => {
   activeTab.value = tabs.value.includes('Promotions') ? 'Promotions' : tabs.value[0] || 'Status'
-  if (settingsRoute.query.section === 'messaging' && perms.value.settings) { generalSection.value = 'messaging'; activeTab.value = 'General' }
+  if (generalSections.some(section => section.key === settingsRoute.query.section) && perms.value.settings) { generalSection.value = settingsRoute.query.section; activeTab.value = 'General' }
   generalOpen.value = activeTab.value === 'General'
   load()
 })

@@ -1478,6 +1478,43 @@ def retry_closing(session: str):
     return {"status": doc.status, "closing_status": "Queued", "queued": True}
 
 
+@frappe.whitelist()
+def force_close_shift(session, reason):
+    """Release the operational opening; keep failed posting retryable."""
+    from esafepos.api import permissions
+    from frappe.utils import escape_html
+
+    if not permissions.is_manager() or not permissions.can_close_register():
+        frappe.throw(_("Only a manager may force close a shift"), frappe.PermissionError)
+    if not frappe.has_permission("POS Register Session", "write") or not frappe.has_permission("POS Opening Entry", "write"):
+        frappe.throw(_("Register and opening write access are required"), frappe.PermissionError)
+    reason = (reason or "").strip()
+    if not reason or len(reason) > 500:
+        frappe.throw(_("Enter a reason of up to 500 characters"))
+    doc = frappe.get_doc("POS Register Session", session)
+    permissions.assert_outlet(doc.pos_profile)
+    if not _acquire_lock(timeout=10):
+        frappe.throw(_("Closing is busy. Wait and try again."))
+    try:
+        doc = frappe.get_doc("POS Register Session", session, for_update=True)
+        if doc.status != "Closing" or doc.closing_status != "Failed":
+            frappe.throw(_("Only a failed closing can be force released"))
+        if doc.get("force_shift_released"):
+            return {"released": True}
+        names = [doc.get("pos_opening_entry")] + [row.get("pos_opening_entry") for row in (doc.get("erpnext_days") or [])]
+        for name in set(filter(None, names)):
+            opening = frappe.get_doc("POS Opening Entry", name, for_update=True)
+            if opening.pos_profile != doc.pos_profile or opening.docstatus != 1:
+                frappe.throw(_("Review the linked ERPNext opening before force closing"))
+            opening.db_set("status", "Closed")
+        doc.db_set("force_shift_released", 1)
+        doc.add_comment("Comment", escape_html("Force released by {0}; posting pending. Reason: {1}".format(frappe.session.user, reason)))
+        _audit_register("close", doc.name, doc.pos_profile, 0, detail="Force released; posting pending. " + reason)
+        return {"released": True}
+    finally:
+        _release_lock()
+
+
 def build_closing_entry(session_name, counted=None):
     """Create/submit + consolidate the POS Closing Entry for a session, fully
     serialized and idempotent. Safe to call repeatedly (initial job, manual

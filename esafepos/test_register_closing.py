@@ -21,6 +21,11 @@ class RegisterClosingTests(unittest.TestCase):
                                               "esafepos.api.permissions": self.permissions})
         self.patch.start()
         self.addCleanup(self.patch.stop)
+        register = ModuleType("esafepos.api.register")
+        register._blocking_session_for_open = self.function("api/register.py", "_blocking_session_for_open")
+        stub = patch.dict(sys.modules, {"esafepos.api.register": register})
+        stub.start()
+        self.addCleanup(stub.stop)
         import esafepos.api
         self.attrs = patch.object(esafepos.api, "permissions", self.permissions, create=True)
         self.attrs.start()

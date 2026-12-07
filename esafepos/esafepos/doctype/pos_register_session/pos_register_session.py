@@ -8,21 +8,14 @@ from frappe.model.document import Document
 
 class POSRegisterSession(Document):
     def validate(self):
-        # A register can hold only one live shift at a time: neither a still-
-        # open session NOR one whose closing is still finalising/failed
-        # ("Closing") may coexist with a new open session. This is the safety
-        # net behind esafepos.api.register.open_register's friendlier checks.
+        # A live Open session or an unreleased Closing session blocks a new
+        # drawer. A manager-released pending close retains its own posting but
+        # can coexist with its successor. Share the API's admission guard.
         if self.status == "Open" and self.is_new():
             from esafepos.api.session import shift_scope
-            filters = {"pos_profile": self.pos_profile, "status": ["in", ["Open", "Closing"]]}
-            if shift_scope() == "Per cashier":
-                filters["opened_by"] = self.opened_by or frappe.session.user
-            existing = frappe.db.get_value(
-                "POS Register Session",
-                filters,
-                ["name", "status"],
-                as_dict=True,
-            )
+            from esafepos.api.register import _blocking_session_for_open
+            existing = _blocking_session_for_open(self.pos_profile,
+                (self.opened_by or frappe.session.user) if shift_scope() == "Per cashier" else None)
             if existing:
                 if existing.status == "Closing":
                     frappe.throw(

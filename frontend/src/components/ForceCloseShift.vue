@@ -1,12 +1,12 @@
 <template>
-  <section v-if="session.permissions.is_manager && state.closing_status === 'Failed'" class="force-close">
+  <section v-if="session.permissions.is_manager && session.permissions.close_register !== false && ['Failed', 'Queued', 'Pending'].includes(state.closing_status)" class="force-close">
     <p v-if="released || state.force_shift_released" role="status">{{ t('Shift released. Open your next shift below. Previous sales still need posting; use Check and retry closing after repairing the issue.') }}</p>
     <template v-else>
-      <button class="btn btn-danger" :disabled="busy || session.offline" :aria-expanded="expanded" @click="expanded = !expanded">{{ t('Force close for next shift') }}</button>
+      <button class="btn btn-primary" :disabled="busy || session.offline" :aria-expanded="expanded" @click="expanded = !expanded">{{ t('Continue with a new shift') }}</button>
       <div v-if="expanded" class="force-form">
         <p>{{ t('Releases this register so a new shift can start. Saved counts and sales stay on the previous shift, with posting still pending. A manager must repair and retry its closing.') }}</p>
-        <label>{{ t('Reason for force closing') }}<textarea v-model="reason" maxlength="500" :disabled="busy" /></label>
-        <button class="btn btn-danger" :disabled="busy || session.offline || !reason.trim()" @click="release">{{ busy ? t('Working…') : t('Confirm force close') }}</button>
+        <label>{{ t('Reason for allowing the next shift') }}<textarea v-model="reason" maxlength="500" :disabled="busy" /></label>
+        <button class="btn btn-primary" :disabled="busy || session.offline || !reason.trim()" @click="release">{{ busy ? t('Working…') : t('Allow next shift') }}</button>
       </div>
     </template>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -20,7 +20,7 @@ import { useSessionStore } from '../stores/session'
 const props = defineProps({ sessionName: String, state: { type: Object, required: true } })
 const emit = defineEmits(['released'])
 const session = useSessionStore()
-const expanded = ref(false), reason = ref(''), busy = ref(false), error = ref(''), released = ref(false)
+const expanded = ref(false), reason = ref('Continue trading while previous shift posting is repaired.'), busy = ref(false), error = ref(''), released = ref(false)
 async function release() {
   if (busy.value || session.offline || !reason.value.trim()) return
   busy.value = true

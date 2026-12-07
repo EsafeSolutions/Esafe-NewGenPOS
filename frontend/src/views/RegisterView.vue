@@ -10,11 +10,10 @@
     <div v-if="pending && !closedResult" class="card panel">
       <div class="panel-head">{{ t('Previous shift') }} · {{ pending.session }}</div>
       <div class="panel-body">
-        <ShiftClosingHelp :state="pending" :session-name="pending.session" :manager="session.permissions.is_manager" />
-        <ForceCloseShift :key="pending.session" :session-name="pending.session" :state="pending" @released="refreshAfterHub" />
-        <PeriodHint v-if="pending.closing_hint" :hint="pending.closing_hint" />
+        <PendingShiftNotice :state="pending" :session-name="pending.session" :manager="session.permissions.is_manager" @released="refreshAfterHub" />
+        <PeriodHint v-if="pending.closing_hint && session.permissions.is_manager" :hint="pending.closing_hint" />
         <button
-          v-if="session.permissions.close_register !== false"
+          v-if="session.permissions.close_register !== false && session.permissions.is_manager"
           class="btn btn-primary"
           :disabled="!!retrying || session.offline"
           @click="retryClosing(pending.session)"
@@ -25,7 +24,7 @@
           {{ t('Retries keep the saved counts and skip sales already posted.') }}
         </p>
         <p v-if="pending.new_shift_blocked" class="shift-note">
-          {{ t('This outlet must finish the previous closing before a new shift can start. Ask a manager to fix the issue above, then retry.') }}
+          {{ t('A manager must allow the next shift before this register can reopen.') }}
         </p>
         <p v-if="!canClose" class="muted small">{{ t('Ask a manager to check and retry this closing.') }}</p>
         <div
@@ -56,7 +55,7 @@
     <div v-if="closedResult" class="card panel">
       <div class="panel-head">
         <span v-if="closeState.status === 'Closed'">{{ t('Register closed ✓') }}</span>
-        <span v-else-if="closeState.closing_status === 'Failed'">{{ t('Closing needs attention') }}</span>
+        <span v-else-if="closeState.closing_status === 'Failed'">{{ t('Shift saved — posting pending') }}</span>
         <span v-else>{{ t('Closing…') }}</span>
       </div>
       <div class="panel-body">
@@ -71,20 +70,21 @@
               {{ t('consolidated its invoices.') }}
             </template>
           </template>
-          <template v-else-if="closeState.closing_status === 'Failed'">&nbsp;<span class="neg">{{ t('was closed, but consolidation failed.') }}</span>
+          <template v-else-if="closeState.closing_status === 'Failed'">&nbsp;<span>{{ t('is saved. Previous sales still need posting.') }}</span>
             {{ t('No more sales can be added, but its invoices still need to post. Retry below.') }}
           </template>
           <template v-else>
             <span class="muted"><Icon name="hourglass" /> {{ t('Consolidating invoices in the background… this usually takes a few seconds.') }}</span>
           </template>
         </p>
-        <ShiftClosingHelp v-if="closeState.status !== 'Closed'" :state="closeState" :session-name="closedResult.name" :manager="session.permissions.is_manager" />
-        <PeriodHint v-if="closeState.closing_hint" :hint="closeState.closing_hint" />
+        <PendingShiftNotice v-if="closeState.status !== 'Closed'" :state="closeState" :session-name="closedResult.name" :manager="session.permissions.is_manager" @released="prepareNextShift" />
+        <button v-if="closeState.status !== 'Closed' && !closeState.new_shift_blocked && canOpen" class="btn btn-primary" :disabled="session.offline" @click="prepareNextShift">{{ t('Open next shift') }}</button>
+        <PeriodHint v-if="closeState.closing_hint && session.permissions.is_manager" :hint="closeState.closing_hint" />
         <div v-if="closedResult.expected_pending" class="summary-error">
           {{ t("The expected takings could not be worked out at the close. They are filled in from the shift's POS Closing Entry when it consolidates.") }}
         </div>
         <button
-          v-if="closeState.closing_status === 'Failed' && session.permissions.close_register !== false"
+          v-if="closeState.closing_status === 'Failed' && session.permissions.close_register !== false && session.permissions.is_manager"
           class="btn btn-primary"
           :disabled="!!retrying || session.offline"
           @click="retryClosing(closedResult.name)"
@@ -541,7 +541,7 @@ import { useSessionStore } from '../stores/session'
 import { money, shortTime, parseMoney, isolate } from '../format'
 import PeriodHint from '../components/PeriodHint.vue'
 import ShiftClosingHelp from '../components/ShiftClosingHelp.vue'
-import ForceCloseShift from '../components/ForceCloseShift.vue'
+import PendingShiftNotice from '../components/PendingShiftNotice.vue'
 import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { createClosingMonitor, invalidCountModes } from '../shiftHelp'
 import VarianceReason from '../components/VarianceReason.vue'
@@ -552,6 +552,7 @@ const session = useSessionStore()
 const registerTab = ref('current')
 const hubBusy = ref(false)
 async function refreshAfterHub() { pending.value = session.pendingClosing; await Promise.all([load(), loadHistory(), loadOtherShifts()]) }
+async function prepareNextShift() { await session.bootstrap(session.posProfile); closedResult.value = null; await refreshAfterHub() }
 async function hubSwitched() { summary.value = null; counted.value = {}; denominations.value = {}; pending.value = session.pendingClosing; closedResult.value = null; registerTab.value = 'current'; await refreshAfterHub() }
 const summary = ref(null)
 const counted = ref({})

@@ -33,6 +33,12 @@ Use this flow only when accounts have verified that the recorded stock cost is w
 
 POS requires manager status, outlet/session access, the **adjust stock** capability, item/warehouse access, and native Stock Reconciliation create access. Submission also requires native read/write/submit access. The server rechecks the source sale, historical quantity and valuation before posting, serializes against POS consolidation, and treats repeated submission of the same entry as already completed. Audit entries link the draft and submitted reconciliation. No stock quantity, valuation, ledger, price policy, or shift status is changed by simply opening the panel.
 
+## Open the next shift while posting is pending
+
+When the previous shift's count is saved but posting is pending, a manager can use **Continue with a new shift**, review the reason, then press **Allow next shift** in either the Sell opening prompt or Register. The manager needs close-register capability and native register/opening write access. After release, enter the new opening float and press **Open a new shift**. This creates a separate session; previous sales and counts are not moved.
+
+Cashiers see **Previous shift saved — posting pending** instead of technical posting errors. Managers can expand **Manager posting details and repairs** for the original error, report and repair controls. Release queues another background posting attempt; it cannot supply missing costs, stock or accounting settings. Existing retry limits remain, so managers must repair unresolved records and retry closing. The old shift remains Closing until posting actually succeeds. An already-open session or unrelated native opening still prevents another opening. Wait if a consolidation worker currently holds the release lock.
+
 ## Get one report for ERPNext repairs
 
 **Refresh issues** checks which products in accessible unposted sales are disabled now. An error shown under **Details for manager** is the saved result of a previous posting attempt; it may still name an item that has since been enabled or assigned a cost. The screen labels this history separately. After changing ERPNext records, use **Check and retry closing** to run posting validation again. Automatic retries pause after repeated failures, so refreshing the list alone will not finish the close.

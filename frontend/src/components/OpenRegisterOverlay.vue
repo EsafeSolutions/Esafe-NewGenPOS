@@ -10,13 +10,13 @@
            resolved before anyone can open or sell again. -->
       <template v-if="pending">
         <div class="modal-body">
-          <div class="shift-banner warn">
+          <div class="shift-banner pending">
             <div class="shift-name">{{ t('Previous shift') }} · {{ pending.session }}</div>
           </div>
-          <ShiftClosingHelp :state="pending" :session-name="pending.session" :manager="session.permissions.is_manager" />
-          <PeriodHint v-if="pending.closing_hint" :hint="pending.closing_hint" />
+          <PendingShiftNotice :state="pending" :session-name="pending.session" :manager="session.permissions.is_manager" @released="afterRelease" />
+          <PeriodHint v-if="pending.closing_hint && session.permissions.is_manager" :hint="pending.closing_hint" />
           <button
-            v-if="canClose"
+            v-if="canClose && session.permissions.is_manager"
             class="btn btn-outline choice-btn"
             :disabled="busy || session.offline"
             @click="retry"
@@ -29,7 +29,7 @@
 
           <!-- ERPNext 16 requires the previous native opening to finish first.
                Other modes can start a fresh shift without changing old counts. -->
-          <p v-if="pending.new_shift_blocked" class="muted small">{{ t('This outlet must finish the previous closing before a new shift can start. Ask a manager to fix the issue above, then retry.') }}</p>
+          <p v-if="pending.new_shift_blocked" class="muted small">{{ t('A manager must allow the next shift before this register can reopen.') }}</p>
           <div v-if="canOpen && !pending.new_shift_blocked" class="force-new-block">
             <div class="or-sep"><span>{{ t('or open a new shift now') }}</span></div>
             <label class="field-label">{{ t('Opening float for the new shift') }}</label>
@@ -206,7 +206,7 @@ import { call } from '../api'
 import { t } from '../i18n'
 import { parseMoney } from '../format'
 import PeriodHint from './PeriodHint.vue'
-import ShiftClosingHelp from './ShiftClosingHelp.vue'
+import PendingShiftNotice from './PendingShiftNotice.vue'
 import { createClosingMonitor } from '../shiftHelp'
 
 const session = useSessionStore()
@@ -304,6 +304,11 @@ async function open() {
 async function forceNew() {
   if (!pending.value?.new_shift_blocked) await open()
 }
+function afterRelease() {
+  pending.value = session.pendingClosing
+  monitor.stop()
+  if (pending.value) startPoll(pending.value.session)
+}
 
 async function retry() {
   if (busy.value || session.offline || !canClose.value) return
@@ -357,6 +362,7 @@ function startPoll(name) { monitor.start(name) }
   color: var(--text-muted);
   margin: 10px 0 6px;
 }
+.shift-banner.pending { background: var(--surface-2); color: var(--text); }
 .shift-banner {
   background: rgba(245, 166, 35, 0.12);
   border-radius: var(--radius);

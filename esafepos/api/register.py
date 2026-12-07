@@ -256,6 +256,18 @@ def _assert_no_other_open_shift(pos_profile):
         )
 
 
+def _blocking_session_for_open(pos_profile, opened_by=None):
+    """Prefer a live drawer; released closing sessions never block its successor."""
+    filters = {"pos_profile": pos_profile, "status": "Open"}
+    if opened_by:
+        filters["opened_by"] = opened_by
+    existing = frappe.db.get_value("POS Register Session", filters, ["name", "status"], as_dict=True)
+    if existing:
+        return existing
+    filters = dict(filters, status="Closing", force_shift_released=0)
+    return frappe.db.get_value("POS Register Session", filters, ["name", "status"], as_dict=True)
+
+
 @frappe.whitelist()
 def open_register(pos_profile: str, opening_float: float | str = 0, resume_opening_entry: str | None = None, force_new: int | bool | str = 0, floats: dict | str | None = None):
     """Opening is ALWAYS a fresh shift. A shift can never be resumed.
@@ -303,12 +315,7 @@ def open_register(pos_profile: str, opening_float: float | str = 0, resume_openi
     # their own drawer and Z-report.
     from esafepos.api.session import shift_scope
 
-    live_filters = {"pos_profile": profile.name, "status": ["in", LIVE_STATES]}
-    if shift_scope() == "Per cashier":
-        live_filters["opened_by"] = frappe.session.user
-    existing = frappe.db.get_value(
-        "POS Register Session", live_filters, ["name", "status"], as_dict=True
-    )
+    existing = _blocking_session_for_open(profile.name, frappe.session.user if shift_scope() == "Per cashier" else None)
     if existing:
         if existing.status == "Open":
             frappe.throw(
@@ -1478,7 +1485,7 @@ def retry_closing(session: str):
     return {"status": doc.status, "closing_status": "Queued", "queued": True}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def force_close_shift(session, reason):
     """Release the operational opening; keep failed posting retryable."""
     from esafepos.api import permissions
@@ -1497,19 +1504,23 @@ def force_close_shift(session, reason):
         frappe.throw(_("Closing is busy. Wait and try again."))
     try:
         doc = frappe.get_doc("POS Register Session", session, for_update=True)
-        if doc.status != "Closing" or doc.closing_status != "Failed":
-            frappe.throw(_("Only a failed closing can be force released"))
+        doc.check_permission("read")
+        doc.check_permission("write")
+        if doc.status != "Closing" or doc.closing_status not in ("Failed", "Queued", "Pending"):
+            frappe.throw(_("Only a saved pending closing can be released for the next shift"))
         if doc.get("force_shift_released"):
             return {"released": True}
         names = [doc.get("pos_opening_entry")] + [row.get("pos_opening_entry") for row in (doc.get("erpnext_days") or [])]
         for name in set(filter(None, names)):
             opening = frappe.get_doc("POS Opening Entry", name, for_update=True)
+            opening.check_permission("write")
             if opening.pos_profile != doc.pos_profile or opening.docstatus != 1:
                 frappe.throw(_("Review the linked ERPNext opening before force closing"))
             opening.db_set("status", "Closed")
         doc.db_set("force_shift_released", 1)
         doc.add_comment("Comment", escape_html("Force released by {0}; posting pending. Reason: {1}".format(frappe.session.user, reason)))
         _audit_register("close", doc.name, doc.pos_profile, 0, detail="Force released; posting pending. " + reason)
+        _enqueue_consolidation(doc.name)
         return {"released": True}
     finally:
         _release_lock()
@@ -2760,7 +2771,7 @@ def closing_entry_status(session: str):
     doc = frappe.db.get_value(
         "POS Register Session",
         session,
-        ["status", "closing_status", "closing_error", "closing_attempts", "pos_closing_entry", "pos_profile"],
+        ["status", "closing_status", "closing_error", "closing_attempts", "pos_closing_entry", "pos_profile", "pos_opening_entry", "force_shift_released"],
         as_dict=True,
     ) or frappe._dict()
     from esafepos.api import permissions
@@ -2773,6 +2784,8 @@ def closing_entry_status(session: str):
         "closing_attempts": cint(doc.closing_attempts),
         "closing_hint": _closing_hint(doc.pos_profile, doc.closing_error),
         "pos_closing_entry": doc.pos_closing_entry,
+        "force_shift_released": bool(doc.force_shift_released),
+        "new_shift_blocked": bool(not doc.force_shift_released and doc.pos_opening_entry and erpnext_compat.one_open_shift_per_outlet()),
     }
 
 

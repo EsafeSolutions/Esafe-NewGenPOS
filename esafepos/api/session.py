@@ -354,6 +354,7 @@ def _pending_closing(pos_profile):
         {"pos_profile": pos_profile, "status": "Closing"},
         ["name", "closing_status", "closing_error", "closing_attempts", "pos_closing_entry", "closed_at", "force_shift_released"],
         as_dict=True,
+        order_by="force_shift_released asc, closed_at desc",
     )
     if not row:
         return None

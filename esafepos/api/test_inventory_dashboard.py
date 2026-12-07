@@ -3,7 +3,7 @@ import ast
 import hashlib
 import json
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 import sys
 from types import ModuleType, SimpleNamespace
@@ -26,13 +26,14 @@ class InventoryDashboardTests(unittest.TestCase):
         self.frappe.parse_json = json.loads
         self.frappe.has_permission.return_value = True
         self.permissions = Mock()
+        self.permissions.assert_outlet = Mock()
         self.permissions.can_see_profit.return_value = True
         self.permissions.is_manager.return_value = True
         self.profile = SimpleNamespace(name="Till", company="Shop", selling_price_list="Retail")
         self.ns = {"frappe": self.frappe, "_": lambda text: text, "permissions": self.permissions,
             "cint": lambda v: int(v or 0), "flt": lambda v, p=None: round(float(v or 0), p) if p is not None else float(v or 0),
             "nowdate": lambda: "2026-12-07", "getdate": lambda d: datetime.fromisoformat(str(d)).date(),
-            "now_datetime": lambda: datetime(2026, 12, 7, 10), "math": math, "hashlib": hashlib,
+            "now_datetime": lambda: datetime(2026, 12, 7, 10), "math": math, "hashlib": hashlib, "timedelta": timedelta,
             "json": json, "uuid4": uuid4, "PAGE_SIZE": 50, "MAX_ADJUSTMENTS": 100, "PREVIEW_TTL": 900,
             "_can_view_stock": Mock(return_value=True), "_can_adjust_stock": Mock(return_value=True),
             "_profile": Mock(return_value=self.profile), "_warehouses": Mock(return_value=["Shelf"]),
@@ -49,6 +50,8 @@ class InventoryDashboardTests(unittest.TestCase):
         self.stock._refuse_unposted = Mock(side_effect=lambda held: self.throw("Close open shifts", ValueError) if held else None)
         self.register = ModuleType("esafepos.api.register")
         self.register.CLOSING_LOCK = "closing"
+        self.repairs = ModuleType("esafepos.api.closing_repairs")
+        self.repairs._scope = Mock()
         self.audit = ModuleType("esafepos.api.audit")
         self.audit.log = Mock()
         self.currency = ModuleType("esafepos.currency")
@@ -61,7 +64,8 @@ class InventoryDashboardTests(unittest.TestCase):
         self.utils.get_datetime = lambda d: datetime.fromisoformat(d)
         modules = {"esafepos.api.stock_app": self.stock, "esafepos.api.register": self.register,
             "esafepos.api.audit": self.audit, "esafepos.currency": self.currency,
-            "erpnext.stock.utils": self.erp, "frappe.utils": self.utils}
+            "erpnext.stock.utils": self.erp, "frappe.utils": self.utils,
+            "esafepos.api.closing_repairs": self.repairs}
         self.patcher = patch.dict(sys.modules, modules)
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
@@ -259,6 +263,97 @@ class InventoryDashboardTests(unittest.TestCase):
         self.assertEqual(args["filters"]["valuation_rate"], ["=", 0])
         self.assertEqual(args["filters"]["warehouse"], ["in", ["Shelf"]])
         self.assertEqual(args["limit_start"], 50)
+
+    def recovery(self):
+        return {"posting_date": "2026-12-06", "posting_time": "08:59:59",
+            "invoices": ["INV-1"], "shifts": ["SHIFT-1"], "pairs": [["RICE", "Shelf"]]}
+
+    def test_recovery_uses_historical_quantity_and_date_with_pending_sales(self):
+        context = self.recovery()
+        self.ns["_recovery_context"] = Mock(return_value=context)
+        self.stock._unposted.return_value = [{"qty": 2}]
+        self.snapshot["qty"] = 30  # Today's table quantity is only 10.
+        result = self.preview(recover_closing=1)
+        self.assertEqual(result["rows"][0]["qty"], 30)
+        self.assertEqual(result["difference"], 2100)
+        self.assertEqual(result["recovery"], context)
+        self.stock._refuse_unposted.assert_not_called()
+        self.ns["_snapshot"].assert_called_with(self.profile, "RICE", "Shelf", "2026-12-06", "08:59:59")
+        self.ns["apply"](result["preview_id"])
+        self.assertEqual(self.document_data["posting_date"], "2026-12-06")
+        self.assertEqual(self.document_data["posting_time"], "08:59:59")
+        self.assertEqual(self.document_data["items"][0]["qty"], 30)
+        self.ns["_recovery_context"].assert_called_with(self.profile, [{"item_code": "RICE", "warehouse": "Shelf"}], lock=True)
+        self.stock._refuse_unposted.assert_not_called()
+
+    def test_recovery_rechecks_failed_shifts_before_submitting(self):
+        self.ns["_recovery_context"] = Mock(side_effect=[self.recovery(), {**self.recovery(), "invoices": ["INV-2"]}])
+        result = self.preview(recover_closing=1)
+        with self.assertRaisesRegex(ValueError, "shifts or sales changed"):
+            self.ns["apply"](result["preview_id"])
+        self.assertIsNone(self.entry)
+        self.frappe.db.rollback.assert_called_once()
+
+    def test_recovery_skips_unrelated_rows_and_refuses_nonpositive_historical_balance(self):
+        self.ns["_recovery_context"] = Mock(return_value={**self.recovery(), "pairs": [["OTHER", "Shelf"]]})
+        result = self.preview(recover_closing=1)
+        self.assertEqual(result["rows"], [])
+        self.assertIn("Not involved", result["skipped"][0]["reason"])
+        self.ns["_recovery_context"].return_value = self.recovery()
+        self.snapshot["qty"] = 0
+        self.assertEqual(self.preview(recover_closing=1)["rows"], [])
+
+    def test_recovery_point_requires_accessible_failed_shifts_and_earliest_pending_invoice(self):
+        held = [{"item_code": "RICE", "warehouse": "Shelf", "invoices": ["INV-2", "INV-1"]}]
+        self.stock._unposted.return_value = held
+        invoices = {
+            "INV-1": Row(name="INV-1", pos_profile="Till", docstatus=1, consolidated_invoice=None,
+                esafepos_session="SHIFT-1", posting_date="2026-12-06", posting_time="09:00:00", check_permission=Mock()),
+            "INV-2": Row(name="INV-2", pos_profile="Till", docstatus=1, consolidated_invoice=None,
+                esafepos_session="SHIFT-2", posting_date="2026-12-07", posting_time="08:00:00", check_permission=Mock()),
+        }
+        self.frappe.get_cached_value.return_value = "Shop"
+        self.frappe.get_doc.side_effect = lambda dt, name, **kwargs: invoices[name] if dt == "POS Invoice" else self.item
+        context = self.ns["_recovery_context"](self.profile, [self.row])
+        self.assertEqual(context["posting_date"], "2026-12-06")
+        self.assertEqual(context["posting_time"], "08:59:59")
+        self.assertEqual(context["shifts"], ["SHIFT-1", "SHIFT-2"])
+        self.repairs._scope.assert_any_call("SHIFT-1")
+        self.repairs._scope.assert_any_call("SHIFT-2")
+        self.repairs._scope.side_effect = ValueError("Shift is not failed")
+        with self.assertRaisesRegex(ValueError, "not failed"):
+            self.ns["_recovery_context"](self.profile, [self.row])
+        self.repairs._scope.side_effect = None
+        invoices["INV-1"]["consolidated_invoice"] = "POSTED"
+        with self.assertRaisesRegex(ValueError, "sales changed"):
+            self.ns["_recovery_context"](self.profile, [self.row])
+
+    def test_recovery_cannot_be_used_without_pending_sales_or_with_invalid_mode(self):
+        with self.assertRaisesRegex(ValueError, "No affected unposted"):
+            self.preview(recover_closing=1)
+        with self.assertRaisesRegex(ValueError, "Choose current"):
+            self.preview(recover_closing="force-all")
+
+    def test_historical_snapshot_limits_ledger_identity_to_before_the_correction(self):
+        self.ns["_stock_item"].return_value = self.item
+        self.frappe.get_list.return_value = [SimpleNamespace(name="OLD-SLE", posting_date="2026-12-05", posting_time="10:00:00")]
+        result = self.real_snapshot(self.profile, "RICE", "Shelf", "2026-12-06", "08:59:59")
+        self.assertEqual(result["ledger"], "OLD-SLE")
+        self.erp.get_stock_balance.assert_called_with("RICE", "Shelf", "2026-12-06", "08:59:59", with_valuation_rate=True)
+        filters = self.frappe.get_list.call_args.kwargs
+        self.assertEqual(filters["filters"]["posting_date"], ["<=", "2026-12-06"])
+        self.assertEqual(filters["or_filters"], [["posting_date", "<", "2026-12-06"], ["posting_time", "<=", "08:59:59"]])
+
+    def test_mixed_unchanged_and_changed_rows_only_recheck_used_prices(self):
+        other = {"item_code": "OTHER", "warehouse": "Shelf", "actual_qty": 10, "valuation_rate": 70}
+        self.ns["_snapshot"].side_effect = lambda profile, code, warehouse: {**self.snapshot, "item_code": code, "old_rate": 70 if code == "OTHER" else 0}
+        self.ns["_prices"].side_effect = [
+            {"prices": {"RICE": 100, "OTHER": 100}, "currency": "LKR"},
+            {"prices": {"RICE": 100}, "currency": "LKR"},
+        ]
+        result = self.ns["preview"]("Till", rows=[self.row, other], reason="Mixed batch")
+        self.assertEqual(len(result["rows"]), 1)
+        self.assertEqual(self.ns["apply"](result["preview_id"])["docstatus"], 1)
 
 
 if __name__ == "__main__":

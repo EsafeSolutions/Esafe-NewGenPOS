@@ -41,6 +41,9 @@ const server = createServer(async (req, res) => {
       }
       if (method === 'movements') result = { rows: [{ name: 'SLE-1', posting_date: '2026-12-07', posting_time: '10:30:00', actual_qty: -5, qty_after_transaction: 20, valuation_rate: 105, stock_value: 2100, stock_value_difference: -525, voucher_type: 'Sales Invoice', voucher_no: 'INV-QA-001' }], has_more: false }
       if (method === 'preview') {
+        if (referer.searchParams.has('closing-blocked') && Number(args.recover_closing) !== 1) {
+          res.writeHead(417); res.end(JSON.stringify({ _server_messages: JSON.stringify([JSON.stringify({ message: 'Close the open shifts first: 8 items of this count are in sales not posted yet (ACC-PSINV-QA-001).' })]) })); return
+        }
         const targets = args.filters ? filtered(args.filters) : args.rows
         const changes = [], skipped = []
         for (const row of targets) {
@@ -49,7 +52,10 @@ const server = createServer(async (req, res) => {
           if (Math.abs(rate - row.valuation_rate) < .000001) continue
           changes.push({ ...row, qty: row.actual_qty, old_rate: row.valuation_rate, new_rate: rate, difference: row.actual_qty * (rate - row.valuation_rate) })
         }
-        result = { preview_id: crypto.randomUUID().replaceAll('-', ''), rows: changes, skipped, currency: 'LKR', difference: changes.reduce((sum, row) => sum + row.difference, 0), expires_in: 900 }
+        const recovery = Number(args.recover_closing) === 1
+          ? { posting_date: '2026-12-06', posting_time: '08:59:59', shifts: ['SHIFT-QA-FAILED'], invoices: ['ACC-PSINV-QA-001'], pairs: targets.map(row => [row.item_code, row.warehouse]) }
+          : null
+        result = { preview_id: crypto.randomUUID().replaceAll('-', ''), rows: changes, skipped, currency: 'LKR', difference: changes.reduce((sum, row) => sum + row.difference, 0), expires_in: 900, recovery }
         previews.set(result.preview_id, result)
       }
       if (method === 'apply') {

@@ -22,11 +22,19 @@ Review each old/new rate, unchanged quantity and estimated stock-value differenc
 
 Submission creates one native **Stock Reconciliation** for the batch, retaining each current ledger quantity and assigning the approved rates. ERPNext validates accounts, accounting periods and stock rules, and books any inventory-value difference to the configured difference account when perpetual inventory applies. This changes current warehouse valuation; it does not edit Item master default cost or repair historical invoice valuations. See [ERPNext Stock Reconciliation](https://docs.frappe.io/erpnext/stock-reconciliation).
 
+### Force recovery for failed shift closing
+
+If a current adjustment is blocked by unposted sales and those shifts cannot close because of valuation, enable **Force recovery for failed shift closing** in the adjustment panel. Enter the percentage/manual rate and reason, then preview again. Recovery finds the affected pending invoices and verifies that their shifts have failed closing or failed day posting. Ordinary working shifts do not qualify.
+
+The server selects a common posting date/time one second before the earliest affected pending invoice. It reads the ledger quantities and valuation rates at that historical point; today's Bin quantities are not used as reconciliation quantities. Unrelated selected rows are skipped. The preview shows the historical date, affected shifts/invoices and historical quantities. Only positive, supported historical balances can be corrected. After reviewing, use **Submit failed-shift recovery**. This can change historical stock value, accounts and profit; native accounting freezes and approval rules still apply.
+
+Submission repeats the failed-shift, pending-invoice, scope and historical-snapshot checks under the consolidation lock. It creates a native backdated valuation reconciliation instead of disabling the unposted-sales guard on a current-day count. After any ERPNext valuation repost finishes, retry closing the affected shifts. Recovery does not automatically close shifts or mark invoices posted.
+
 ## Permissions and integrity
 
 Viewing requires the existing **View warehouse stock** and **See profit** capability decisions plus native Item, Warehouse and Bin read permissions and an accessible POS Profile. Ledger details require native Stock Ledger Entry read. Adjustments additionally require a manager, **Adjust warehouse stock**, native Stock Reconciliation create/submit and ledger read. Every API repeats these checks. Stock approval workflows must be completed in ERPNext.
 
-Previews live on the server for 15 minutes and are bound to the signed-in user. Submission rechecks warehouse access, ledger identity, quantity, valuation, price and exchange rate. Open shifts with unposted affected goods block the operation. The POS consolidation lock and database row locks protect the submission. A deterministic reconciliation identity makes retrying the same preview safe after a timeout. A failed batch rolls back, and the native document comment records the reason, formula and individual changes. The optional POS audit log also records the action. No new DocType is added.
+Previews live on the server for 15 minutes and are bound to the signed-in user. Submission rechecks warehouse access, ledger identity, quantity, valuation, price and exchange rate. Open shifts with unposted affected goods block current-day adjustments; the explicit failed-shift recovery mode uses the historical process above. The POS consolidation lock and database row locks protect the submission. A deterministic reconciliation identity makes retrying the same preview safe after a timeout. A failed batch rolls back, and the native document comment records the reason, formula, individual changes and any failed-shift recovery context. The optional POS audit log also records the action. No new DocType is added.
 
 ## Verification and deployment
 

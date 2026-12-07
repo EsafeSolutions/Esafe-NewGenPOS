@@ -19,6 +19,7 @@
     <p v-if="busy" class="iv-notice" role="status">{{ busyLabel }}</p>
     <p v-if="error" class="iv-notice iv-error" role="alert">{{ error }}</p>
     <p v-if="success" class="iv-notice" role="status">{{ t('Valuation reconciliation submitted:') }} <a :href="documentUrl(success)" target="_blank" rel="noopener">{{ success }}</a></p>
+    <p v-if="success && recoverySuccess" class="iv-notice" role="status">{{ t('Failed-shift recovery submitted. Wait for any ERPNext valuation repost to finish, then retry closing the affected shifts.') }}</p>
     <template v-if="data">
       <div class="iv-summary iv-panel">
         <div><span>{{ t('Warehouse rows on this page') }}</span><strong>{{ data.rows.length }}</strong></div>
@@ -60,8 +61,10 @@
       <div class="iv-drawer-header"><h2>{{ t('Valuation adjustment') }}</h2><button class="iv-button" :disabled="busy" @click="drawer.close()">{{ t('Close') }}</button></div>
       <div class="iv-drawer-content">
         <p>{{ allFiltered ? t('All matching warehouse rows, up to 100. Narrow filters for larger selections.') : `${selected.length} ${t('selected warehouse rows')}` }}</p>
-        <p class="iv-notice">{{ t('Quantity stays unchanged. Submitting changes inventory value and can post a gain or loss to the company stock adjustment account.') }}</p>
+        <p class="iv-notice">{{ recoverClosing ? t('Failed-shift recovery preserves the ledger quantity before the affected sales. It backdates the valuation correction and can change historical accounts and profit.') : t('Quantity stays unchanged. Submitting changes inventory value and can post a gain or loss to the company stock adjustment account.') }}</p>
         <form @submit.prevent="previewAdjustments">
+          <label class="iv-recovery-toggle"><input v-model="recoverClosing" type="checkbox" :disabled="busy">{{ t('Force recovery for failed shift closing') }}</label>
+          <p v-if="recoverClosing" class="iv-caption">{{ t('Uses a date one second before the earliest affected unposted sale. Only rows belonging to failed shift postings are included. Review the historical date and quantities before submitting, then retry shift closing.') }}</p>
           <label>{{ t('Adjustment basis') }}<select v-model="basis" :disabled="busy"><option value="selling_percentage">{{ t('Percentage of selling price') }}</option><option value="manual">{{ t('Manual valuation rate') }}</option></select></label>
           <label>{{ basis === 'manual' ? `${t('New valuation rate')} (${data?.currency || ''})` : t('Selling price percentage') }}<input v-model="amount" type="number" min="0.000001" :max="basis === 'selling_percentage' ? 100 : undefined" step="any" required :disabled="busy"></label>
           <label>{{ t('Reason') }}<textarea v-model="reason" maxlength="500" rows="3" required :disabled="busy"></textarea></label>
@@ -71,11 +74,17 @@
         <p v-if="busy" role="status" class="iv-notice">{{ busyLabel }}</p>
         <template v-if="review">
           <h3>{{ t('Review adjustments') }} · {{ review.currency }}</h3>
+          <div v-if="review.recovery" class="iv-notice" role="status">
+            <strong>{{ t('Failed-shift recovery posting:') }} {{ review.recovery.posting_date }} {{ review.recovery.posting_time }}</strong>
+            <p>{{ t('Affected shifts:') }} {{ review.recovery.shifts.join(', ') }}</p>
+            <details><summary>{{ review.recovery.invoices.length }} {{ t('affected invoices') }}</summary><ul><li v-for="invoice in review.recovery.invoices" :key="invoice">{{ invoice }}</li></ul></details>
+            <p>{{ t('Quantities below are historical ledger balances, not today’s stock counts.') }}</p>
+          </div>
           <div class="iv-table-wrap" tabindex="0" :aria-label="t('Proposed valuation adjustments')"><table><thead><tr><th>{{ t('Item / warehouse') }}</th><th class="iv-number">{{ t('Quantity') }}</th><th class="iv-number">{{ t('Old rate') }}</th><th class="iv-number">{{ t('New rate') }}</th><th class="iv-number">{{ t('Value change') }}</th></tr></thead><tbody><tr v-for="r in review.rows" :key="key(r)"><th scope="row">{{ r.item_code }}<small>{{ r.warehouse }}</small></th><td class="iv-number">{{ number(r.qty) }}</td><td class="iv-number">{{ number(r.old_rate) }}</td><td class="iv-number">{{ number(r.new_rate) }}</td><td class="iv-number">{{ money(r.difference) }}</td></tr></tbody></table></div>
           <p class="iv-difference">{{ t('Estimated stock value change') }} <strong>{{ money(review.difference) }} {{ review.currency }}</strong></p>
           <p class="iv-caption">{{ t('Preview expires after 15 minutes. Changed stock, prices or access require a new preview.') }}</p>
           <details v-if="review.skipped.length" open><summary>{{ review.skipped.length }} {{ t('rows skipped') }}</summary><ul><li v-for="r in review.skipped" :key="key(r)">{{ r.item_code }} · {{ r.warehouse }}: {{ r.reason }}</li></ul></details>
-          <button class="iv-button iv-primary iv-submit" :disabled="busy || !review.rows.length" @click="applyAdjustments">{{ t('Submit reconciliation') }}</button>
+          <button class="iv-button iv-primary iv-submit" :disabled="busy || !review.rows.length" @click="applyAdjustments">{{ review.recovery ? t('Submit failed-shift recovery') : t('Submit reconciliation') }}</button>
         </template>
       </div>
     </dialog>
@@ -92,7 +101,9 @@ const profiles = ref([]), profile = ref(props.posProfile), warehouses = ref([]),
 const filters = ref({ warehouse: '', search: '', valuation: 'all', stock: 'positive' })
 const activeFilters = ref({ ...filters.value }), offset = ref(0), selected = ref([])
 const busy = ref(false), busyLabel = ref(''), error = ref(''), success = ref('')
+const recoverySuccess = ref(false)
 const drawer = ref(null), allFiltered = ref(false), basis = ref('selling_percentage'), amount = ref(70), reason = ref('')
+const recoverClosing = ref(false)
 const review = ref(null), adjustError = ref(''), movementItem = ref(null), movement = ref({ rows: [], has_more: false }), movementOffset = ref(0)
 const movementPanel = ref(null)
 const movementDates = ref({ from_date: '', to_date: '' }), today = ref('')
@@ -107,7 +118,7 @@ const documentUrl = name => '/app/stock-reconciliation/' + encodeURIComponent(na
 function clearResults() { data.value = null; selected.value = []; review.value = null; movementItem.value = null; success.value = '' }
 function changeProfile() { filters.value.warehouse = ''; warehouses.value = []; clearResults() }
 watch(filters, clearResults, { deep: true })
-watch([basis, amount, reason], () => { review.value = null; adjustError.value = '' })
+watch([basis, amount, reason, recoverClosing], () => { review.value = null; adjustError.value = '' })
 watch(() => props.posProfile, value => { if (value && value !== profile.value) { profile.value = value; filters.value.warehouse = ''; clearResults(); load(0) } })
 function selectPage(checked) { selected.value = checked ? eligible.value.map(key) : [] }
 async function load(start = 0) {
@@ -135,6 +146,7 @@ async function previewAdjustments() {
   try {
     review.value = await inventoryCall('preview', {
       pos_profile: profile.value, basis: basis.value, amount: amount.value, reason: reason.value,
+      recover_closing: recoverClosing.value ? 1 : 0,
       ...(allFiltered.value ? { filters: activeFilters.value } : { rows: data.value.rows.filter(r => selected.value.includes(key(r))) }),
     }, true)
   } catch (e) { adjustError.value = e.message } finally { busy.value = false }
@@ -143,12 +155,13 @@ async function applyAdjustments() {
   if (busy.value || !review.value?.rows.length) return
   busy.value = true; busyLabel.value = t('Submitting valuation reconciliation…'); adjustError.value = ''
   let result
+  const wasRecovery = Boolean(review.value.recovery)
   try {
     // Retain this preview ID on errors/timeouts. Retrying cannot create a second reconciliation.
     result = await inventoryCall('apply', { preview_id: review.value.preview_id }, true)
     drawer.value.close()
   } catch (e) { adjustError.value = e.message } finally { busy.value = false }
-  if (result) { await load(0); success.value = result.name }
+  if (result) { await load(0); success.value = result.name; recoverySuccess.value = wasRecovery }
 }
 async function showMovements(row) {
   movementItem.value = row; movement.value = { rows: [], has_more: false }
@@ -201,6 +214,7 @@ button:disabled, select:disabled, input:disabled, textarea:disabled { opacity: .
 .iv-notice { padding: 14px; background: var(--surface-2, #f2f5f8); border: 1px solid var(--iv-border); border-radius: 6px; margin: 12px 0; font-size: 13px; } .iv-error { border-left: 3px solid var(--red, #e0413f); } a { color: var(--iv-brand); }
 .iv-movements { padding: 18px; } .iv-movement-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 16px; }
 .iv-drawer { position: fixed; inset: 0 0 0 auto; margin: 0 0 0 auto; padding: 0; width: min(700px, 100%); height: 100dvh; max-height: 100dvh; max-width: 100%; border: 0; border-left: 1px solid var(--iv-border); background: var(--iv-surface); color: var(--iv-ink); font: inherit; box-shadow: -12px 0 40px #10254b22; } .iv-drawer::backdrop { background: #10254b66; } .iv-drawer-header { background: var(--topbar-bg, #10254b); color: #fff; padding: 18px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 1; } .iv-drawer-header button { min-height: 36px; } .iv-drawer-content { padding: 20px 20px calc(24px + env(safe-area-inset-bottom)); } .iv-drawer form { display: grid; gap: 16px; margin-top: 20px; } .iv-difference { display: flex; justify-content: space-between; gap: 12px; margin: 16px 0; padding: 14px; background: var(--surface-2, #f2f5f8); border-radius: 6px; } .iv-submit { width: 100%; margin-top: 20px; } details { font-size: 12px; line-height: 1.7; } summary { cursor: pointer; } li { margin-bottom: 6px; } .iv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.iv-recovery-toggle { flex-direction: row; align-items: center; font-size: 14px; line-height: 1.5; }
 @media (max-width: 800px) { .inventory-workspace { padding: 16px; } .iv-heading { align-items: flex-start; flex-direction: column; } .iv-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .iv-summary { gap: 12px; } .iv-summary strong { font-size: 21px; } }
 @media (max-width: 500px) { h1 { font-size: 24px; } .iv-filters { grid-template-columns: 1fr; } .iv-summary { grid-template-columns: 1fr; gap: 12px; } .iv-summary div + div { border-left: 0; padding: 12px 0 0; border-top: 1px solid var(--iv-border); } .iv-tools { align-items: stretch; flex-direction: column; } .iv-selection .iv-button { flex: 1; } .iv-pagination { flex-wrap: wrap; } .iv-pagination span { width: 100%; } .iv-drawer-content { padding: 16px; } .iv-difference { flex-direction: column; } }
 @media (prefers-reduced-motion: reduce) { .iv-button { transition: none; } .iv-button:active:not(:disabled) { transform: none; } }

@@ -6,6 +6,7 @@ ledger quantity and go through native Stock Reconciliation validation/accounting
 import hashlib
 import json
 import math
+from datetime import timedelta
 from uuid import uuid4
 
 import frappe
@@ -179,26 +180,78 @@ def _proposed_rate(basis, amount, selling_price=None):
     return rate
 
 
-def _snapshot(profile, code, warehouse):
+def _snapshot(profile, code, warehouse, posting_date=None, posting_time=None):
     """Use the ledger, not Item defaults or a possibly stale Bin, for a correction."""
     _scope(profile.name, warehouse, write=True)
     item = _stock_item(code)
     if item.has_serial_no or item.has_batch_no:
         frappe.throw(_("Adjust serial or batch tracked items in ERPNext."))
-    when = now_datetime()
+    historical = posting_date is not None
+    from frappe.utils import get_datetime
+    when = get_datetime("{} {}".format(posting_date, posting_time)) if historical else now_datetime()
+    if when > now_datetime():
+        frappe.throw(_("The valuation correction cannot be in the future."))
     from erpnext.stock.utils import get_stock_balance
     qty, rate = get_stock_balance(code, warehouse, str(when.date()), str(when.time()), with_valuation_rate=True)
-    latest = frappe.get_list("Stock Ledger Entry", filters={"item_code": code, "warehouse": warehouse,
-        "company": profile.company, "is_cancelled": 0}, fields=["name", "posting_date", "posting_time"],
-        order_by="posting_date desc, posting_time desc, creation desc", limit_page_length=1)
+    ledger_filters = {"item_code": code, "warehouse": warehouse, "company": profile.company, "is_cancelled": 0}
+    options = {}
+    if historical:
+        ledger_filters["posting_date"] = ["<=", str(when.date())]
+        options["or_filters"] = [["posting_date", "<", str(when.date())], ["posting_time", "<=", str(when.time())]]
+    latest = frappe.get_list("Stock Ledger Entry", filters=ledger_filters, fields=["name", "posting_date", "posting_time"],
+        order_by="posting_date desc, posting_time desc, creation desc", limit_page_length=1, **options)
     if latest:
-        from frappe.utils import get_datetime
         # Future-dated stock must not be overwritten with a present-day balance.
         if get_datetime(str(latest[0].posting_date) + " " + str(latest[0].posting_time)) > when:
             frappe.throw(_("Future-dated stock exists. Review this item in ERPNext."))
     return {"item_code": code, "item_name": item.item_name, "stock_uom": item.stock_uom,
             "warehouse": warehouse, "qty": _finite(qty), "old_rate": _finite(rate),
             "ledger": latest[0].name if latest else None}
+
+
+def _recovery_context(profile, rows, lock=False):
+    """Anchor a forced correction before the pending sales of failed shifts.
+
+    This is a historical valuation correction, never a present-day count with
+    the unposted-sales check disabled. Unrelated rows are not backdated.
+    """
+    from frappe.utils import get_datetime
+    from esafepos.api.stock_app import _unposted
+    from esafepos.api.closing_repairs import _scope as failed_shift
+
+    for row in rows:
+        code, warehouse = row.get("item_code"), row.get("warehouse")
+        if not isinstance(code, str) or not code or not isinstance(warehouse, str) or not warehouse:
+            frappe.throw(_("Choose valid item and warehouse rows."))
+        _scope(profile.name, warehouse, write=True)
+        frappe.get_doc("Item", code).check_permission("read")
+    held = _unposted(frappe._dict(items=rows))
+    if not held:
+        frappe.throw(_("No affected unposted sales remain. Use a current valuation adjustment instead."))
+    names = sorted({name for row in held for name in row["invoices"]})
+    shifts, moments = set(), []
+    for name in names:
+        invoice = frappe.get_doc("POS Invoice", name, for_update=lock)
+        invoice.check_permission("read")
+        permissions.assert_outlet(invoice.pos_profile)
+        if (invoice.docstatus != 1 or invoice.get("consolidated_invoice")
+                or not invoice.get("esafepos_session")
+                or frappe.get_cached_value("POS Profile", invoice.pos_profile, "company") != profile.company):
+            frappe.throw(_("The affected sales changed. Refresh and preview recovery again."))
+        shifts.add(invoice.esafepos_session)
+        moments.append(get_datetime("{} {}".format(invoice.posting_date, invoice.posting_time or "00:00:00")))
+    for name in sorted(shifts):
+        if lock:
+            frappe.get_doc("POS Register Session", name, for_update=True).check_permission("read")
+        # Includes an Open shift whose midnight/day posting failed. Ordinary
+        # working shifts do not authorize historical recovery.
+        failed_shift(name)
+    when = min(moments) - timedelta(seconds=1)
+    if when >= now_datetime():
+        frappe.throw(_("The affected sales are future-dated. Review them in ERPNext."))
+    return {"posting_date": str(when.date()), "posting_time": str(when.time()),
+        "invoices": names, "shifts": sorted(shifts),
+        "pairs": sorted([[r["item_code"], r["warehouse"]] for r in held])}
 
 
 def _cache_key(preview_id):
@@ -208,7 +261,7 @@ def _cache_key(preview_id):
 
 
 @frappe.whitelist(methods=["POST"])
-def preview(pos_profile, rows=None, filters=None, basis="selling_percentage", amount=70, reason=""):
+def preview(pos_profile, rows=None, filters=None, basis="selling_percentage", amount=70, reason="", recover_closing=0):
     profile, _stores = _scope(pos_profile, write=True)
     from esafepos.api.stock_app import _has_workflow, _refuse_unposted, _unposted
     if _has_workflow("Stock Reconciliation"):
@@ -228,6 +281,9 @@ def preview(pos_profile, rows=None, filters=None, basis="selling_percentage", am
         rows = frappe.parse_json(rows) if isinstance(rows, str) else rows
     if not isinstance(rows, list) or not rows or len(rows) > MAX_ADJUSTMENTS or any(not isinstance(r, dict) for r in rows):
         frappe.throw(_("Select between 1 and 100 item/warehouse rows."))
+    if str(recover_closing) not in ("0", "1"):
+        frappe.throw(_("Choose current valuation or failed-shift recovery."))
+    recovery = _recovery_context(profile, rows) if cint(recover_closing) else None
     selected, skipped, seen, item_map = [], [], set(), {}
     for row in rows:
         code, warehouse = row.get("item_code"), row.get("warehouse")
@@ -236,6 +292,10 @@ def preview(pos_profile, rows=None, filters=None, basis="selling_percentage", am
         if (code, warehouse) in seen:
             frappe.throw(_("Each item/warehouse may appear only once."))
         seen.add((code, warehouse))
+        if recovery and [code, warehouse] not in recovery["pairs"]:
+            skipped.append({"item_code": code, "warehouse": warehouse,
+                            "reason": _("Not involved in the affected failed shifts; use a current adjustment.")})
+            continue
         # Access denials always abort; never turn a denied scope into a skip.
         _scope(pos_profile, warehouse, write=True)
         item = frappe.get_doc("Item", code)
@@ -243,11 +303,12 @@ def preview(pos_profile, rows=None, filters=None, basis="selling_percentage", am
         if item.disabled or not item.is_stock_item or item.has_variants or item.has_serial_no or item.has_batch_no:
             skipped.append({"item_code": code, "warehouse": warehouse, "reason": _("Disabled, non-stock, template or tracked item; review in ERPNext.")})
             continue
-        snapshot = _snapshot(profile, code, warehouse)
+        snapshot = (_snapshot(profile, code, warehouse, recovery["posting_date"], recovery["posting_time"])
+                    if recovery else _snapshot(profile, code, warehouse))
         if snapshot["qty"] <= 0:
             skipped.append({"item_code": code, "warehouse": warehouse, "reason": _("No positive ledger quantity to revalue.")})
             continue
-        if (abs(snapshot["qty"] - _finite(row.get("actual_qty"))) > 0.000001
+        if not recovery and (abs(snapshot["qty"] - _finite(row.get("actual_qty"))) > 0.000001
                 or abs(snapshot["old_rate"] - _finite(row.get("valuation_rate"))) > 0.000001):
             frappe.throw(_("Stock changed or the Bin differs from its ledger. Refresh and review before adjusting."))
         item_map[code] = item
@@ -271,16 +332,22 @@ def preview(pos_profile, rows=None, filters=None, basis="selling_percentage", am
         if any(not math.isfinite(snapshot[field]) for field in ("old_value", "new_value", "difference")):
             frappe.throw(_("The resulting stock value is too large. Review this item in ERPNext."))
         proposals.append(snapshot)
-    if proposals:
+    if proposals and not recovery:
         _refuse_unposted(_unposted(frappe._dict(items=proposals)))
+    if pricing:
+        # Only recheck prices actually used by submitted rows. Unchanged or
+        # skipped rows must not make every mixed batch appear to have changed.
+        codes = {row["item_code"] for row in proposals}
+        pricing["prices"] = {code: price for code, price in pricing["prices"].items() if code in codes}
     token = uuid4().hex
     saved = {"user": frappe.session.user, "pos_profile": pos_profile, "company": profile.company,
         "basis": basis, "amount": _finite(amount), "reason": reason.strip(), "rows": proposals,
         "currency": frappe.get_cached_value("Company", profile.company, "default_currency"),
-        "pricing": pricing}
+        "pricing": pricing, "recovery": recovery}
     frappe.cache().set_value(_cache_key(token), saved, expires_in_sec=PREVIEW_TTL)
     return {"preview_id": token, "rows": proposals, "skipped": skipped, "currency": saved["currency"],
-        "difference": flt(sum(r["difference"] for r in proposals), 2), "expires_in": PREVIEW_TTL}
+        "difference": flt(sum(r["difference"] for r in proposals), 2), "expires_in": PREVIEW_TTL,
+        "recovery": recovery}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -311,10 +378,18 @@ def apply(preview_id):
             return {"name": name, "docstatus": 1, "replayed": True}
         for code in sorted({r["item_code"] for r in saved["rows"]}):
             frappe.db.sql("select name from `tabItem` where name=%s for update", (code,))
+        recovery = saved.get("recovery")
+        if recovery:
+            # Include every original affected pair even if its rate was
+            # unchanged/skipped. A newly posted or edited sale invalidates it.
+            recovery_rows = [{"item_code": p[0], "warehouse": p[1]} for p in recovery["pairs"]]
+            if _recovery_context(profile, recovery_rows, lock=True) != recovery:
+                frappe.throw(_("The affected shifts or sales changed. Preview recovery again."))
         item_map = {}
         for row in sorted(saved["rows"], key=lambda r: (r["item_code"], r["warehouse"])):
             frappe.db.sql("select name from `tabBin` where item_code=%s and warehouse=%s for update", (row["item_code"], row["warehouse"]))
-            current = _snapshot(profile, row["item_code"], row["warehouse"])
+            current = (_snapshot(profile, row["item_code"], row["warehouse"], recovery["posting_date"], recovery["posting_time"])
+                       if recovery else _snapshot(profile, row["item_code"], row["warehouse"]))
             if (current["ledger"] != row["ledger"] or abs(current["qty"] - row["qty"]) > 0.000001
                     or abs(current["old_rate"] - row["old_rate"]) > 0.000001):
                 frappe.throw(_("Stock or valuation changed after preview. Refresh and preview again."))
@@ -327,16 +402,19 @@ def apply(preview_id):
         when = now_datetime()
         entry = frappe.get_doc({"doctype": "Stock Reconciliation", "company": profile.company,
             "purpose": "Stock Reconciliation", "set_posting_time": 1,
-            "posting_date": str(when.date()), "posting_time": str(when.time()),
+            "posting_date": recovery["posting_date"] if recovery else str(when.date()),
+            "posting_time": recovery["posting_time"] if recovery else str(when.time()),
             "remarks": marker + "\n" + saved["reason"],
             "items": [{"item_code": r["item_code"], "warehouse": r["warehouse"], "qty": r["qty"],
                        "valuation_rate": r["new_rate"]} for r in saved["rows"]]})
         entry.check_permission("create")
         entry.check_permission("submit")
-        _refuse_unposted(_unposted(entry))
+        if not recovery:
+            _refuse_unposted(_unposted(entry))
         entry.insert(set_name=name)
         entry.add_comment("Comment", json.dumps({"source": "Inventory dashboard", "reason": saved["reason"],
-            "basis": saved["basis"], "amount": saved["amount"], "rows": saved["rows"]}, default=str))
+            "basis": saved["basis"], "amount": saved["amount"], "rows": saved["rows"],
+            "failed_shift_recovery": recovery}, default=str))
         entry.submit()
         audit.log("Inventory valuation adjusted", pos_profile=profile.name,
             reference_doctype=entry.doctype, reference_name=entry.name,

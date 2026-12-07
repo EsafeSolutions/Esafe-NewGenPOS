@@ -338,7 +338,7 @@ Inventory uses one `InventoryDashboard.vue` inside StockManagerView and the sepa
 | `/register` | `RegisterView.vue`, `AllRegisters.vue`, `RegisterSummary.vue` | Open, monitor, reconcile and close shifts; authorized register directory, cash adjustments, full historical summaries and reviewed bulk closing |
 | `/items` | `StockManagerView.vue`, `ItemsView.vue` | Unified item details/status, inventory/transfers, variants and stock counts; preserves working panels between tabs |
 | `/insights` | `InsightsView.vue` | Per-user permitted reports and scoped dashboards, with a denied state and active-page revocation |
-| `/settings` | `SettingsView.vue`, `UpdatesPanel.vue` | In-POS configuration, permissions-aware setup, numbered release history and manual update review |
+| `/settings` | `SettingsView.vue`, `SellingPricePolicy.vue`, `UpdatesPanel.vue` | Categorized in-POS configuration with a separate Selling group and native below-cost/price-update controls, permissions-aware setup, numbered release history and manual update review |
 | `/printing` | `PrintingView.vue` | Permission-aware Labels, Menu & catalogue, Receipt, Printers and Print jobs workspace; `/labels` redirects to its Labels section |
 | `/count` | Redirect to `/items?section=count` | Legacy count links open the unified manager; `StockCountView.vue` keeps individual/shared reconciliation workflows |
 | `/display` | `CustomerDisplayView.vue`, `CustomerDisplayContent.vue`, `BankTransferCard.vue` | Persistent advert base, full-screen live/membership/receipt foreground, compact bank/notice/QR popups and a read-only preview route, synchronized over terminal-scoped `BroadcastChannel` |
@@ -427,7 +427,7 @@ Inventory uses one `InventoryDashboard.vue` inside StockManagerView and the sepa
 |---|---|
 | `session.py` | Authentication checks, bootstrap, outlet/profile context, active shift access |
 | `dashboard.py` | Read-only mobile dashboard bootstrap: summary permission gate, enabled accessible registers/companies, site date; no new data model |
-| `inventory_dashboard.py` | Inventory balances/costs, generic stock-unit pricing and FX, movement history, bounded manual/percentage previews and idempotent native valuation reconciliation; cost/stock/native permissions and snapshot checks |
+| `inventory_dashboard.py` | Inventory balances/costs, company-scoped last buying rates and purchase provenance, generic stock-unit selling prices and FX, movement history, bounded buying/manual/percentage previews and idempotent current/historical failed-shift valuation reconciliation; cost/stock/native permissions and snapshot checks |
 | `tasks.py` | Outlet-scoped manual task create/edit/status APIs, creator/employee-assignee/manager access, native customer/employee lookup, live cheque and invoice reminder detection; active work is queried separately from recent closed history; no generic DocType permission grants |
 | `catalog.py` | Product catalog, search, stock/availability and price lookup |
 | `print_catalogue.py` | Permission-scoped full catalogue pages, quantity-one pricing/automatic offers, taxes and safe descriptions; read-only |

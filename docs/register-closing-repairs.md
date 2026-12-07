@@ -1,10 +1,12 @@
 # Resolve selling-price and valuation failures in POS
 
-Managers can use **Settings → General → Shift Management → Validate selling price against cost**, or open **Register → failed closing → Resolve price or valuation issue**. The same recovery panel is available on the previous-shift warning, failed ERPNext days, and failed shift history entries.
+Managers can use **Settings → Selling → Selling rules → Allow selling below valuation and buying rate**, or open **Register → failed closing → Resolve price or valuation issue**. The same recovery panel is available on the previous-shift warning, failed ERPNext days, and failed shift history entries.
 
 ## Allow or prevent selling below cost
 
-The checkbox edits ERPNext's native **Selling Settings → Validate selling price for Item against purchase or valuation rate**. It applies to **all companies and outlets on the site**. Changing the checkbox is staged until **Save validation setting** is pressed. The server checks for concurrent changes and records the change in the POS audit log.
+Both controls edit ERPNext's native **Selling Settings → Validate selling price for Item against purchase or valuation rate** for **all companies and outlets on the site**. In Settings, **Allow selling below valuation and buying rate → On** disables native validation; **Off** enables it. Save with **Save selling rule**. The server checks concurrent changes and records the action in the POS audit log.
+
+The failed-closing panel retains the validation-oriented checkbox and **Save validation setting** button:
 
 - **On:** ERPNext enforces its native purchase/valuation price floor.
 - **Off:** ERPNext permits below-cost selling. This does not change existing selling prices, valuations or submitted invoices.
@@ -13,7 +15,7 @@ Access requires POS manager status plus native Selling Settings read/write permi
 
 ## Stop automatic price updates
 
-**Settings → General → Shift Management → Automatic item price updates** controls ERPNext **Stock Settings → Update existing Price List Rate**. Set it **Off** and press **Save price update setting** to stop transaction rates from overwriting standing Item Price rates. Off is recommended when discounts or negotiated sale rates should not become future selling prices. The UI reads the real saved setting and does not change it merely by opening Settings.
+**Settings → Selling → Selling rules → Automatic item price updates** controls ERPNext **Stock Settings → Update existing Price List Rate**. Set it **Off** and press **Save price update setting** to stop transaction rates from overwriting standing Item Price rates. Off is recommended when discounts or negotiated sale rates should not become future selling prices. The UI reads the real saved setting and does not change it merely by opening Settings.
 
 This is separate from below-cost validation. It applies to all companies/outlets and requires manager status plus native Stock Settings read/write access. Saves check concurrent edits, use normal document validation, clear native cache and write the audit log. Other Stock Settings remain unchanged. If **Auto insert Item Price if missing** is on, new missing prices may still be created; a note makes that distinction explicit. Existing overwritten prices are not restored automatically. This change does not change the live site's setting until deployed and explicitly saved.
 

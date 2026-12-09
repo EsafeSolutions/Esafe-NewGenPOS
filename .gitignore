@@ -6,9 +6,14 @@ tags
 node_modules
 __pycache__
 frontend/dist
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+.tmp/
 artifacts/labels/
 artifacts/esafe-printing/
 artifacts/catalogue/
+artifacts/windows-app/
 .vscode
 
 # Internal working documents, never committed to the public repository.

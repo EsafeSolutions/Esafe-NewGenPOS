@@ -320,7 +320,8 @@ const printedOnce = ref(false)
 const isReprint = computed(() => props.reprint || printedOnce.value)
 const mayReprint = computed(() => session.permissions?.can_reprint !== false)
 const nativeConfig = computed(() => props.receipt.printing_defaults || session.settings.esafe_printing || {})
-const useSilent = computed(() => !!nativeConfig.value.silent && !session.offline && !props.receipt.offline)
+const offlinePrinting = () => session.offline || props.receipt.offline || navigator.onLine === false
+const useSilent = computed(() => !!nativeConfig.value.silent && !offlinePrinting())
 
 async function connectManager() {
   printing.value = true
@@ -338,7 +339,7 @@ onMounted(async () => {
       session.notify(t('Cash drawer opening was not confirmed. Automatic receipt printing is paused. Check the drawer before printing manually.'), true)
       return
     } finally { printing.value = false }
-    if (outputActive && !greetingOpen.value && !deleteSaleOpen.value && !printedOnce.value && nativeConfig.value.automatic_receipt && useSilent.value) {
+    if (outputActive && !greetingOpen.value && !deleteSaleOpen.value && !printedOnce.value && nativeConfig.value.automatic_receipt && (useSilent.value || offlinePrinting())) {
       await nextTick()
       await print(false, true)
     }
@@ -349,7 +350,7 @@ onBeforeUnmount(() => { outputActive = false })
 let paymentDrawer
 function openAfterPayment() {
   if (!paymentDrawer) paymentDrawer = cashDrawer.beforeReceipt({ receipt: props.receipt, profile: props.receipt.pos_profile || session.posProfile,
-    user: session.user, offline: session.offline, reprint: props.reprint })
+    user: session.user, offline: offlinePrinting(), reprint: props.reprint })
   return paymentDrawer
 }
 async function print(forceBrowser = false, automatic = false) {
@@ -376,16 +377,18 @@ async function print(forceBrowser = false, automatic = false) {
       if (result) {
         printedOnce.value = !!result.agentJobId || result.state === 'unknown'
         session.notify(t(printStatusMessage(result)), ['failed', 'unknown'].includes(result.state))
+        return
       }
-    } catch (error) { session.notify(error.message, true) }
+      // Connectivity can change while preparing the job. A null result means
+      // nothing was dispatched, so the local browser receipt is safe to use.
+    } catch (error) { session.notify(error.message, true); return }
     finally { printing.value = false }
-    return
   }
   if (forceBrowser && printManager.state.jobs.some((job) => job.reference?.name === props.receipt.name && job.state === 'unknown') &&
       !window.confirm(t('An Esafe print may already have reached the printer. Continue with an additional browser copy?'))) return
   // Asked of the server before anything prints, and kept in the audit log.
   // Offline it cannot be asked: the permission the till holds decides.
-  if (again && !props.receipt.offline && !session.offline) {
+  if (again && !offlinePrinting()) {
     try {
       await call('esafepos.api.printing.allow_reprint', { invoice: props.receipt.name })
     } catch (e) {
@@ -395,7 +398,7 @@ async function print(forceBrowser = false, automatic = false) {
   }
   // Priority: ESC/POS network printer -> the POS Profile's Print Format
   // (ERPNext print view) -> the built-in receipt via the browser dialog.
-  if (!forceBrowser && session.printerConfigured && !props.receipt.offline && !session.offline) {
+  if (!forceBrowser && session.printerConfigured && !offlinePrinting()) {
     printing.value = true
     try {
       await call('esafepos.api.printing.print_receipt', {
@@ -412,8 +415,7 @@ async function print(forceBrowser = false, automatic = false) {
       printing.value = false
     }
   }
-  printedOnce.value = true
-  if (session.printFormat && !props.receipt.offline && !session.offline) {
+  if (!forceBrowser && session.printFormat && !offlinePrinting()) {
     // Use the sale's ACTUAL doctype (POS Invoice or Sales Invoice, per the
     // profile's mode), hardcoding "POS Invoice" broke custom Print Formats in
     // Sales-Invoice mode.
@@ -424,6 +426,7 @@ async function print(forceBrowser = false, automatic = false) {
       `&format=${encodeURIComponent(session.printFormat)}` +
       `&no_letterhead=0&trigger_print=1`
     window.open(url, '_blank')
+    printedOnce.value = true
     return
   }
   printing.value = true
@@ -432,6 +435,7 @@ async function print(forceBrowser = false, automatic = false) {
     const source = document.getElementById('receipt-print')
     const binding = await printManager.binding(props.receipt.pos_profile || session.posProfile).catch(() => ({}))
     await printReceipt(source, receiptLayoutFor(source, binding))
+    printedOnce.value = true
   } catch (e) {
     session.notify(e.message, true)
   } finally {

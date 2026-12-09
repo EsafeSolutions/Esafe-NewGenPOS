@@ -43,13 +43,28 @@ const pinia = createPinia()
 const view = new URLSearchParams(location.search).get('view')
 const session = useSessionStore(pinia)
 session.settings = { receipt_template: 'Retail', receipt_show_payments: 1, receipt_show_unit_price: 1 }
+const offlineAuto = new URLSearchParams(location.search).get('offlineAuto')
+if (offlineAuto) {
+  session.settings.esafe_printing = { silent: true, automatic_receipt: true }
+  session.printFormat = 'Server-only format'
+  receipt.offline = offlineAuto === 'receipt'
+  window.printCalls = 0
+  const append = Node.prototype.appendChild
+  Node.prototype.appendChild = function (child) {
+    const result = append.call(this, child)
+    if (child instanceof HTMLIFrameElement) child.contentWindow.print = () => { window.printCalls++ }
+    return result
+  }
+  if (offlineAuto === 'navigator') Object.defineProperty(navigator, 'onLine', { get: () => false })
+}
 session.offline = !view
+if (offlineAuto) session.offline = offlineAuto === 'session'
 session.company = 'Weerakoon Agro'
 session.posProfile = 'Sales-01'
 const router = createRouter({ history: createMemoryHistory(),
   routes: [{ path: '/', component: CustomersView }, { path: '/history', component: HistoryView }] })
 createApp({ render: () => view === 'customers' ? h(CustomersView) : view === 'history' ? h(HistoryView)
-  : h(ReceiptModal, { receipt, onUpdated: (updated) => Object.assign(receipt, updated) }) }).use(pinia).use(router).mount('#app')
+  : h(ReceiptModal, { receipt, autoPrint: !!offlineAuto, onUpdated: (updated) => Object.assign(receipt, updated) }) }).use(pinia).use(router).mount('#app')
 window.enableWalkIn = () => {
   session.offline = false
   receipt.walk_in_code = 'W-0123456789ABCDEF'
@@ -86,6 +101,18 @@ try {
   })
   const errors = []
   page.on('pageerror', (error) => { errors.push(error.message); console.error(error.message) })
+  for (const mode of ['session', 'receipt', 'navigator']) {
+    const requests = []
+    const offlinePage = await browser.newPage()
+    await offlinePage.route('https://fonts.googleapis.com/**', route => route.abort())
+    await offlinePage.route('**/api/method/**', route => { requests.push(route.request().url()); return route.abort() })
+    await offlinePage.goto(`http://127.0.0.1:${server.httpServer.address().port}/receipt-check.html?offlineAuto=${mode}`)
+    await offlinePage.waitForFunction(() => window.printCalls === 1)
+    assert.equal(await offlinePage.locator('#receipt-print-frame').count(), 1, `${mode}: prepare a local receipt`)
+    assert.deepEqual(requests, [], `${mode}: offline printing must not request server output or authorization`)
+    console.log(`PASS ${mode}: automatic offline receipt uses browser printing without server requests`)
+    await offlinePage.close()
+  }
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/receipt-check.html`, { waitUntil: 'domcontentloaded', timeout:60000 })
   await page.waitForFunction(() => window.ready)
   let shortHeight = 0
@@ -307,6 +334,9 @@ try {
   await page.locator('#receipt-print').getByText('0770000001', { exact: true }).waitFor()
   console.log('PASS linking an existing customer and creating a phone-only customer from a receipt')
   assert.deepEqual(errors, [], 'Receipt must render without browser errors')
+} catch (error) {
+  console.error(error)
+  process.exitCode = 1
 } finally {
   await browser.close()
   await server.close()

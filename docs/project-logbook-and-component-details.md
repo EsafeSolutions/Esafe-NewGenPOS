@@ -17,6 +17,7 @@ EsafePOS is a browser-based point-of-sale application for ERPNext and Frappe. It
 |---|---|
 | Server | Python, Frappe whitelisted APIs, ERPNext document APIs |
 | Client | Vue 3, Vue Router hash routes, Pinia, Vite |
+| Windows client | Rust/Tauri connection launcher in `desktop/`, opening the existing `/pos` in a persistent, origin-isolated WebView2 profile; local SQLite stores connection preferences only |
 | Persistent business data | ERPNext invoices and stock/accounting documents plus EsafePOS DocTypes |
 | Local/offline data | IndexedDB `esafepos`; service worker where supported; `esafepos-printing` stores workstation roles/intents, and the SDK owns its separate browser identity database. `EsafePOS Device` backs up outlet-scoped display/printer preferences; replicated browser identity and manager recovery reconnect them |
 | Supported framework line | Frappe / ERPNext 13 through 16; Python syntax remains compatible with 3.7 |
@@ -26,6 +27,10 @@ EsafePOS is a browser-based point-of-sale application for ERPNext and Frappe. It
 ## 2. Product features
 
 ### Unreleased
+
+- **2026-12-08 — Automatic offline receipt printing:** When automatic receipts are enabled, locally queued sales and disconnected tills now open the built-in browser print dialog. Browser connectivity is checked before selecting server print formats, native printing or automatic drawer authorization. A native preparation that returns without dispatch falls through to browser printing; failed browser preparation no longer consumes the first-print allowance, and explicit browser printing bypasses server Print Formats. Silent native authorization and uncertain-job duplicate protections remain. Affected: ReceiptModal, printing entry point and regenerated POS assets; no schema change. Verification: production build, receipt browser regressions including offline session/receipt/browser connectivity cases with no server requests, and whitespace check. Physical printer output remains unverified.
+
+- **2026-12-08 — Connected Windows POS application:** Added a Rust/Tauri Windows client and Vue connection workspace with saved HTTPS EsafePOS sites, read-only asset checks, architecture diagram, direct ERPNext sign-in, same-origin document/display popups and separate desktop/POS update guidance. Each site has an isolated persistent WebView2 profile; `desktop.sqlite3` stores connection names/origins only, while existing IndexedDB sales queues, cached shells and server-side submission identifiers retain their established behaviour. The real `/pos` supplies every current feature, using the same ERPNext records as the browser; this does not introduce standalone ERP accounting or a SQLite sales engine. Remote windows have no native capabilities, caller checks guard native commands, saved sites cannot be retargeted, and signed desktop installation requires POS/display windows to close. Added an NSIS per-user build with offline WebView2 runtime packaging, locked dependencies, Windows CI and [architecture/setup/limits](windows-app.md). Verification: four Rust tests, desktop/mobile Vue workflow checks and screenshots, actual Windows/WebView2 startup, SQLite save/restart, native URL validation, live public asset/login checks and remote native-command denial; startup without an updater and disabled-state issues found by testing were fixed. Live transaction, offline reboot/sync and physical printer qualification remain deployment checks. No ERPNext schema or frontend POS bundle change.
 
 - **2026-12-08 — Continue trading while earlier posting is repaired:** Promoted manager release into the Sell opening prompt and Register closing result as **Continue with a new shift → Allow next shift** (reason recorded), followed by the normal fresh opening float. `PendingShiftNotice.vue` gives cashiers a calm saved/pending status; technical errors, repair reports and wider validation controls are lazy-loaded only inside collapsed manager details. Existing saved sales/counts remain on the old Closing session. Fixed the actual admission gap: the API and POS Register Session validator now share a guard that checks live Open sessions first and excludes `force_shift_released` Closing sessions, so release works on ERPNext 16 without bypassing an existing live drawer. Native outlet-free checks still apply. Release is manager/capability/native-document permission checked, serialized with consolidation, permitted only for a saved Failed/Queued/Pending close, audited, and queues one further posting attempt after commit. Existing automatic retry limits still apply; stock/cost/account issues need manager repairs rather than being silently ignored. Status polling now includes release/blocking flags, and pending selection prioritizes unreleased recent closes. Uses the existing release field, with no new schema; installations missing that previously added field still need migration. Verification: 71 release/register/closing repair/report/diagnostic Python tests; new simulated opening-prompt release/new-shift flow with retained old error and reason/manager gates; existing register browser checks; desktop/mobile screenshots under `docs/screenshots/next-shift/`; production builds. Live ERPNext opening/consolidation after release remains an integration check.
 
@@ -429,6 +434,17 @@ Inventory uses one `InventoryDashboard.vue` inside StockManagerView and the sepa
 | `format.js` | Currency, date/time, number, and display formatting |
 | `theme.js`, `i18n.js`, `messages.js`, `locales/` | Theme selection, locale/RTL initialization, translations |
 | `help/content.js` | Screen-level help and tour content |
+
+### 4.4 Windows desktop workspace
+
+| Component | Responsibility |
+|---|---|
+| `desktop/src/App.vue`, `ArchitectureDiagram.vue` | Saved-server setup, public-asset connection checks, opening the full POS, architecture explanation and separate desktop/POS update controls |
+| `desktop/src-tauri/src/main.rs` | Native command caller checks, isolated persistent POS windows, same-origin document/display popups and optional signed updater lifecycle |
+| `desktop/src-tauri/src/connections.rs` | Canonical HTTPS origin validation, stable site identity and additive local SQLite connection preferences; no business records |
+| `desktop/src-tauri/tauri.conf.json`, Windows CI | Per-user NSIS packaging, offline WebView2 runtime, launcher-only native capabilities and reproducible installer builds |
+
+The desktop opens the existing server `/pos`; its offline business storage remains the existing IndexedDB queue and service-worker shell in a per-site WebView2 profile. [Windows architecture and operating limits](windows-app.md).
 
 ## 5. Backend modules and API domains
 

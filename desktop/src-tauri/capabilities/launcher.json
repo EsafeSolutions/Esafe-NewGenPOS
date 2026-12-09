@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "launcher",
+  "description": "Only the bundled connection screen can access native desktop functions. Remote POS windows have no native permissions.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

@@ -31,7 +31,7 @@ export function nativeReceipt(receipt, source, options = {}) {
 }
 async function prepareReceipt(receipt, source, { reprint = false, automatic = false } = {}) {
   const session = useSessionStore(), config = receipt.printing_defaults || session.settings.esafe_printing || {}, profile = receipt.pos_profile || session.posProfile
-  if (!config.silent || session.offline || receipt.offline) return null
+  if (!config.silent || session.offline || receipt.offline || navigator.onLine === false) return null
   const key = reprint ? crypto.randomUUID() : `receipt:${receipt.doctype || session.invoiceMode}:${receipt.name}:original`
   let format = config.receipt_output || 'html', data, dimensions
   if (format === 'html') { const binding = await printManager.binding(profile); dimensions = await receiptPdf(source, receiptLayoutFor(source, binding)); data = dimensions.data; format = 'pdf' }

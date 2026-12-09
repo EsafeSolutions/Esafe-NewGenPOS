@@ -1,5 +1,7 @@
 # ESAFE POS for ERPNext / Frappe
 
+**Windows application:** [Architecture, installer build, ERPNext connection and offline limits](docs/windows-app.md). The connected desktop client opens this same POS and shares its ERPNext records.
+
 > 📘 **[Full user guide & documentation → docs/user-guide.md](docs/user-guide.md)**
 > (setup, every feature in detail, settings reference, troubleshooting, changelog,
 > kept up to date with every release)

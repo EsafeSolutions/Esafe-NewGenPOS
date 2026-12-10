@@ -2,14 +2,9 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { fixture as dashboardFixture } from './dashboard-fixture.mjs'
 
 const root = resolve('../esafepos/public/pos')
-const fixture = {
-  from_date: '2026-12-07', to_date: '2026-12-07', currency: 'LKR', by: 'hour',
-  totals: { total: 12480, sales: 24, returns: 1, sales_total: 12960, returns_total: -480, average_sale: 540, items_sold: 126 },
-  series: [500, 900, 1400, 2100, 1700, 1900, 1600, 2380].map((total, i) => ({ key: String(i + 9).padStart(2, '0'), total })),
-  payments: [{ mode_of_payment: 'Cash', amount: 6240 }, { mode_of_payment: 'Card', amount: 4992 }, { mode_of_payment: 'Bank transfer', amount: 1248 }],
-}
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost')
   try {
@@ -19,8 +14,8 @@ const server = createServer(async (req, res) => {
       if (referer.searchParams.has('denied')) { res.writeHead(403); res.end('{}'); return }
       if (referer.searchParams.has('expired')) { res.writeHead(401); res.end('{}'); return }
       const data = url.pathname.endsWith('dashboard.bootstrap')
-        ? { today: '2026-12-07', companies: ['ESAFE Retail Stores'], profiles: [{ name: 'Main register', company: 'ESAFE Retail Stores' }] }
-        : { ...fixture, from_date: url.searchParams.get('from_date'), to_date: url.searchParams.get('to_date'), ...(referer.searchParams.has('empty') ? { series: [], payments: [], totals: {} } : {}) }
+        ? { today: '2026-12-10', companies: ['ESAFE Retail Stores'], profiles: [{ name: 'Main register', company: 'ESAFE Retail Stores', warehouse: 'Main store' }], access: { quick: true, buying: true, selling: true, stock: true, accounting: true, profit: true } }
+        : dashboardFixture(url.searchParams, referer.searchParams.has('empty'))
       res.end(JSON.stringify({ message: data })); return
     }
     if (url.pathname === '/mobile') {

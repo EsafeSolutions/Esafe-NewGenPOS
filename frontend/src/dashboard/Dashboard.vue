@@ -1,107 +1,103 @@
 <template>
-  <div class="dashboard">
-    <header><a href="/dashboard">ESAFE Dashboard</a><button class="refresh" aria-label="Refresh dashboard" :disabled="loading" @click="load">↻</button></header>
-    <main>
-      <h1>Sales overview</h1>
-      <p class="intro">Your business, at a glance.</p>
-      <form v-if="config" @submit.prevent="load">
-        <label class="sr-only" for="scope">Company or register</label>
-        <select id="scope" v-model="scope" :disabled="loading" @change="load">
-          <optgroup label="All accessible registers in company"><option v-for="c in config.companies" :key="c" :value="'company:' + c">{{ c }} · all registers</option></optgroup>
-          <optgroup label="One register"><option v-for="p in config.profiles" :key="p.name" :value="'profile:' + p.name">{{ p.name }}</option></optgroup>
-        </select>
-        <div class="periods" role="group" aria-label="Report period"><button v-for="p in periods" :key="p.key" :aria-pressed="period === p.key" :disabled="loading" @click="period = p.key; load()" type="button">{{ p.label }}</button></div>
-      </form>
-      <div v-if="loading" role="status" class="notice">Loading sales overview…</div>
-      <div v-if="error" role="alert" class="notice error"><p>{{ error }}</p><a v-if="signIn" href="/login?redirect-to=/dashboard">Sign in</a><button v-else @click="load">Try again</button></div>
-      <template v-if="report && !loading && !error">
-        <p class="updated">{{ report.from_date }}<template v-if="report.from_date !== report.to_date"> – {{ report.to_date }}</template> · Updated {{ updated }}</p>
-        <section class="total" aria-label="Total sales"><span>Total sales · {{ report.currency }}</span><strong>{{ money(report.totals.total) }}</strong><small>Including tax, after returns</small></section>
-        <div class="metrics">
-          <section><span>Sales · {{ report.totals.sales }} receipts</span><strong>{{ money(report.totals.sales_total) }}</strong></section>
-          <section><span>Returns · {{ report.totals.returns }} receipts</span><strong>{{ money(report.totals.returns_total) }}</strong></section>
-          <section><span>Average sale</span><strong>{{ money(report.totals.average_sale) }}</strong></section>
-          <section><span>Items sold, net</span><strong>{{ number(report.totals.items_sold) }}</strong></section>
+  <div class="dashboard-app">
+    <button class="skip-link" @click="mainElement?.focus()">Skip to dashboard</button>
+    <header class="app-header">
+      <a href="/dashboard" class="brand"><span class="brand-mark">E</span><span>ESAFE <span class="brand-light">Dashboard</span></span></a>
+      <button class="icon-button" aria-label="Refresh dashboard" :disabled="loading" @click="load()"><Icon name="refresh" :size="23" /></button>
+    </header>
+    <main id="dashboard-main" ref="mainElement" tabindex="-1" :aria-busy="loading">
+      <div v-if="insight" class="detail-heading"><button class="back-button" @click="back"><Icon name="return" :size="22" /><span>Back</span></button><button class="text-button" @click="openGuide(insight.startsWith('cheques') ? 'cheques' : 'expand')"><Icon name="help" /> Help</button></div>
+      <form v-if="config" class="filters" aria-label="Dashboard filters" @submit.prevent="apply">
+        <div class="scope-row" data-tour="scope"><label class="scope-select"><span class="sr-only">Company or register</span><Icon name="store" :size="18" /><select v-model="filters.scope" @change="filters.party = ''; filters.warehouse = ''; apply()"><optgroup label="Whole company · POS and ERP"><option v-for="c in config.companies" :key="c" :value="'company:' + c">{{ c }}</option></optgroup><optgroup label="One register"><option v-for="p in config.profiles" :key="p.name" :value="'profile:' + p.name">{{ p.name }}</option></optgroup></select></label><span class="live-state" :class="{ stale: error || loading }"><i />{{ error ? 'Unavailable' : loading ? 'Updating' : 'Live' }}</span></div>
+        <div class="date-row" data-tour="dates"><label><span class="sr-only">Report period</span><select v-model="filters.period" @change="filters.period !== 'custom' && apply()"><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="week">Last 7 days</option><option value="month">This month</option><option value="custom">Custom dates</option></select></label><button type="button" class="date-caption" @click="filters.period = 'custom'">{{ filters.from_date }}<template v-if="filters.to_date !== filters.from_date"> — {{ filters.to_date }}</template><Icon name="chevron-down" :size="14" /></button></div>
+        <div v-if="filters.period === 'custom'" class="custom-dates"><label>From<input v-model="filters.from_date" type="date" required /></label><label>To<input v-model="filters.to_date" type="date" required /></label><button class="primary-button">Apply dates</button></div>
+        <div v-if="!insight" class="section-switches" aria-label="Dashboard sections" data-tour="sections"><button v-for="s in visibleSections" :key="s.key" type="button" :aria-current="section === s.key ? 'page' : undefined" @click="changeSection(s.key)"><Icon :name="s.icon" :size="20" /><span>{{ s.label }}</span></button></div>
+        <div v-if="!insight && section !== 'stock'" class="source-switches" role="group" aria-label="Transaction source"><button v-for="s in [{ key: 'all', label: 'All POS + ERP' }, { key: 'pos', label: 'POS' }, { key: 'erp', label: 'ERP' }]" :key="s.key" type="button" :aria-pressed="filters.source === s.key" @click="filters.source = s.key; apply()">{{ s.label }}</button></div>
+        <div v-if="insight || showSearch || section === 'stock'" class="detail-filters">
+          <label v-if="!isStockInsight && !['cash', 'bank', 'entries'].includes(insight)">Source<select v-model="filters.source"><option value="all">All POS + ERP</option><option value="pos">POS</option><option value="erp">ERP</option></select></label>
+          <label v-if="!isStockInsight">{{ partyLabel }}<input v-model="filters.party" :list="'dashboard-parties'" :placeholder="'All ' + partyLabel.toLowerCase()" /><datalist id="dashboard-parties"><option v-for="p in data?.parties || []" :key="p" :value="p" /></datalist></label>
+          <label v-if="section === 'stock' || isStockInsight">Warehouse<select v-model="filters.warehouse"><option value="">All accessible warehouses</option><option v-for="wh in data?.warehouses || []" :key="wh">{{ wh }}</option></select></label>
+          <label v-if="section === 'accounting' && ['cash', 'bank', 'entries'].includes(insight)">Account<select v-model="filters.account"><option value="">All accessible accounts</option><option v-for="account in data?.accounts || []" :key="account">{{ account }}</option></select></label>
+          <label v-if="isCheque">Filter dates by<select v-model="filters.date_type"><option value="cheque_date">Cheque date</option><option :value="insight === 'cheques_given' ? 'issued_date' : 'received_date'">{{ insight === 'cheques_given' ? 'Issued date' : 'Received date' }}</option><option value="clearance_date">Cleared date</option></select></label>
+          <label v-if="isCheque">Cheque timing<select v-model="filters.due"><option value="">All dates</option><option value="today">Due today</option><option value="upcoming">Upcoming</option><option value="past">Past date</option></select></label>
+          <label v-if="!isStockInsight">Status<select v-model="filters.status"><option value="">All statuses</option><option v-for="s in statusOptions" :key="s">{{ s }}</option></select></label>
+          <label class="search-field">Search<input ref="searchInput" v-model="filters.search" type="search" placeholder="Search this insight" /></label>
+          <button class="primary-button" :disabled="loading">Apply filters</button>
+          <button type="button" class="secondary-button" @click="resetFilters">Clear filters</button>
         </div>
-        <section class="activity"><h2>Sales activity</h2><p v-if="!report.series.length" class="empty">No sales in this period.</p>
-          <div v-else class="chart" role="img" :aria-label="chartLabel"><div v-for="s in report.series" :key="s.key" class="column"><div class="bar-space"><div class="bar" :class="{ negative: s.total < 0 }" :style="{ height: Math.max(2, Math.abs(s.total) / maximum * 100) + '%' }" :title="`${s.key}: ${money(s.total)}`"></div></div><span>{{ report.by === 'hour' ? s.key + ':00' : s.key.slice(5) }}</span></div></div>
-          <details v-if="report.series.length"><summary>View activity figures</summary><table><caption class="sr-only">Sales activity in {{ report.currency }}</caption><thead><tr><th scope="col">{{ report.by === 'hour' ? 'Hour' : 'Date' }}</th><th scope="col">Total sales</th></tr></thead><tbody><tr v-for="s in report.series" :key="s.key"><th scope="row">{{ s.key }}</th><td>{{ money(s.total) }}</td></tr></tbody></table></details>
-        </section>
-        <section class="payments"><h2>Payment methods</h2><p v-if="!report.payments.length" class="empty">No payments in this period.</p><div v-for="p in report.payments" :key="p.mode_of_payment" class="payment"><span>{{ p.mode_of_payment }}</span><strong>{{ money(p.amount) }}</strong></div><small>Amounts in {{ report.currency }}, after change.</small></section>
+      </form>
+      <div class="page-title"><h1 tabindex="-1">{{ insight ? data?.detail?.title || insightTitle : title }}</h1><button class="text-button" aria-label="Help for this page" @click="openGuide(section)"><Icon name="help" /> <span class="help-label">Help</span></button></div>
+      <p v-if="updated && !loading && !error" class="updated">Updated {{ updated }} · {{ data?.currency }}<span v-if="insight && data?.detail"> · {{ data.detail.total }} records</span></p>
+      <div v-if="loading" class="notice loading-notice" role="status"><span class="loading-dot" /> Loading current insights…</div>
+      <div v-if="error" role="alert" class="notice error-notice"><strong>{{ error }}</strong><a v-if="expired" href="/login?redirect-to=/dashboard">Sign in</a><button v-else class="text-button" @click="load()">Try again</button></div>
+      <template v-if="data && !error">
+        <template v-if="data.detail">
+          <section class="insight-panel detail-summary" :class="data.detail.tone"><span>{{ data.detail.title }}</span><strong class="metric-value">{{ valueText(data.detail, data.currency) }}</strong><p class="panel-note">{{ data.detail.note }}</p></section>
+          <ReportChart v-if="data.detail.chart" :rows="data.detail.rows" :currency="data.currency" :title="data.detail.title" />
+          <ReportChart v-else-if="data.detail.series?.length" :rows="data.detail.series" :currency="data.currency" :title="data.detail.title" />
+          <div v-if="isCheque && data.detail.cheque_totals?.length" class="cheque-totals"><section v-for="s in data.detail.cheque_totals" :key="s.label + s.currency" class="insight-panel"><span>{{ s.label }}</span><strong>{{ money(s.amount, s.currency) }}</strong><button class="text-button" :aria-label="`Expand ${s.label} cheques`" @click="filters.status = s.label; apply()">Expand <Icon name="detail" :size="13" /></button></section></div>
+          <div v-if="data.detail.total" class="records-table"><table><caption class="sr-only">{{ data.detail.title }} filtered records</caption><thead><tr><th v-for="c in data.detail.columns" :key="c[0]" scope="col">{{ c[1] }}</th></tr></thead><tbody><tr v-for="(row, i) in data.detail.rows" :key="i"><td v-for="c in data.detail.columns" :key="c[0]" :data-label="c[1]"><a v-if="c[0] === 'name' && documentLink(row)" :href="documentLink(row)" target="_blank" rel="noopener" title="Open original record in ERP">{{ row.name }}</a><template v-else>{{ cellText(c[0], row[c[0]], data.currency, row) }}</template></td></tr></tbody></table></div>
+          <p v-else class="empty-state large-empty">No records match these filters. Try another date range or clear your filters.</p>
+          <div class="pagination"><span>Showing {{ data.detail.rows.length ? 1 : 0 }}–{{ data.detail.rows.length }} of {{ data.detail.total }}</span><button v-if="data.detail.has_more" class="secondary-button" :disabled="loading" @click="load(true)">Load more</button></div>
+        </template>
+        <template v-else>
+          <div class="metric-grid"><InsightPanel v-for="p in metricPanels" :key="p.key" :panel="p" :currency="data.currency" metric @expand="expand" /></div>
+          <div class="insight-grid"><InsightPanel v-for="p in listPanels" :key="p.key" :panel="p" :currency="data.currency" @expand="expand" /></div>
+          <p v-if="!data.panels.length" class="empty-state">No insights are available for your current access.</p>
+        </template>
+        <p v-for="n in data.notices" :key="n" class="data-notice"><Icon name="help" :size="15" />{{ n }}</p>
       </template>
-      <section class="install" v-if="!standalone"><button class="primary" @click="install">↓ &nbsp; Install dashboard</button><div v-if="installHelp" class="notice" role="status">{{ installHelp }}</div></section>
-      <footer><a href="/pos">Open POS</a><span>Online reports · ESAFE POS</span></footer>
+      <button class="learn-button" @click="openGuide(section)"><Icon name="folder-open" :size="20" /> Learn how to use this dashboard</button>
     </main>
+    <nav class="bottom-nav" aria-label="App navigation"><button :class="{ selected: section === 'quick' && !insight && !moreOpen }" @click="home"><Icon name="store" :size="24" /><span>Home</span></button><button :class="{ selected: showSearch }" @click="search"><Icon name="search" :size="24" /><span>Search</span></button><a href="/pos"><Icon name="monitor" :size="24" /><span>POS</span></a><button :class="{ selected: moreOpen }" @click="moreOpen = true"><Icon name="menu" :size="24" /><span>More</span></button></nav>
+    <dialog ref="moreDialog" class="app-dialog" @close="moreOpen = false" @click="closeOnBackdrop($event, moreDialog)"><div class="dialog-heading"><h2>More</h2><button class="icon-button" aria-label="Close More" @click="moreOpen = false"><Icon name="close" :size="22" /></button></div><button class="menu-row" @click="moreOpen = false; openGuide(section)"><Icon name="help" />Learn how to use this dashboard</button><button class="menu-row" @click="moreOpen = false; tourStep = 0; openGuide(section)"><Icon name="detail" />Start guided tour</button><button v-if="!standalone" class="menu-row" @click="install"><Icon name="download" />Install dashboard</button><button class="menu-row" @click="moreOpen = false; load()"><Icon name="refresh" />Refresh insights</button><a class="menu-row" href="/pos#/settings"><Icon name="settings" />POS settings</a><a class="menu-row" href="/inventory-dashboard"><Icon name="grid" />Inventory adjustment tools</a><p v-if="installHelp" role="status" class="notice">{{ installHelp }}</p><p class="panel-note">Online insights · no transaction changes are made here.</p></dialog>
+    <dialog ref="guideDialog" class="app-dialog guide-dialog" @close="guideOpen = false; tourStep = -1" @click="closeOnBackdrop($event, guideDialog)"><div class="dialog-heading"><h2>{{ tourStep >= 0 ? 'Dashboard walkthrough' : 'Learn how to use this dashboard' }}</h2><button class="icon-button" aria-label="Close guide" @click="guideOpen = false; tourStep = -1"><Icon name="close" :size="22" /></button></div><template v-if="tourStep >= 0"><p class="updated">Step {{ tourStep + 1 }} of {{ tour.length }}</p><h3>{{ tour[tourStep][0] }}</h3><p>{{ tour[tourStep][1] }}</p><div class="tour-actions"><button class="text-button" @click="tourStep = -1">Skip tour</button><button class="primary-button" @click="tourStep === tour.length - 1 ? tourStep = -1 : tourStep++">{{ tourStep === tour.length - 1 ? 'Finish' : 'Next' }}</button></div></template><template v-else><nav class="guide-topics" aria-label="Guide topics"><button v-for="(g, key) in guides" :key="key" :aria-pressed="guideTopic === key" @click="guideTopic = key">{{ g.title }}</button></nav><h3>{{ guides[guideTopic].title }}</h3><p>{{ guides[guideTopic].text }}</p><button class="primary-button" @click="tourStep = 0">Start guided tour</button></template></dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import Icon from '../components/Icon.vue'
+import InsightPanel from './InsightPanel.vue'
+import ReportChart from './ReportChart.vue'
+import { cellText, money, valueText } from './format'
+import { guides, tour } from './guides'
+import { useDashboard } from './useDashboard'
+import './dashboard.css'
 
-const config = ref(null), scope = ref(''), period = ref('today'), report = ref(null)
-const loading = ref(false), error = ref(''), signIn = ref(false), updated = ref(''), installHelp = ref('')
-const standalone = ref(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true)
-const periods = [{ key: 'today', label: 'Today' }, { key: 'week', label: '7 days' }, { key: 'month', label: 'Month' }]
-let promptEvent = null, controller = null
-const number = value => Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })
-const money = value => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const maximum = computed(() => Math.max(1, ...report.value.series.map(s => Math.abs(s.total))))
-const chartLabel = computed(() => `Sales activity in ${report.value.currency}. ${report.value.series.map(s => `${s.key}: ${money(s.total)}`).join('; ')}`)
-
-async function get(method, params = {}) {
-  const response = await fetch(`/api/method/esafepos.api.${method}?${new URLSearchParams(params)}`, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
-  if (response.status === 401 || response.status === 403) {
-    signIn.value = response.status === 401
-    throw new Error(signIn.value ? 'Your session has expired. Sign in to view the dashboard.' : 'Your account cannot view these sales reports. Ask a manager to review your report access.')
-  }
-  if (!response.ok) throw new Error('The server could not load this report. Please try again.')
-  const result = await response.json()
-  if (result.exc || !result.message) throw new Error('The server did not return a sales report.')
-  return result.message
+const { config, data, loading, error, updated, expired, filters, section, insight, title, visibleSections, load, apply, changeSection, expand, back } = useDashboard()
+const metricKeys = { quick: ['sales', 'returns', 'net_sales', 'items_sold'], buying: ['purchases', 'purchase_returns', 'net_purchases', 'payable'], selling: ['sales', 'returns', 'discounts', 'net_sales'], stock: ['available', 'out_of_stock', 'low_stock', 'valuation'], accounting: ['receivable', 'payable', 'cash', 'bank'] }
+const metricPanels = computed(() => (metricKeys[section.value] || []).map(key => data.value?.panels?.find(p => p.key === key)).filter(Boolean))
+const listPanels = computed(() => {
+  const preferred = section.value === 'quick' ? ['payments', 'sales_trend', 'available', 'out_of_stock', 'items_returned'] : section.value === 'stock' ? ['available', 'out_of_stock', 'movements', 'items_sold', 'items_returned'] : section.value === 'accounting' ? ['cash', 'bank', 'receivable', 'payable', 'cheques_received', 'cheques_given', 'collections', 'supplier_payments', 'entries'] : []
+  const panels = preferred.length ? data.value?.panels || [] : (data.value?.panels || []).filter(p => !metricKeys[section.value]?.includes(p.key))
+  return preferred.length ? preferred.map(k => panels.find(p => p.key === k)).filter(Boolean) : panels
+})
+const insightTitle = computed(() => String(insight.value).replaceAll('_', ' '))
+const isCheque = computed(() => insight.value.startsWith('cheques_'))
+const isStockInsight = computed(() => (section.value === 'stock' && !insight.value) || ['available', 'out_of_stock', 'low_stock', 'valuation', 'movements'].includes(insight.value))
+const partyLabel = computed(() => section.value === 'buying' || insight.value === 'cheques_given' || insight.value === 'payable' ? 'Suppliers' : section.value === 'accounting' ? 'Customer / supplier' : 'Customers')
+const statusOptions = computed(() => isCheque.value ? ['Received', 'Deposited', 'Awaiting clearance', 'Cleared', 'Bounced', 'Returned', 'Cancelled', 'Returned / cancelled', 'Clearance not recorded'] : data.value?.statuses || [])
+const mainElement = ref(null), showSearch = ref(false), searchInput = ref(null), moreOpen = ref(false), moreDialog = ref(null), guideOpen = ref(false), guideDialog = ref(null), guideTopic = ref('quick'), tourStep = ref(-1)
+const standalone = ref(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true), installHelp = ref('')
+let promptEvent
+function openGuide(key) { guideTopic.value = guides[key] ? key : section.value; guideOpen.value = true }
+function closeOnBackdrop(event, dialog) { if (event.target === dialog) dialog.close() }
+function documentLink(row) {
+  const route = { 'Purchase Invoice': 'purchase-invoice', 'Sales Invoice': 'sales-invoice', 'POS Invoice': 'pos-invoice', 'Payment Entry': 'payment-entry', 'Journal Entry': 'journal-entry' }[row.doctype]
+  return route && row.name ? `/app/${route}/${encodeURIComponent(row.name)}` : ''
 }
-
-async function load() {
-  if (loading.value) return
-  loading.value = true; error.value = ''; report.value = null; signIn.value = false
-  controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 20000)
-  try {
-    // Refresh site date and permissions every time; never use the phone's date.
-    config.value = await get('dashboard.bootstrap')
-    const scopes = [...config.value.companies.map(c => 'company:' + c), ...config.value.profiles.map(p => 'profile:' + p.name)]
-    if (!scopes.includes(scope.value)) scope.value = scopes[0] || ''
-    if (!scope.value) throw new Error('There are no accessible registers. Ask a manager to assign report access.')
-    const end = config.value.today
-    const date = new Date(end + 'T00:00:00Z')
-    if (period.value === 'week') date.setUTCDate(date.getUTCDate() - 6)
-    if (period.value === 'month') date.setUTCDate(1)
-    const company = scope.value.startsWith('company:')
-    report.value = await get('reports.sales_summary', { from_date: date.toISOString().slice(0, 10), to_date: end, [company ? 'company' : 'pos_profile']: scope.value.slice(8) })
-    updated.value = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  } catch (e) {
-    error.value = navigator.onLine === false ? 'You are offline. Connect to load current sales reports.' : e.name === 'AbortError' ? 'The server took too long to respond. Please try again.' : e.message
-  } finally { clearTimeout(timeout); loading.value = false }
-}
+watch(moreOpen, value => value ? moreDialog.value?.showModal() : moreDialog.value?.close())
+watch(guideOpen, value => value ? guideDialog.value?.showModal() : guideDialog.value?.close())
+function resetFilters() { Object.assign(filters, { party: '', search: '', warehouse: '', account: '', source: 'all', status: '', due: '', date_type: 'cheque_date' }); apply() }
+function home() { moreOpen.value = false; showSearch.value = false; changeSection(visibleSections.value.find(s => s.key === 'quick')?.key || visibleSections.value[0]?.key || 'quick') }
+async function search() { moreOpen.value = false; showSearch.value = true; await nextTick(); searchInput.value?.focus(); searchInput.value?.scrollIntoView({ block: 'center' }) }
 function captureInstall(event) { event.preventDefault(); promptEvent = event }
 function installed() { standalone.value = true; promptEvent = null }
 async function install() {
-  if (promptEvent) {
-    const event = promptEvent; promptEvent = null
-    try { await event.prompt(); await event.userChoice } catch { installHelp.value = 'Open your browser menu and choose Install app or Add to Home Screen.' }
-  } else {
-    installHelp.value = /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'In Safari, tap Share, then Add to Home Screen and Add.' : 'Open your browser menu and choose Install app or Add to Home Screen. Installation requires HTTPS and a supported browser.'
-  }
+  if (promptEvent) { const event = promptEvent; promptEvent = null; try { await event.prompt(); await event.userChoice; return } catch { /* Show platform instructions. */ } }
+  installHelp.value = /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'In Safari, tap Share, then Add to Home Screen and Add.' : 'Open your browser menu and choose Install app or Add to Home Screen. HTTPS and a supported browser are required.'
 }
-onMounted(() => {
-  window.addEventListener('beforeinstallprompt', captureInstall)
-  window.addEventListener('appinstalled', installed)
-  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/dashboard-sw.js', { scope: '/dashboard', updateViaCache: 'none' }).catch(() => {})
-  load()
-})
-onUnmounted(() => { controller?.abort(); window.removeEventListener('beforeinstallprompt', captureInstall); window.removeEventListener('appinstalled', installed) })
+onMounted(() => { window.addEventListener('beforeinstallprompt', captureInstall); window.addEventListener('appinstalled', installed); if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/dashboard-sw.js', { scope: '/dashboard', updateViaCache: 'none' }).catch(() => {}) })
+onUnmounted(() => { window.removeEventListener('beforeinstallprompt', captureInstall); window.removeEventListener('appinstalled', installed) })
 </script>
-
-<style>
-:root{--text:#10254b;--muted:#68778d;--border:#dfe8eb;--surface:#fff;--blue:#154f8d;--radius:10px;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text);background:var(--surface);font-synthesis:none}
-*{box-sizing:border-box}body{margin:0}button,select{font:inherit;color:inherit}button,a,select{-webkit-tap-highlight-color:transparent}button{cursor:pointer;transition:background .14s ease}button:disabled{opacity:.5;cursor:wait}button:hover:not(:disabled){background:#edf2f3}button:active:not(:disabled){transform:translateY(1px)}:focus-visible{outline:3px solid #13a795;outline-offset:3px}a{color:var(--blue)}.dashboard{max-width:960px;margin:auto;padding:0 24px}header{display:flex;align-items:center;justify-content:space-between;min-height:80px;border-bottom:1px solid var(--border)}header a{font-weight:750;text-decoration:none;color:var(--text);font-size:20px;letter-spacing:-.7px}.refresh{border:0;background:transparent;font-size:34px;width:44px;height:44px;line-height:1}main{padding-top:28px}h1{font-size:30px;letter-spacing:-1px;margin:0 0 6px;line-height:1.15}.intro{margin:0 0 24px;color:var(--muted);font-size:17px}select{width:100%;height:48px;background:white;border:1px solid var(--border);border-radius:var(--radius);padding:0 12px}.periods{display:flex;margin:12px 0 20px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}.periods button{flex:1;min-height:44px;background:white;border:0;border-right:1px solid var(--border);font-weight:600}.periods button:last-child{border-right:0}.periods button[aria-pressed=true]{background:var(--text);color:white}.updated{font-size:12px;color:var(--muted);margin:0 0 12px}section{border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:16px}section span{color:var(--muted);font-size:14px}.total strong{display:block;font-size:42px;letter-spacing:-1.8px;margin:8px 0;overflow-wrap:anywhere}small{font-size:12px;color:var(--muted)}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}.metrics section{margin:0;padding:16px;min-width:0}.metrics strong{display:block;font-size:24px;margin-top:6px;letter-spacing:-.6px;overflow-wrap:anywhere}h2{font-size:20px;letter-spacing:-.5px;margin:0 0 20px}.chart{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}.column{flex:1;min-width:32px;text-align:center}.bar-space{height:150px;display:flex;align-items:flex-end;border-bottom:1px solid var(--border)}.bar{background:var(--blue);width:100%;max-width:56px;margin:auto auto 0;border-radius:2px 2px 0 0}.bar.negative{background:#e0413f}.column span{display:block;font-size:10px;margin-top:8px;white-space:nowrap}.payment{display:flex;gap:12px;justify-content:space-between;padding:16px 0;border-bottom:1px solid var(--border)}.payment span{color:var(--text);font-size:16px}.payment strong{text-align:right;overflow-wrap:anywhere}.payments small{display:block;margin-top:12px}.install{padding:0;border:0;margin-top:24px}.primary{width:100%;min-height:50px;border:0;border-radius:var(--radius);background:var(--text);color:white;font-weight:650;font-size:16px}.primary:hover:not(:disabled){background:var(--blue)}.notice{padding:16px;background:#f2f5f8;border-radius:var(--radius);margin:16px 0;line-height:1.6}.notice p{margin:0 0 8px}.notice button{padding:8px 14px;border:1px solid var(--border);border-radius:6px;background:white}.error{border-left:3px solid #e0413f}.empty{color:var(--muted);padding:24px 0}footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding:12px 0 calc(28px + env(safe-area-inset-bottom));font-size:12px;color:var(--muted)}details{margin-top:16px;font-size:13px}summary{cursor:pointer;min-height:30px}table{width:100%;border-collapse:collapse}td,th{padding:10px 0;text-align:left;border-bottom:1px solid var(--border)}td{text-align:right}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}@media(min-width:700px){main{padding-top:40px}.metrics{grid-template-columns:repeat(4,1fr)}.total strong{font-size:52px}.bar-space{height:210px}}@media(max-width:370px){.dashboard{padding:0 16px}.metrics strong{font-size:20px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}button:active:not(:disabled){transform:none}}
-</style>

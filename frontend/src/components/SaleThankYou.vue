@@ -14,7 +14,7 @@
     <p v-if="greetingStatus === 'unavailable'" role="status" class="muted small">{{ t('Voice is unavailable on this device. The thank-you message will still appear.') }}</p>
     <div class="thanks-actions">
       <button v-if="soundPreferences.greeting && canSpeakGreeting()" type="button" class="btn btn-outline" :disabled="!soundPreferences.volume" @click="speakThankYou">{{ t('Replay greeting') }}</button>
-      <button type="button" class="btn btn-primary" autofocus @click="$emit('close')">{{ t('New Sale') }}</button>
+      <button type="button" class="btn btn-primary" data-sales-finish aria-keyshortcuts="F10" autofocus @click="$emit('close')">{{ t('New Sale') }} <kbd class="key-hint" aria-hidden="true">F10</kbd></button>
     </div>
   </dialog>
 </template>

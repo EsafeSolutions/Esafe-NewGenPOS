@@ -156,17 +156,19 @@ export async function createReceiptPrintFrame(source, layout = {}) {
   }
 }
 
-export async function printReceipt(source, layout = {}) {
-  return withOperation('Preparing browser print…', () => openReceiptPrint(source, layout), 'Please finish or cancel the browser print dialog. Paper output is not confirmed by the browser.')
+export async function printReceipt(source, layout = {}, { shouldPrint = () => true } = {}) {
+  return withOperation('Preparing browser print…', () => openReceiptPrint(source, layout, shouldPrint), 'Please finish or cancel the browser print dialog. Paper output is not confirmed by the browser.')
 }
 
-async function openReceiptPrint(source, layout) {
+async function openReceiptPrint(source, layout, shouldPrint) {
   const frame = await createReceiptPrintFrame(source, layout)
+  if (!shouldPrint()) { frame.remove(); return false }
   const win = frame.contentWindow
   win.addEventListener('afterprint', () => setTimeout(() => frame.remove(), 0), { once: true })
   try {
     win.focus()
     win.print()
+    return true
   } catch (error) {
     frame.remove()
     throw error

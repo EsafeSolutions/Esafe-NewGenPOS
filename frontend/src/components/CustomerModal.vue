@@ -2,7 +2,7 @@
      SPDX-License-Identifier: AGPL-3.0-only
      "EsafePOS" is a trademark of Esafe (PVT) LTD. See TRADEMARKS.md. -->
 <template>
-  <div class="modal-backdrop" @click.self="close">
+  <div class="modal-backdrop" @click.self="close" @keydown.esc.stop.prevent="close">
     <div class="modal">
       <div class="modal-header">
         {{ creating ? t('New customer') : invoiceReceipt ? t('Add customer to invoice') : t('Select customer') }}

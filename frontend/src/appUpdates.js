@@ -2,7 +2,10 @@
 export function safeToUpdate({ session, cart, route, document, jobs = [] }) {
   if (session.offline || session.syncing || session.locked || cart.submitting || cart.lines.length || cart.exchange) return false
   if (jobs.some((job) => ['preparing', 'submitting', 'printing'].includes(job.state))) return false
-  if (document.querySelector('.modal-backdrop, .pay-overlay, [role="dialog"], dialog[open]')) return false
+  const dialogs = '.modal-backdrop, .pay-overlay, [role="dialog"], dialog[open]'
+  if (document.querySelectorAll
+    ? [...document.querySelectorAll(dialogs)].some(el => el.checkVisibility())
+    : document.querySelector(dialogs)) return false
   if (document.querySelector('[data-b2b-dirty="true"]')) return false
   const field = document.activeElement
   if (field?.matches('input, textarea, select') && field.value) return false

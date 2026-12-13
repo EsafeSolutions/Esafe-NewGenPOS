@@ -22,10 +22,11 @@ const STROKE = new Set([
   'ban', 'barcode', 'gift', 'bike', 'plus', 'check', 'warning',
   'search', 'tag', 'report', 'image', 'clock', 'globe', 'help', 'return',
   'monitor', 'folder-open', 'phone', 'grid', 'list', 'detail', 'pause', 'trash',
-  'settings', 'chevron-down', 'chevron-right', 'moon', 'sun', 'logout', 'volume', 'eye',
+  'settings', 'chevron-down', 'chevron-right', 'moon', 'sun', 'logout', 'volume', 'eye', 'whatsapp',
 ])
 
 const PATHS = {
+  whatsapp: '<path d="M21 11.6a9 9 0 0 1-13.3 7.9L3 21l1.5-4.6A9 9 0 1 1 21 11.6Z"/><path d="m8.1 7.4 1 2-1 1a8 8 0 0 0 5.5 5.5l1-1 2 1c.2.1.3.4.2.7-.4 1.1-1.2 1.7-2.3 1.5A11.6 11.6 0 0 1 6.9 10c-.2-1.1.4-1.9 1.5-2.3" transform="translate(.4 -.8) scale(.94)"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   volume: '<path d="M11 5 6 9H3v6h3l5 4zM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/>',
   close: '<path d="M6 6 18 18M18 6 6 18"/>',

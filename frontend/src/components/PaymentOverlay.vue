@@ -4,195 +4,98 @@
 <template>
   <dialog ref="paymentDialog" class="pay-overlay" aria-labelledby="payment-title" @cancel.prevent="closePayment">
     <header class="pay-header">
-      <button class="btn-ghost back" :disabled="cart.submitting || switching" @click="closePayment">‹ {{ t('Back to sale') }}</button>
+      <button class="btn-ghost back" :disabled="cart.submitting || switching" @click="closePayment">‹ {{ t('Back to sale') }} <kbd aria-hidden="true">Esc</kbd></button>
       <h2 id="payment-title" class="pay-title">{{ t('Amount to Pay') }}</h2>
       <div />
     </header>
 
     <ProcessingProgress v-if="cart.submitting || switching" class="pay-progress" :label="cart.submitting ? exchange ? t('Completing exchange…') : t('Completing sale…') : t('Updating payment…')" :detail="t('Please wait for the result before starting another sale.')" />
-    <div class="pay-body" :inert="cart.submitting || switching || customerOpen || displayControlsOpen">
+    <div class="pay-body" :class="{ 'cash-counting': cashCountOpen }" :inert="cart.submitting || switching || customerOpen || displayControlsOpen">
       <div class="payment-tools">
-        <button type="button" class="btn btn-outline payment-customer" :disabled="cart.submitting || switching" @click="customerOpen = true">
-          <Icon name="person" :size="18" /><span>{{ cart.customer?.customer_name || cart.customer?.name || t('Assign or add customer') }}</span>
+        <button type="button" class="btn btn-outline payment-customer" aria-keyshortcuts="F3" :disabled="cart.submitting || switching" @click="customerOpen = true">
+          <Icon name="person" :size="18" /><span>{{ cart.customer?.customer_name || cart.customer?.name || t('Assign or add customer') }}</span><kbd aria-hidden="true">F3</kbd>
         </button>
-        <button v-if="cart.customer" type="button" class="btn btn-outline btn-icon" :title="t('Remove customer')" :aria-label="t('Remove customer')" :disabled="cart.submitting || switching" @click="selectCustomer(null)"><Icon name="close" /></button>
-        <CustomerDisplayQuickBar v-if="session.settings.enable_customer_display" inline :disabled="cart.submitting || switching" @settings="displayControlsOpen = true" />
+        <button v-if="cart.customer" type="button" class="btn btn-outline btn-icon" :title="t('Remove customer')" :aria-label="t('Remove customer')" :disabled="cart.submitting || switching" @click="selectCustomer(null)"><Icon name="close" /><kbd aria-hidden="true">Alt Del</kbd></button>
+        <CustomerDisplayQuickBar ref="displayQuickBar" v-if="session.settings.enable_customer_display" shortcut="F7" :disabled="cart.submitting || switching" @settings="displayControlsOpen = true" />
+        <button type="button" class="btn btn-outline payment-options-trigger" aria-keyshortcuts="F8" :disabled="cart.submitting || switching" @click="openOptions()"><Icon name="settings" /><span>{{ t('Options') }}</span><kbd aria-hidden="true">F8</kbd></button>
       </div>
       <p v-if="customerNotice" class="muted small" role="status">{{ customerNotice }}</p>
       <p v-if="customerQuoteError" class="muted small" role="alert">{{ t('Could not confirm customer pricing. Go back to the sale and reopen payment to retry.') }}</p>
-      <!-- A walk-in who wants to pay in another currency: switch the sale to
-           it here, where the question is usually asked. -->
-      <div v-if="canSwitchCurrency" class="sell-in">
-        <span class="muted small">{{ t('Sell in') }}</span>
-        <div class="segmented">
-          <button
-            v-for="code in currencyChoices"
-            :key="code"
-            class="seg-btn"
-            :class="{ on: code === sale.currency }"
-            :disabled="switching || cart.submitting"
-            @click="switchCurrency(code)"
-          >
-            {{ code }}
-          </button>
+      <section class="payment-entry" :class="{ 'cash-counting': cashCountOpen }" :aria-label="t('Enter payment amount')">
+        <div class="amount-due">
+          <div class="due-label">{{ exchangeRefund > 0 ? t('To give back') : exchange && payable === 0 ? t('Even exchange') : remaining > 0 ? t('Remaining') : t('Change') }}</div>
+          <div class="due-value" :class="{ change: remaining < 0 || exchangeRefund > 0 }">
+            {{ exchangeRefund > 0 ? money(exchangeRefund, sale.currency) : remaining < 0 && sale.foreign && !changeInSale ? money(localChange, local) : money(remaining < 0 ? cashChange : remaining, sale.currency) }}
+          </div>
+          <!-- A sale in another currency: what is left in local money, and the
+               change: in local money from the main drawer, or in the sale's own
+               currency from its drawer when the shop gives change in it
+               (esafepos.currency). -->
+          <div v-if="sale.foreign" class="due-sub">
+            <template v-if="remaining >= 0">= {{ money(fromSale(remaining, local), local) }}</template>
+            <template v-else-if="changeInSale">{{ t('From the {currency} drawer', { currency: sale.currency }) }}</template>
+            <template v-else>{{ t('{amount} given back in {currency}', { amount: money(-remaining, sale.currency), currency: local }) }}</template>
+          </div>
+          <div v-if="sale.foreign" class="rate-note">
+            {{ t('Rate for this shift: {rate}', { rate: rateLine(sale.currency, sale.rate, local) }) }}
+          </div>
         </div>
-      </div>
 
-      <p v-if="displayPayment?.bankAccounts?.length" class="bank-display-hint"><Icon name="monitor" /> {{ t('Bank account details and QR are showing on the customer display.') }}</p>
-      <div class="amount-due">
-        <div class="due-label">{{ exchangeRefund > 0 ? t('To give back') : exchange && payable === 0 ? t('Even exchange') : remaining > 0 ? t('Remaining') : t('Change') }}</div>
-        <div class="due-value" :class="{ change: remaining < 0 || exchangeRefund > 0 }">
-          {{ exchangeRefund > 0 ? money(exchangeRefund, sale.currency) : remaining < 0 && sale.foreign && !changeInSale ? money(localChange, local) : money(remaining < 0 ? cashChange : remaining, sale.currency) }}
-        </div>
-        <!-- A sale in another currency: what is left in local money, and the
-             change: in local money from the main drawer, or in the sale's own
-             currency from its drawer when the shop gives change in it
-             (esafepos.currency). -->
-        <div v-if="sale.foreign" class="due-sub">
-          <template v-if="remaining >= 0">= {{ money(fromSale(remaining, local), local) }}</template>
-          <template v-else-if="changeInSale">{{ t('From the {currency} drawer', { currency: sale.currency }) }}</template>
-          <template v-else>{{ t('{amount} given back in {currency}', { amount: money(-remaining, sale.currency), currency: local }) }}</template>
-        </div>
-        <div v-if="sale.foreign" class="rate-note">
-          {{ t('Rate for this shift: {rate}', { rate: rateLine(sale.currency, sale.rate, local) }) }}
-        </div>
-      </div>
-
-      <div v-if="remaining < 0 && !exchange && !sale.foreign && sale.currency === 'LKR'" class="change-points card">
-        <label v-if="maxChangePoints > 0" class="change-points-choice">
-          <input type="checkbox" v-model="saveChange" :disabled="cart.submitting" />
-          <span>
-            <strong>{{ t('Save {amount} as {points} points', { amount: money(maxChangePoints, sale.currency), points: maxChangePoints }) }}</strong>
-            <span class="muted small">{{ t('1 LKR = 1 point. Use these points on a later sale.') }}</span>
-          </span>
-        </label>
-        <p v-else class="muted small">{{ changePointsReason }}</p>
-        <div v-if="savedChange > 0" class="change-points-result">
-          <span>{{ t('Cash change to give') }}</span><strong>{{ money(cashChange, sale.currency) }}</strong>
-        </div>
-      </div>
-
-      <div v-if="exchange" class="exchange-box card">
-        <div class="ex-row">
-          <span>{{ t('New items') }}</span>
-          <strong>{{ money(total) }}</strong>
-        </div>
-        <div class="ex-row credit">
-          <span>{{ t('Goods returned on {invoice}', { invoice: exchange.invoice }) }}</span>
-          <strong>- {{ money(exchangeCredit) }}</strong>
-        </div>
-        <div class="ex-row net">
-          <span>{{ exchangeRefund > 0 ? t('To give back') : t('To collect') }}</span>
-          <strong>{{ money(exchangeRefund > 0 ? exchangeRefund : payable) }}</strong>
-        </div>
-        <div v-if="exchangeRefund > 0" class="ex-refund">
-          <span class="muted small">{{ t('Give the difference back as') }}</span>
-          <select v-model="refundMode">
-            <option v-for="mode in refundModes" :key="mode" :value="mode">{{ mode }}</option>
-          </select>
-        </div>
-      </div>
-
-      <div v-if="wallet && (wallet.loyalty_points > 0 || wallet.store_credit > 0 || wallet.cashback > 0)" class="wallet card">
-        <div v-if="wallet.loyalty_points > 0" class="wallet-row">
-          <span><Icon name="star" /> {{ t('{points} loyalty points (worth {value})', { points: wallet.loyalty_points, value: money(wallet.loyalty_points * wallet.conversion_factor) }) }}</span>
-          <span class="redeem">
-            <input type="number" min="0" step="1" :max="maxRedeemablePoints" :aria-label="t('Loyalty points to use')" v-model.number="redeemPoints" />
-            <button class="btn btn-outline" :disabled="maxRedeemablePoints <= 0" @click="redeemPoints = maxRedeemablePoints">{{ t('Use points') }}</button>
-            <span class="muted">{{ t('pts = {value}', { value: money(loyaltyAmount) }) }}</span>
-          </span>
-        </div>
-        <div v-if="wallet.store_credit > 0" class="wallet-row">
-          <span>{{ t('Store credit available:') }} <strong>{{ money(wallet.store_credit) }}</strong></span>
-          <button class="btn btn-outline" @click="addStoreCredit">{{ t('Use store credit') }}</button>
-        </div>
-        <div v-if="wallet.cashback > 0" class="wallet-row">
-          <span>{{ t('Cashback available:') }} <strong>{{ money(wallet.cashback) }}</strong></span>
-          <button class="btn btn-outline" @click="addCashback">{{ t('Use cashback') }}</button>
-        </div>
-      </div>
-
-      <!-- A sale on account (esafepos.credit_sales, 0.60.0): what the customer
-           does not pay now stays owed on their account. -->
-      <div v-if="showOnAccount" class="on-account card" data-tour="pay-on-account">
-        <div class="oa-row">
-          <span class="oa-title"><Icon name="clock" /> {{ t('On account') }}</span>
-          <span v-if="onAccount" class="muted small">
-            {{ t('Owes {amount}', { amount: money(onAccount.owed, onAccount.currency) }) }}<template v-if="onAccount.held > 0">&nbsp;· {{ t('{amount} in holds and orders', { amount: money(onAccount.held, onAccount.currency) }) }}</template><template v-if="onAccount.available != null">&nbsp;· {{ t('{amount} left of the limit', { amount: money(onAccount.available, onAccount.currency) }) }}</template>
-          </span>
-        </div>
-        <ProcessingProgress v-if="creditLoading" class="muted small" :label="t('Checking customer credit…')" />
-        <template v-else-if="creditError">
-          <p class="muted small oa-why" role="alert">{{ creditError }}</p>
-          <button class="btn btn-outline" @click="loadQuote">{{ t('Retry') }}</button>
-        </template>
-        <p v-else-if="onAccount?.reason" class="muted small oa-why">{{ onAccount.reason }}</p>
-        <button v-else-if="onAccount" class="btn btn-outline oa-btn" :disabled="onAccountRoom <= 0" @click="addOnAccount">
-          {{ t('Put {amount} on account', { amount: money(onAccountRoom, sale.currency) }) }}
-        </button>
-      </div>
-
-      <div v-if="!exchange || payable > 0" class="tender">
-        <!-- Each amount is typed in the money actually handed over: dollars, or
-             local cash and card. The till converts at the shift's rate. On a
-             sale in the outlet's own money (0.61.2) the shop's other currencies
-             too: their value is booked in the outlet's money. -->
-        <div v-if="tenderChoices.length > 1" class="tender-ccy">
-          <span class="muted small">{{ t('Amount in') }}</span>
-          <div class="segmented">
-            <button
-              v-for="code in tenderChoices"
-              :key="code"
-              class="seg-btn"
-              :class="{ on: code === typedIn }"
-              @click="setTenderCurrency(code)"
-            >
-              {{ code }}
+        <div v-if="!exchange || payable > 0" class="tender">
+          <!-- Each amount is typed in the money actually handed over: dollars, or
+               local cash and card. The till converts at the shift's rate. On a
+               sale in the outlet's own money (0.61.2) the shop's other currencies
+               too: their value is booked in the outlet's money. -->
+          <label class="tender-label" for="payment-tender">{{ t('Amount in') }} {{ typedIn }} <kbd aria-hidden="true">F2</kbd></label>
+          <input
+            id="payment-tender"
+            aria-keyshortcuts="F2"
+            ref="amountInput"
+            type="number"
+            min="0"
+            step="0.01"
+            v-model.number="amount"
+            @input="countingCash = false"
+            class="tender-input"
+            :aria-label="t('Payment amount')"
+            @keydown.enter="payWithDefault"
+          />
+          <div class="tender-actions">
+            <button v-if="typedIn === 'LKR' && remaining > 0" type="button" class="btn btn-outline" :aria-expanded="cashCountOpen" aria-keyshortcuts="F6" @click="cashCountOpen = !cashCountOpen">{{ t(cashCountOpen ? 'Quick amounts' : 'Count cash') }} <kbd aria-hidden="true">F6</kbd></button>
+            <button type="button" class="btn btn-outline add-default" aria-keyshortcuts="F4" :disabled="!amount || remaining <= 0" @click="payWithDefault">{{ t('Add payment') }} <kbd aria-hidden="true">F4 / ↵</kbd></button>
+          </div>
+          <div v-if="!cashCountOpen && remaining > 0" class="quick-cash">
+          <button v-for="(value, index) in quickAmounts.slice(0, 4)" :key="value" class="btn btn-outline" :aria-keyshortcuts="'Alt+' + quickKeys[index]" @click="selectQuickAmount(value)">
+              <span v-if="index === 0" class="quick-exact">{{ t('Exact') }}</span><span>{{ money(value, typedIn) }}</span><kbd aria-hidden="true">Alt {{ quickKeys[index].toUpperCase() }}</kbd>
             </button>
           </div>
-        </div>
-        <div v-if="!sale.foreign && typedIn !== sale.currency" class="rate-note">
-          {{ t('Rate for this shift: {rate}', { rate: rateLine(typedIn, unitRate(typedIn) / unitRate(sale.currency), sale.currency) }) }}
-        </div>
-        <input
-          ref="amountInput"
-          type="number"
-          min="0"
-          step="0.01"
-          v-model.number="amount"
-          @input="countingCash = false"
-          class="tender-input"
-          :aria-label="t('Payment amount')"
-          @keydown.enter="payWithDefault"
-        />
-        <div class="quick-cash">
-          <button v-for="(value, index) in quickAmounts" :key="value" class="btn btn-outline" @click="selectQuickAmount(value)">
-            <span v-if="index === 0" class="quick-exact">{{ t('Exact') }}</span><span>{{ money(value, typedIn) }}</span>
-          </button>
-        </div>
-        <div v-if="typedIn === 'LKR' && remaining > 0" class="cash-counter">
-          <div class="cash-counter-heading">
-            <span>{{ t('Count cash') }} <small>{{ t('First tap starts a new amount') }}</small></span>
-            <button class="btn btn-ghost" @click="clearCashCount">{{ t('Clear') }}</button>
-          </div>
-          <div class="cash-denominations">
-            <button v-for="value in lkrDenominations" :key="value" class="btn btn-outline" :aria-label="t('Add {amount} cash', { amount: money(value, typedIn) })" @click="countCash(value)">
-              +{{ value.toLocaleString('en-LK') }}
-            </button>
-          </div>
-          <div v-if="countingCash" class="cash-count-result" role="status">
-            {{ t('Cash counted') }}: {{ money(amount, typedIn) }}
-            <span v-if="countedChange > 0"> · {{ t('Change') }}: {{ money(countedChange, typedIn) }}</span>
+          <div v-if="cashCountOpen && typedIn === 'LKR' && remaining > 0" class="cash-counter">
+            <div class="cash-counter-heading">
+              <span>{{ t('Count cash') }} <small>{{ t('First tap starts a new amount') }}</small></span>
+              <button class="btn btn-ghost" aria-keyshortcuts="Alt+Backspace" @click="clearCashCount">{{ t('Clear') }} <kbd aria-hidden="true">Alt ⌫</kbd></button>
+            </div>
+            <div class="cash-denominations">
+              <button v-for="(value, index) in lkrDenominations" :key="value" class="btn btn-outline" :aria-keyshortcuts="'Alt+' + denominationKeys[index]" :aria-label="t('Add {amount} cash', { amount: money(value, typedIn) })" @click="countCash(value)">
+                <span>+{{ value.toLocaleString('en-LK') }}</span><kbd aria-hidden="true">Alt {{ denominationKeys[index].toUpperCase() }}</kbd>
+              </button>
+            </div>
+            <div v-if="countingCash" class="cash-count-result" role="status">
+              {{ t('Cash counted') }}: {{ money(amount, typedIn) }}
+              <span v-if="countedChange > 0"> · {{ t('Change') }}: {{ money(countedChange, typedIn) }}</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div v-if="!exchange || payable > 0" class="methods">
+      </section>
+      <section class="payment-review" :aria-label="t('Payment methods and received payments')">
+        <h3>{{ t('Payment method') }}</h3>
+      <div v-if="(!exchange || payable > 0) && !(compact && payments.length)" class="methods">
         <button
-          v-for="mode in methodTiles"
+          v-for="(mode, index) in visibleMethodTiles"
           :key="mode.mode_of_payment"
           class="method card"
           :aria-label="mode.mode_of_payment"
+          :aria-keyshortcuts="'Alt+' + (index + 1)"
           :class="{ branded: mode.brand, blocked: !!blockedModes[mode.mode_of_payment] }"
           :disabled="!!blockedModes[mode.mode_of_payment]"
           :title="blockedModes[mode.mode_of_payment] || ''"
@@ -200,43 +103,28 @@
         >
           <PaymentBrand :brand="mode.brand" :type="mode.type" :size="mode.brand ? 30 : 22" />
           <span v-if="!mode.brand">{{ mode.mode_of_payment }}</span>
+          <kbd aria-hidden="true">Alt {{ index + 1 }}</kbd>
           <span v-if="sale.foreign" class="mode-ccy">{{ mode.currency }}</span>
         </button>
-        <button v-if="!session.offline && !sale.foreign" class="method card" @click="giftCardOpen = !giftCardOpen">
-          <Icon class="method-icon" name="gift" :size="24" />
-          {{ t('Gift Card') }}
-        </button>
+
       </div>
 
-      <div v-if="giftCardOpen" class="giftcard-box card">
-        <div class="giftcard-row">
-          <input
-            v-model="giftCardNo"
-            :placeholder="t('Scan or type gift card number')"
-            @keydown.enter="checkGiftCard"
-          />
-          <button class="btn btn-outline" :disabled="!giftCardNo.trim() || giftCardChecking" @click="checkGiftCard">
-            {{ giftCardChecking ? t('Checking…') : t('Check') }}
-          </button>
-        </div>
-        <div v-if="giftCardInfo" class="giftcard-info">
-          <span>
-            {{ giftCardInfo.card_no }}, {{ t('balance') }} <strong>{{ money(giftCardInfo.balance) }}</strong>
-            <span v-if="giftCardInfo.expiry_date" class="muted"> · {{ t('expires {date}', { date: giftCardInfo.expiry_date }) }}</span>
-          </span>
-          <button class="btn btn-primary" @click="applyGiftCard">
-            {{ t('Apply {amount}', { amount: money(Math.min(giftCardInfo.balance, Math.max(remaining, 0))) }) }}
-          </button>
-        </div>
-      </div>
+      <label v-if="compact && payments.length" class="compact-method">
+        <span>{{ t('Next payment method') }} <kbd aria-hidden="true">F5</kbd></span>
+        <select ref="methodSelect" :value="defaultMethod" aria-keyshortcuts="F5" :aria-label="t('Next payment method')" @change="preferredMode = $event.target.value">
+          <option v-for="mode in methodTiles" :key="mode.mode_of_payment" :value="mode.mode_of_payment" :disabled="!!blockedModes[mode.mode_of_payment]">{{ mode.mode_of_payment }}</option>
+        </select>
+      </label>
 
+      <nav v-if="methodPages > 1 && !(compact && payments.length)" class="payment-pager" :aria-label="t('Payment methods')"><button type="button" class="btn btn-outline" :disabled="methodPage === 0" @click="methodPage--">‹ <kbd aria-hidden="true">Alt ←</kbd></button><span>{{ methodPage + 1 }} / {{ methodPages }}</span><button type="button" class="btn btn-outline" :disabled="methodPage >= methodPages - 1" @click="methodPage++"><kbd aria-hidden="true">Alt →</kbd> ›</button></nav>
+        <h3 v-if="payments.length || loyaltyAmount > 0">{{ t('Payments added') }} <span>{{ payments.length }}</span></h3>
       <div v-if="payments.length || loyaltyAmount > 0" class="splits card">
         <div v-if="loyaltyAmount > 0" class="split-row">
           <span>{{ t('Loyalty points ({count})', { count: redeemPoints }) }}</span>
           <span>{{ money(loyaltyAmount) }}</span>
           <button class="btn-ghost" @click="redeemPoints = 0"><Icon name="close" /></button>
         </div>
-        <div v-for="(payment, i) in payments" :key="i" class="split-row">
+        <div v-for="(payment, i) in visiblePayments" :key="i" class="split-row">
           <span>{{ payment.mode_of_payment === session.creditMode ? t('On account') : payment.mode_of_payment }}<span v-if="payment.card_no" class="muted"> ({{ payment.card_no }})</span></span>
           <span class="split-amount">
             {{ money(payment.tender_amount, payment.tender_currency) }}
@@ -247,7 +135,7 @@
               = {{ money(payment.typed_amount, payment.typed_currency) }}
             </span>
           </span>
-          <button class="btn-ghost" :aria-label="t('Remove {mode} payment', { mode: payment.mode_of_payment })" @click="payments.splice(i, 1)"><Icon name="close" /></button>
+          <button class="btn-ghost" :aria-label="t('Remove {mode} payment', { mode: payment.mode_of_payment })" @click="payments.splice(splitPage * splitPageSize + i, 1)"><Icon name="close" /><kbd aria-hidden="true">Alt ⇧ {{ i + 1 }}</kbd></button>
           <!-- Terminal / transfer reference, so a disputed card payment can be
                traced back later. Required when the shop configured it. -->
           <input
@@ -260,13 +148,17 @@
         </div>
       </div>
 
-      <p v-if="cashbackEarn > 0" class="cashback-earn">
-        <Icon name="gift" /> {{ t('This sale earns {amount} cashback', { amount: money(cashbackEarn) }) }}
-      </p>
-
+      <nav v-if="splitPages > 1" class="payment-pager" :aria-label="t('Added payments')"><button type="button" class="btn btn-outline" :disabled="splitPage === 0" @click="splitPage--">‹ <kbd aria-hidden="true">Alt ↑</kbd></button><span>{{ splitPage + 1 }} / {{ splitPages }}</span><button type="button" class="btn btn-outline" :disabled="splitPage >= splitPages - 1" @click="splitPage++"><kbd aria-hidden="true">Alt ↓</kbd> ›</button></nav>
+        <p v-if="!payments.length && !loyaltyAmount" class="payment-empty muted small">{{ t('Enter an amount, then choose a payment method. Enter adds the default method.') }}</p>
+        <button v-if="showOnAccount || wallet || exchange || remaining < 0" class="btn btn-outline extra-options" @click="openOptions()">{{ t('Credit, rewards & change options') }} <kbd aria-hidden="true">F8</kbd></button>
+      </section>
+    </div>
+    <footer class="pay-footer" :inert="customerOpen || displayControlsOpen || optionsOpen || refundAsk">
+      <button v-if="!referencesOk" type="button" class="btn btn-outline reference-needed" aria-keyshortcuts="F9" @click="focusReference()">{{ t('Add the required payment reference') }} <kbd aria-hidden="true">F9</kbd></button>
       <button
         class="btn btn-primary btn-lg complete"
         :disabled="!canComplete || cart.submitting || switching"
+        aria-keyshortcuts="F10"
         @click="complete"
       >
         {{
@@ -278,6 +170,7 @@
                 : t('Complete exchange {amount}', { amount: money(payable) })
               : t('Complete Sale {amount}', { amount: money(total, sale.currency) })
         }}
+        <kbd aria-hidden="true">F10</kbd>
       </button>
       <!-- A sale in another currency is queued too, at the rate the shift
            fixed as it opened, for that currency's walk-in (cart._queueOffline). -->
@@ -292,7 +185,146 @@
                 : t('Offline, this sale will be queued and synced automatically.')
         }}
       </p>
-    </div>
+    </footer>
+    <dialog ref="optionsDialog" class="payment-options-dialog" aria-labelledby="payment-options-title" @cancel.prevent="closeOptions()" @close="optionsOpen = false">
+      <header><h2 id="payment-options-title">{{ t('Payment options') }}</h2><button type="button" class="btn btn-outline" :disabled="cart.submitting || switching" @click="closeOptions()">{{ t('Back to payment') }} <kbd aria-hidden="true">Esc</kbd></button></header>
+      <div class="payment-options-body" :inert="cart.submitting || switching || customerOpen || displayControlsOpen">
+        <p v-if="displayPayment?.bankAccounts?.length" class="bank-display-hint"><Icon name="monitor" /> {{ t('Bank account details and QR are showing on the customer display.') }}</p>
+        <div v-if="canSwitchCurrency" class="sell-in">
+          <span class="muted small">{{ t('Sell in') }}</span>
+          <div class="segmented">
+            <button
+              v-for="code in currencyChoices"
+              :key="code"
+              class="seg-btn"
+              :class="{ on: code === sale.currency }"
+              :disabled="switching || cart.submitting"
+              @click="switchCurrency(code)"
+            >
+              {{ code }}
+            </button>
+          </div>
+        </div>
+
+          <div v-if="tenderChoices.length > 1" class="tender-ccy">
+            <span class="muted small">{{ t('Amount in') }}</span>
+            <div class="segmented">
+              <button
+                v-for="code in tenderChoices"
+                :key="code"
+                class="seg-btn"
+                :class="{ on: code === typedIn }"
+                @click="setTenderCurrency(code)"
+              >
+                {{ code }}
+              </button>
+            </div>
+          </div>
+          <div v-if="!sale.foreign && typedIn !== sale.currency" class="rate-note">
+            {{ t('Rate for this shift: {rate}', { rate: rateLine(typedIn, unitRate(typedIn) / unitRate(sale.currency), sale.currency) }) }}
+          </div>
+        <div v-if="exchange" class="exchange-box card">
+          <div class="ex-row">
+            <span>{{ t('New items') }}</span>
+            <strong>{{ money(total) }}</strong>
+          </div>
+          <div class="ex-row credit">
+            <span>{{ t('Goods returned on {invoice}', { invoice: exchange.invoice }) }}</span>
+            <strong>- {{ money(exchangeCredit) }}</strong>
+          </div>
+          <div class="ex-row net">
+            <span>{{ exchangeRefund > 0 ? t('To give back') : t('To collect') }}</span>
+            <strong>{{ money(exchangeRefund > 0 ? exchangeRefund : payable) }}</strong>
+          </div>
+          <div v-if="exchangeRefund > 0" class="ex-refund">
+            <span class="muted small">{{ t('Give the difference back as') }}</span>
+            <select v-model="refundMode">
+              <option v-for="mode in refundModes" :key="mode" :value="mode">{{ mode }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div v-if="wallet && (wallet.loyalty_points > 0 || wallet.store_credit > 0 || wallet.cashback > 0)" class="wallet card">
+          <div v-if="wallet.loyalty_points > 0" class="wallet-row">
+            <span><Icon name="star" /> {{ t('{points} loyalty points (worth {value})', { points: wallet.loyalty_points, value: money(wallet.loyalty_points * wallet.conversion_factor) }) }}</span>
+            <span class="redeem">
+              <input type="number" min="0" step="1" :max="maxRedeemablePoints" :aria-label="t('Loyalty points to use')" v-model.number="redeemPoints" />
+              <button data-options-key="l" aria-keyshortcuts="Alt+l" class="btn btn-outline" :disabled="maxRedeemablePoints <= 0" @click="redeemPoints = maxRedeemablePoints">{{ t('Use points') }} <kbd aria-hidden="true">Alt L</kbd></button>
+              <span class="muted">{{ t('pts = {value}', { value: money(loyaltyAmount) }) }}</span>
+            </span>
+          </div>
+          <div v-if="wallet.store_credit > 0" class="wallet-row">
+            <span>{{ t('Store credit available:') }} <strong>{{ money(wallet.store_credit) }}</strong></span>
+            <button data-options-key="s" aria-keyshortcuts="Alt+s" class="btn btn-outline" @click="addStoreCredit">{{ t('Use store credit') }} <kbd aria-hidden="true">Alt S</kbd></button>
+          </div>
+          <div v-if="wallet.cashback > 0" class="wallet-row">
+            <span>{{ t('Cashback available:') }} <strong>{{ money(wallet.cashback) }}</strong></span>
+            <button data-options-key="b" aria-keyshortcuts="Alt+b" class="btn btn-outline" @click="addCashback">{{ t('Use cashback') }} <kbd aria-hidden="true">Alt B</kbd></button>
+          </div>
+        </div>
+
+        <div v-if="showOnAccount" class="on-account card" data-tour="pay-on-account">
+          <div class="oa-row">
+            <span class="oa-title"><Icon name="clock" /> {{ t('On account') }}</span>
+            <span v-if="onAccount" class="muted small">
+              {{ t('Owes {amount}', { amount: money(onAccount.owed, onAccount.currency) }) }}<template v-if="onAccount.held > 0">&nbsp;· {{ t('{amount} in holds and orders', { amount: money(onAccount.held, onAccount.currency) }) }}</template><template v-if="onAccount.available != null">&nbsp;· {{ t('{amount} left of the limit', { amount: money(onAccount.available, onAccount.currency) }) }}</template>
+            </span>
+          </div>
+          <ProcessingProgress v-if="creditLoading" class="muted small" :label="t('Checking customer credit…')" />
+          <template v-else-if="creditError">
+            <p class="muted small oa-why" role="alert">{{ creditError }}</p>
+            <button class="btn btn-outline" data-options-key="r" aria-keyshortcuts="Alt+r" @click="loadQuote">{{ t('Retry') }} <kbd aria-hidden="true">Alt R</kbd></button>
+          </template>
+          <p v-else-if="onAccount?.reason" class="muted small oa-why">{{ onAccount.reason }}</p>
+          <button v-else-if="onAccount" class="btn btn-outline oa-btn" data-options-key="o" aria-keyshortcuts="Alt+o" :disabled="onAccountRoom <= 0" @click="addOnAccount">
+            {{ t('Put {amount} on account', { amount: money(onAccountRoom, sale.currency) }) }} <kbd aria-hidden="true">Alt O</kbd>
+          </button>
+        </div>
+
+        <div v-if="remaining < 0 && !exchange && !sale.foreign && sale.currency === 'LKR'" class="change-points card">
+          <label v-if="maxChangePoints > 0" class="change-points-choice">
+            <input type="checkbox" v-model="saveChange" :disabled="cart.submitting" />
+            <span>
+              <strong>{{ t('Save {amount} as {points} points', { amount: money(maxChangePoints, sale.currency), points: maxChangePoints }) }}</strong>
+              <span class="muted small">{{ t('1 LKR = 1 point. Use these points on a later sale.') }}</span>
+            </span>
+          </label>
+          <p v-else class="muted small">{{ changePointsReason }}</p>
+          <div v-if="savedChange > 0" class="change-points-result">
+            <span>{{ t('Cash change to give') }}</span><strong>{{ money(cashChange, sale.currency) }}</strong>
+          </div>
+        </div>
+
+        <p v-if="cashbackEarn > 0" class="cashback-earn">
+          <Icon name="gift" /> {{ t('This sale earns {amount} cashback', { amount: money(cashbackEarn) }) }}
+        </p>
+
+        <button v-if="!session.offline && !sale.foreign" type="button" class="btn btn-outline" aria-keyshortcuts="Alt+g" @click="giftCardOpen = !giftCardOpen"><Icon name="gift" />{{ t('Gift Card') }} <kbd aria-hidden="true">Alt G</kbd></button>
+        <div v-if="giftCardOpen" class="giftcard-box card">
+          <div class="giftcard-row">
+            <input
+              v-model="giftCardNo"
+              :placeholder="t('Scan or type gift card number')"
+              @keydown.enter="checkGiftCard"
+            />
+            <button class="btn btn-outline" :disabled="!giftCardNo.trim() || giftCardChecking" data-options-key="k" aria-keyshortcuts="Alt+k" @click="checkGiftCard">
+              {{ giftCardChecking ? t('Checking…') : t('Check') }} <kbd aria-hidden="true">Alt K</kbd>
+            </button>
+          </div>
+          <div v-if="giftCardInfo" class="giftcard-info">
+            <span>
+              {{ giftCardInfo.card_no }}, {{ t('balance') }} <strong>{{ money(giftCardInfo.balance) }}</strong>
+              <span v-if="giftCardInfo.expiry_date" class="muted"> · {{ t('expires {date}', { date: giftCardInfo.expiry_date }) }}</span>
+            </span>
+            <button class="btn btn-primary" data-options-key="a" aria-keyshortcuts="Alt+a" @click="applyGiftCard">
+              {{ t('Apply {amount}', { amount: money(Math.min(giftCardInfo.balance, Math.max(remaining, 0))) }) }} <kbd aria-hidden="true">Alt A</kbd>
+            </button>
+          </div>
+        </div>
+
+        <p v-if="!canSwitchCurrency && !exchange && !wallet && !showOnAccount && !displayPayment?.bankAccounts?.length && session.offline" class="muted">{{ t('Additional payment options need a connection.') }}</p>
+      </div>
+    </dialog>
     <CustomerModal v-if="customerOpen" select-only @selected="selectCustomer" @close="customerOpen = false" />
     <CustomerDisplayControls v-if="displayControlsOpen" @close="displayControlsOpen = false" />
     <!-- An exchange that gives money back, where the shop asks a supervisor
@@ -341,6 +373,71 @@ const redeemPoints = ref(0)
 const saveChange = ref(false)
 const amountInput = ref(null)
 const paymentDialog = ref(null)
+const optionsDialog = ref(null), optionsOpen = ref(false), cashCountOpen = ref(false), displayQuickBar = ref(null)
+const methodSelect = ref(null), preferredMode = ref('')
+const defaultMethod = computed(() => visibleModes.value.find(mode => mode.mode_of_payment === preferredMode.value)?.mode_of_payment || visibleModes.value.find(mode => mode.default)?.mode_of_payment || visibleModes.value[0]?.mode_of_payment || '')
+const quickKeys = ['q', 'w', 'e', 'r']
+const denominationKeys = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'z', 'x', 'c']
+const methodPage = ref(0), splitPage = ref(0), compact = ref(innerWidth < 600 || innerHeight < 560)
+const methodPages = computed(() => Math.max(1, Math.ceil(methodTiles.value.length / 4)))
+const visibleMethodTiles = computed(() => methodTiles.value.slice(methodPage.value * 4, methodPage.value * 4 + 4))
+const splitPageSize = computed(() => compact.value ? 1 : 2)
+const splitPages = computed(() => Math.max(1, Math.ceil(payments.value.length / splitPageSize.value)))
+const visiblePayments = computed(() => payments.value.slice(splitPage.value * splitPageSize.value, (splitPage.value + 1) * splitPageSize.value))
+watch(() => payments.value.length, length => { splitPage.value = Math.max(0, Math.ceil(length / splitPageSize.value) - 1) })
+async function openOptions() { optionsOpen.value = true; await nextTick(); if (!optionsDialog.value?.open) optionsDialog.value?.showModal() }
+function closeOptions() { if (cart.submitting || switching.value) return; optionsDialog.value?.close(); optionsOpen.value = false }
+function paymentViewport() { compact.value = innerWidth < 600 || innerHeight < 560 }
+async function focusReference() {
+  const index = payments.value.findIndex(payment => refRule(payment.mode_of_payment)?.require_reference && !(payment.reference_no || '').trim())
+  if (index < 0) return
+  cashCountOpen.value = false
+  splitPage.value = Math.floor(index / splitPageSize.value)
+  await nextTick()
+  paymentDialog.value?.querySelector('.split-ref.missing')?.focus()
+}
+function paymentKey(event) {
+  if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey ||
+      cart.submitting || switching.value || session.locked || session.permissions.sell === false || !session.registerOpen || session.sellBlockedBy || session.shiftComputerBlocked || customerOpen.value || displayControlsOpen.value || refundAsk.value ||
+      !paymentDialog.value?.open) return
+  const key = event.key.toLowerCase()
+  if (document.activeElement?.tagName === 'SELECT' && key.startsWith('arrow')) return
+  let action
+  if (optionsOpen.value) {
+    if (event.altKey && !event.shiftKey && key === 'g' && !session.offline && !sale.value.foreign) action = () => { giftCardOpen.value = !giftCardOpen.value }
+    const button = event.altKey && !event.shiftKey && /^[a-z]$/.test(key) && optionsDialog.value?.querySelector(`[data-options-key="${key}"]`)
+    if (button && !button.disabled) action = () => button.click()
+  } else if (!event.altKey && !event.shiftKey) {
+    action = {
+      F2: () => { amountInput.value?.focus(); amountInput.value?.select() },
+      F3: () => { customerOpen.value = true }, F4: payWithDefault,
+      F5: () => methodSelect.value?.focus(),
+      F6: () => { if (typedIn.value === 'LKR' && remaining.value > 0) cashCountOpen.value = !cashCountOpen.value },
+      F7: () => displayQuickBar.value?.toggle(), F8: () => openOptions(),
+      F10: () => { if (canComplete.value) complete() },
+      F9: () => focusReference(),
+    }[event.key]
+  } else if (event.altKey) {
+    const digit = /^Digit[1-9]$/.test(event.code) ? Number(event.code.slice(-1)) - 1 : Number(event.key) - 1
+    if (event.shiftKey && Number.isInteger(digit) && digit >= 0 && digit < visiblePayments.value.length) {
+      action = () => payments.value.splice(splitPage.value * splitPageSize.value + digit, 1)
+    } else if (!event.shiftKey) {
+      if (digit >= 0 && digit < visibleMethodTiles.value.length) action = () => addPayment(visibleMethodTiles.value[digit].mode_of_payment)
+      const quickIndex = quickKeys.indexOf(key), countIndex = denominationKeys.indexOf(key)
+      if (!cashCountOpen.value && quickIndex >= 0 && quickIndex < quickAmounts.value.slice(0, 4).length) action = () => selectQuickAmount(quickAmounts.value[quickIndex])
+      if (cashCountOpen.value && countIndex >= 0 && typedIn.value === 'LKR' && remaining.value > 0) action = () => countCash(lkrDenominations[countIndex])
+      if (key === 'backspace' && cashCountOpen.value) action = clearCashCount
+      if (key === 'delete' && cart.customer) action = () => selectCustomer(null)
+      if (key === 'arrowleft') action = () => { methodPage.value = Math.max(0, methodPage.value - 1) }
+      if (key === 'arrowright') action = () => { methodPage.value = Math.min(methodPages.value - 1, methodPage.value + 1) }
+      if (key === 'arrowup') action = () => { splitPage.value = Math.max(0, splitPage.value - 1) }
+      if (key === 'arrowdown') action = () => { splitPage.value = Math.min(splitPages.value - 1, splitPage.value + 1) }
+    }
+  }
+  if (action) { event.preventDefault(); event.stopPropagation(); action() }
+}
+onMounted(() => { window.addEventListener('keydown', paymentKey); window.addEventListener('resize', paymentViewport) })
+onBeforeUnmount(() => { window.removeEventListener('keydown', paymentKey); window.removeEventListener('resize', paymentViewport); optionsDialog.value?.close() })
 const customerOpen = ref(false)
 const displayControlsOpen = ref(false)
 const customerNotice = ref('')
@@ -516,7 +613,7 @@ function closePayment() {
 }
 
 const canComplete = computed(() => {
-  if (switching.value || customerOpen.value || displayControlsOpen.value || customerQuoteError.value) return false
+  if (switching.value || optionsOpen.value || customerOpen.value || displayControlsOpen.value || customerQuoteError.value) return false
   if (!referencesOk.value) return false
   if (exchange.value) {
     if (!cart.lines.length) return false
@@ -703,7 +800,8 @@ const methodTiles = computed(() =>
 
 const quickAmounts = computed(() => cashSuggestions(Math.max(fromSale(remaining.value, typedIn.value), 0), typedIn.value))
 const countedChange = computed(() => round2(Math.max(Number(amount.value) - fromSale(Math.max(remaining.value, 0), typedIn.value), 0)))
-watch([typedIn, remaining], () => { countingCash.value = false })
+watch([methodPages, splitPages], () => { methodPage.value = Math.min(methodPage.value, methodPages.value - 1); splitPage.value = Math.min(splitPage.value, splitPages.value - 1) })
+watch([typedIn, remaining], () => { countingCash.value = false; if (remaining.value <= 0) cashCountOpen.value = false })
 function selectQuickAmount(value) {
   countingCash.value = false
   amount.value = value
@@ -878,7 +976,7 @@ function addOnAccount() {
 
 function payWithDefault() {
   const modes = visibleModes.value
-  const def = modes.find((m) => m.default) || modes[0]
+  const def = modes.find((m) => m.mode_of_payment === defaultMethod.value) || modes.find((m) => m.default) || modes[0]
   if (def) addPayment(def.mode_of_payment)
 }
 
@@ -1259,5 +1357,145 @@ function round2(n) {
   .giftcard-row, .giftcard-info { flex-wrap: wrap; }
   .giftcard-row input { min-width: 0; }
   .split-amount { flex-wrap: wrap; justify-content: flex-end; }
+}
+
+/* Fit the primary checkout into the viewport. Long optional forms have their
+   own dialog; methods and split payments page without moving completion. */
+.pay-overlay { width: min(960px, calc(100% - 20px)); max-height: calc(100dvh - 16px); }
+.pay-header { min-height: 44px; }
+.pay-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .95fr); align-items: start; gap: 10px 18px; padding: 14px; }
+.payment-tools { grid-column: 1 / -1; flex-wrap: nowrap; margin: 0; gap: 6px; }
+.payment-tools .btn { min-height: 34px; padding: 6px 9px; font-size: 12px; }
+.payment-tools .payment-customer { flex: 1; justify-content: flex-start; }
+.payment-customer kbd { flex: none; margin-inline-start: auto; }
+.pay-body > p { grid-column: 1 / -1; margin: 0; font-size: 11px; }
+.payment-entry, .payment-review { display: flex; flex-direction: column; min-width: 0; gap: 8px; }
+.payment-entry .amount-due { text-align: start; }
+.due-value { font-size: clamp(26px, 4vw, 40px); line-height: 1.15; }
+.due-label { font-size: 10px; }
+.due-sub { font-size: 12px; }
+.tender { gap: 6px; }
+.tender-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.tender-label kbd { margin-inline-start: auto; }
+.tender-input { width: 100%; min-width: 0; height: 44px; padding: 6px 10px; font-size: 24px; text-align: start; }
+.tender-actions { display: flex; gap: 6px; }
+.tender-actions .btn { min-width: 0; flex: 1; min-height: 32px; padding: 5px 7px; font-size: 11px; justify-content: space-between; }
+.quick-cash { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.quick-cash > button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; min-width: 0; min-height: 40px; padding: 5px 8px; gap: 1px 4px; text-align: start; font-size: 12px; }
+.quick-exact { grid-column: 1 / -1; font-size: 10px; }
+kbd { flex: none; white-space: nowrap; padding: 1px 4px; border: 1px solid var(--border); border-radius: 4px; color: var(--text-muted); background: var(--surface-2); font: 500 10px/1.35 var(--font); }
+.back kbd, .complete kbd { color: inherit; border-color: currentColor; background: transparent; opacity: .85; }
+.cash-counter { padding-top: 4px; }
+.cash-counter-heading { font-size: 11px; }
+.cash-counter-heading small { font-size: 10px; }
+.cash-counter-heading .btn { min-height: 28px; padding: 3px 5px; font-size: 11px; }
+.cash-denominations { gap: 4px; }
+.cash-denominations .btn { display: flex; flex-direction: column; gap: 1px; min-height: 36px; padding: 3px; font-size: 12px; }
+.cash-denominations kbd { font-size: 9px; padding: 0 2px; }
+.cash-count-result { padding-top: 4px; font-size: 11px; }
+.payment-review h3 { display: flex; justify-content: space-between; margin: 0; font-size: 12px; }
+.compact-method { display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+.compact-method > span { display: flex; justify-content: space-between; align-items: center; }
+.compact-method select { width: 100%; min-width: 0; min-height: 32px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--card-bg); color: var(--text); font: inherit; }
+.reference-needed { min-height: 28px; padding: 4px 8px; font-size: 11px; gap: 8px; color: var(--red); }
+.methods { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.method, .method.branded { min-width: 0; min-height: 44px; padding: 8px; gap: 6px; font-size: 13px; }
+.method > span:not(.icon):not(.mode-ccy) { min-width: 0; overflow-wrap: anywhere; }
+.method kbd { margin-inline-start: auto; }
+.mode-ccy { top: 1px; inset-inline-end: 4px; font-size: 9px; padding: 0 3px; }
+.splits { padding: 2px 8px; }
+.split-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; padding: 6px 0; gap: 4px 6px; font-size: 12px; }
+.split-row > span { min-width: 0; overflow-wrap: anywhere; }
+.split-row > button { display: flex; align-items: center; gap: 3px; min-height: 28px; }
+.split-ref { min-height: 30px; margin-top: 0; }
+.payment-pager { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; }
+.payment-pager .btn { min-height: 26px; padding: 3px 6px; gap: 4px; }
+.payment-empty { margin: 0; font-size: 11px; line-height: 1.5; }
+.extra-options { min-height: 30px; padding: 4px 6px; font-size: 11px; justify-content: space-between; }
+.pay-footer { flex: none; display: flex; flex-direction: column; gap: 5px; padding: 10px 14px; background: var(--card-bg); border-top: 1px solid var(--border); }
+.complete { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; min-height: 44px; font-size: 16px; padding: 8px 12px; }
+.offline-note { font-size: 11px; line-height: 1.4; }
+.payment-options-dialog { width: min(620px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); margin: auto; padding: 0; color: var(--text); background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); overflow: hidden; }
+.payment-options-dialog[open] { display: flex; flex-direction: column; }
+.payment-options-dialog::backdrop { background: rgba(16,24,40,.35); }
+.payment-options-dialog > header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.payment-options-dialog h2 { font-size: 16px; margin: 0; }
+.payment-options-dialog > header .btn { min-height: 32px; padding: 5px 8px; font-size: 12px; }
+.payment-options-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; padding: 16px; }
+@media (max-width: 600px) {
+  .pay-overlay { width: calc(100% - 12px); max-height: calc(100dvh - 12px); }
+  .pay-header { min-height: 38px; padding-inline: 10px; gap: 6px; }
+  .back { font-size: 12px; }
+  .pay-title { font-size: 14px; }
+  .pay-body { padding: 10px; gap: 8px; grid-template-areas: 'tools tools' 'due due' 'tender review'; }
+  .payment-tools { grid-area: tools; }
+  .payment-entry { display: contents; }
+  .amount-due { grid-area: due; }
+  .tender { grid-area: tender; }
+  .payment-review { grid-area: review; }
+  .due-value { font-size: clamp(22px, 7vw, 32px); }
+  .payment-tools .btn { padding-inline: 6px; font-size: 11px; }
+  .payment-customer { gap: 4px; }
+  .payment-customer > .icon { display: none; }
+  .payment-options-trigger > .icon { display: none; }
+  .tender-input { height: 38px; font-size: 21px; }
+  .tender-actions { flex-direction: column; gap: 4px; }
+  .quick-cash { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .quick-cash > button { min-height: 36px; padding: 4px; font-size: 11px; }
+  .quick-cash > button:nth-child(n+3) { display: none; }
+  .methods { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .method, .method.branded { padding: 6px; min-height: 36px; font-size: 11px; }
+  .method :deep(.payment-brand) { max-width: 48px; }
+  .cash-counting .payment-review { display: none; }
+  .pay-body.cash-counting { grid-template-areas: 'tools tools' 'due due' 'tender tender'; }
+  .cash-counting .tender-actions { flex-direction: row; }
+  .cash-denominations { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .pay-footer { padding: 8px 10px; }
+  .complete { min-height: 40px; font-size: 14px; }
+  .split-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .split-row > button { grid-column: 2; justify-self: end; }
+  .split-row > button kbd { font-size: 8px; }
+  .split-amount { font-size: 11px; }
+}
+@media (max-width: 600px) and (min-height: 740px) {
+  .pay-body { display: flex; flex-direction: column; }
+  .payment-entry, .payment-review { display: flex; width: 100%; }
+  .methods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tender-actions { flex-direction: row; }
+  .quick-cash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quick-cash > button:nth-child(n+3) { display: grid; }
+}
+@media (max-height: 500px) {
+  .pay-header { min-height: 36px; }
+  .pay-body { padding: 8px 12px; gap: 6px 12px; }
+  .payment-entry, .payment-review { gap: 5px; }
+  .due-value { font-size: 28px; }
+  .tender-input { height: 34px; font-size: 21px; }
+  .tender { gap: 4px; }
+  .tender-actions .btn { min-height: 28px; }
+  .quick-cash > button { min-height: 32px; }
+  .method, .method.branded { min-height: 34px; }
+  .pay-footer { padding: 6px 12px; }
+  .complete { min-height: 36px; font-size: 14px; }
+}
+@media (max-height: 400px) {
+  .pay-header { min-height: 32px; }
+  .pay-body { padding: 6px 10px; gap: 4px 12px; }
+  .payment-tools .btn { min-height: 28px; padding-block: 3px; }
+  .payment-tools :deep(.display-menu-trigger) { height: 28px; }
+  .due-value { font-size: 24px; }
+  .due-label { font-size: 9px; }
+  .tender-label { font-size: 10px; line-height: 1.2; }
+  .tender-input { height: 30px; font-size: 20px; }
+  .tender-actions .btn { min-height: 26px; padding-block: 2px; font-size: 10px; }
+  .quick-cash > button:nth-child(n+3) { display: none; }
+  .cash-counter-heading .btn { min-height: 20px; padding-block: 1px; font-size: 10px; }
+  .cash-counter-heading small { display: none; }
+  .cash-denominations .btn { min-height: 28px; padding-block: 1px; gap: 0; font-size: 10px; line-height: 1; }
+  .cash-denominations kbd { font-size: 8px; line-height: 1.1; border: 0; }
+  .cash-count-result { font-size: 10px; }
+  .pay-footer { padding: 5px 10px; gap: 3px; }
+  .complete { min-height: 34px; }
+  .offline-note { font-size: 10px; }
 }
 </style>

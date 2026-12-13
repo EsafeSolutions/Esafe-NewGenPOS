@@ -2,11 +2,11 @@
      SPDX-License-Identifier: AGPL-3.0-only
      "EsafePOS" is a trademark of Esafe (PVT) LTD. See TRADEMARKS.md. -->
 <template>
-  <div class="modal-backdrop" @click.self="$emit('close')">
+  <div class="modal-backdrop" @click.self="$emit('close')" @keydown.esc.stop.prevent="$emit('close')">
     <div class="modal">
       <div class="modal-header">
         {{ t('Parked sales') }}
-        <button class="btn-ghost" @click="$emit('close')"><Icon name="close" /></button>
+        <button ref="closeButton" class="btn-ghost" @click="$emit('close')"><Icon name="close" /></button>
       </div>
       <div class="modal-body">
         <ProcessingProgress v-if="loading" class="muted empty" :label="t('Loading…')" />
@@ -16,6 +16,7 @@
             <div class="parked-name">{{ sale.customer_name || t('Walk-in') }}</div>
             <div class="muted small">
               {{ shortTime(sale.parked_at) }}<span v-if="sale.note"> · {{ sale.note }}</span>
+              <span v-if="sale.local"> · {{ t('Saved on this device') }}</span>
             </div>
           </div>
           <button class="btn btn-outline" @click="discard(sale.name)">{{ t('Discard') }}</button>
@@ -30,7 +31,8 @@
 import ProcessingProgress from '../components/ProcessingProgress.vue'
 import Icon from './Icon.vue'
 import { ref, onMounted } from 'vue'
-import { call } from '../api'
+import { call, OfflineError } from '../api'
+import { listLocalParked, takeLocalParked } from '../offline'
 import { useCartStore } from '../stores/cart'
 import { useSessionStore } from '../stores/session'
 import { shortTime } from '../format'
@@ -41,15 +43,22 @@ const cart = useCartStore()
 const session = useSessionStore()
 const parked = ref([])
 const loading = ref(true)
+const closeButton = ref(null)
 
-onMounted(load)
+onMounted(() => { closeButton.value?.focus(); load() })
 
 async function load() {
   loading.value = true
   try {
-    parked.value = await call('esafepos.api.sales.list_parked', {
+    parked.value = await listLocalParked(session.user, session.posProfile)
+    if (session.offline || navigator.onLine === false) return
+    const online = await call('esafepos.api.sales.list_parked', {
       pos_profile: session.posProfile,
     })
+    parked.value.push(...online)
+  } catch (error) {
+    if (error instanceof OfflineError) session.markOffline()
+    else session.notify(error.message, true)
   } finally {
     loading.value = false
   }
@@ -67,8 +76,11 @@ async function retrieve(name) {
 
 async function discard(name) {
   if (!confirm(t('Discard this parked sale?'))) return
-  await call('esafepos.api.sales.discard_parked', { name })
-  await load()
+  try {
+    if (name.startsWith('LOCAL-PARKED-')) await takeLocalParked(session.user, session.posProfile, name)
+    else await call('esafepos.api.sales.discard_parked', { name })
+    await load()
+  } catch (error) { session.notify(error.message, true) }
 }
 </script>
 

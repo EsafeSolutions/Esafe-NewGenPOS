@@ -29,13 +29,14 @@ export function silentPrinting(session = useSessionStore()) { return !!session.s
 export function nativeReceipt(receipt, source, options = {}) {
   return withOperation('Preparing receipt…', () => prepareReceipt(receipt, source, options))
 }
-async function prepareReceipt(receipt, source, { reprint = false, automatic = false } = {}) {
+async function prepareReceipt(receipt, source, { reprint = false, automatic = false, shouldPrint = () => true } = {}) {
   const session = useSessionStore(), config = receipt.printing_defaults || session.settings.esafe_printing || {}, profile = receipt.pos_profile || session.posProfile
   if (!config.silent || session.offline || receipt.offline || navigator.onLine === false) return null
   const key = reprint ? crypto.randomUUID() : `receipt:${receipt.doctype || session.invoiceMode}:${receipt.name}:original`
   let format = config.receipt_output || 'html', data, dimensions
   if (format === 'html') { const binding = await printManager.binding(profile); dimensions = await receiptPdf(source, receiptLayoutFor(source, binding)); data = dimensions.data; format = 'pdf' }
   else { const rendered = await call('esafepos.api.esafe_printing.receipt_output', { invoice: receipt.name, output: format, reprint: reprint ? 1 : 0 }, {timeout:60000}); data = fromBase64(rendered.data) }
+  if (!shouldPrint()) return null
   const previous = printManager.state.jobs.find((j) => j.reference?.name === receipt.name && j.role === 'receipt')
   return printManager.dispatch({ key, profile, role: 'receipt', format, data,
     options: dimensions ? { ...receiptHtmlOptions(dimensions, config.copies || 1), duplex: 'none', color: false } : { copies: config.copies || 1 },

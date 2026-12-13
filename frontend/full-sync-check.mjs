@@ -15,4 +15,5 @@ f=fixture();f.catalog.cacheCustomers=async()=>false;await assert.rejects(runFull
 f=fixture();f.session.flushQueue=async()=>{f.session.posProfile='Other'};await assert.rejects(runFullSync(f),/outlet changed/)
 f=fixture();f.session.flushQueue=async()=>{f.session.syncing=true};await assert.rejects(runFullSync(f),/Another upload/)
 f=fixture();f.catalog.fetch=async()=>{throw new Error('Read refused')};await assert.rejects(runFullSync(f),/Read refused/)
+f=fixture();f.prepareOffline=async()=>{throw new Error('Offline files missing')};await assert.rejects(runFullSync(f),/Offline files missing/);assert.ok(!f.calls.includes('queue'))
 console.log('Full sync checks passed: order, strict cache failures, refused queue, connection/auth failure, scope changes and concurrent upload.')

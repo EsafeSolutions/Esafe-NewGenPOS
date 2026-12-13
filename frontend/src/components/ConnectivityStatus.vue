@@ -1,12 +1,12 @@
 <template>
-  <section class="connectivity-status" :class="tone" :aria-label="t('POS connectivity')">
+  <section class="connectivity-status" :class="[tone, { embedded }]" :aria-label="t('POS connectivity')">
     <div class="connectivity-copy" role="status" aria-live="polite">
       <span class="connection-dot" aria-hidden="true" />
       <strong>{{ label }}</strong>
       <span class="connection-detail">{{ detail }}</span>
     </div>
     <button type="button" class="btn-ghost connection-check" :disabled="checking" :title="checkedAt ? t('Last checked: {time}', { time: new Date(checkedAt).toLocaleTimeString() }) : t('Check connection to ERPNext')" @click="check(true)">{{ checking ? t('Checking…') : t('Recheck connection') }}</button>
-    <CacheStatus />
+    <CacheStatus :embedded="embedded" />
   </section>
 </template>
 
@@ -17,6 +17,8 @@ import { useSessionStore } from '../stores/session'
 import { t } from '../i18n'
 import CacheStatus from './CacheStatus.vue'
 const session = useSessionStore()
+defineProps({ embedded: Boolean })
+const emit = defineEmits(['status'])
 const browserOnline = ref(navigator.onLine !== false), checking = ref(false), available = ref(null)
 const checkedAt = ref(null), latency = ref(null), signInNeeded = ref(false)
 let alive = true, timer
@@ -39,6 +41,7 @@ const detail = computed(() => {
   if (available.value === true) return t('Connected to CLOUD · {ms} ms', { ms: latency.value })
   return t('Checking the server before confirming online status')
 })
+watch([tone, label], ([tone, label]) => emit('status', { tone, label }), { immediate: true })
 async function check(recover = false) {
   if (checking.value || !alive) return
   browserOnline.value = navigator.onLine !== false
@@ -49,7 +52,7 @@ async function check(recover = false) {
   try {
     const result = await call('esafepos.api.session.ping', {}, { timeout: 4000, progress: false })
     if (!alive) return
-    if (!result?.ok || !result.user || result.user === 'Guest') {
+    if (!result?.ok || !result.user || result.user === 'Guest' || (session.user && result.user !== session.user)) {
       available.value = false
       signInNeeded.value = true
       return
@@ -104,6 +107,8 @@ onBeforeUnmount(() => {
 .connection-detail { color: var(--text-muted); }
 .connection-check { padding: 4px 7px; min-height: 30px; font-size: 12px; color: var(--text); white-space: nowrap; }
 .connection-check:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.embedded { display: grid; padding: 0; border: 0; background: transparent; gap: 8px; }
+.embedded .connection-check { justify-self: start; padding-inline: 0; color: var(--brand-dark); }
 @media (max-width: 540px) { .connectivity-status { padding-inline: 10px; } .connection-detail { font-size: 11px; } }
 @media print { .connectivity-status { display: none !important; } }
 </style>

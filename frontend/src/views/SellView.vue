@@ -4,6 +4,7 @@
 <template>
   <div class="sell" @click.capture="playOrderingClick">
     <Teleport to="#sell-header-tools" defer>
+      <button type="button" class="btn btn-icon sell-header-tool" :title="t('Sales keyboard shortcuts (F9)')" :aria-label="t('Sales keyboard shortcuts')" @click="shortcutsOpen = true"><Icon name="help" :size="18" /><kbd class="key-hint" aria-hidden="true">F9</kbd></button>
       <button type="button" class="btn btn-icon sell-header-tool" data-pos-sound="off"
         :title="t('POS sounds')" :aria-label="t('POS sounds')" @click="soundSettingsOpen = true">
         <Icon name="volume" :size="18" />
@@ -11,7 +12,7 @@
       <button v-if="session.settings.enable_price_checker" type="button"
         class="btn btn-icon sell-header-tool" :title="t('Look up a price without selling')"
         :aria-label="t('Price check')" @click="priceCheckOpen = true">
-        <Icon name="tag" :size="18" />
+        <Icon name="tag" :size="18" /><kbd class="key-hint" aria-hidden="true">F8</kbd>
       </button>
       <CustomerDisplayQuickBar v-if="session.settings.enable_customer_display" @settings="displayControlsOpen = true" />
       <label v-if="!showBundles && !showFavourites" class="sell-header-tool catalog-view" :title="t('Item view')">
@@ -24,6 +25,7 @@
       </label>
     </Teleport>
     <CustomerDisplayControls v-if="displayControlsOpen" @close="displayControlsOpen = false" />
+    <SalesShortcuts v-if="shortcutsOpen" @close="shortcutsOpen = false" />
     <PosSoundSettings v-if="soundSettingsOpen" @close="soundSettingsOpen = false" />
     <!-- "Per cashier" shift scope: the drawer belongs to whoever opened it. -->
     <div v-if="session.shiftComputerBlocked" class="shift-owner-banner">
@@ -58,6 +60,7 @@
             @keydown.enter="onSearchEnter"
           />
           <button v-if="catalog.search" class="btn-ghost clear" :aria-label="t('Clear search')" @click="catalog.clearSearch()"><Icon name="close" /></button>
+          <kbd class="key-hint" aria-hidden="true">F2</kbd>
         </div>
         <div class="group-bar" data-tour="sell-groups">
           <button
@@ -123,7 +126,7 @@
       <template #header-actions>
         <button type="button" class="btn btn-outline btn-icon" data-tour="sell-parked"
           :title="t('Retrieve Sale')" :aria-label="t('Retrieve Sale')" @click="parkedOpen = true">
-          <Icon name="folder-open" :size="18" />
+          <Icon name="folder-open" :size="18" /><kbd class="key-hint" aria-hidden="true">F7</kbd>
         </button>
         <button v-if="session.settings.enable_customer_display && !session.offline" type="button"
           class="btn btn-outline btn-icon" :title="t('Ask for contact number')" :aria-label="t('Ask for contact number')"
@@ -164,15 +167,15 @@
     <ItemDetailModal v-if="detailItem" :item="detailItem" :line="detailLine"
       @close="detailItem = null" @save="saveItemDetails" />
 
-    <div v-if="parkOpen" class="modal-backdrop" @click.self="parkOpen = false">
+    <div v-if="parkOpen" class="modal-backdrop" @click.self="!parkBusy && (parkOpen = false)" @keydown.esc.stop.prevent="!parkBusy && (parkOpen = false)">
       <div class="modal" style="width: 420px">
         <div class="modal-header">{{ t('Park this sale') }}</div>
         <div class="modal-body">
           <input v-model="parkNote" :placeholder="t('Note (e.g. customer\'s name)')" style="width: 100%" />
         </div>
         <div class="modal-footer">
-          <button class="btn btn-outline" @click="parkOpen = false">{{ t('Cancel') }}</button>
-          <button class="btn btn-primary" @click="parkSale">{{ t('Park Sale') }}</button>
+          <button class="btn btn-outline" :disabled="parkBusy" @click="parkOpen = false">{{ t('Cancel') }}</button>
+          <button class="btn btn-primary" :disabled="parkBusy" @click="parkSale">{{ t(parkBusy ? 'Saving…' : 'Park Sale') }}</button>
         </div>
       </div>
     </div>
@@ -184,9 +187,11 @@ import ProcessingProgress from '../components/ProcessingProgress.vue'
 import Icon from '../components/Icon.vue'
 import SearchSelect from '../components/SearchSelect.vue'
 import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import SalesShortcuts from '../components/SalesShortcuts.vue'
+import { handleSalesShortcut } from '../salesShortcuts'
 import { useRouter } from 'vue-router'
 import { t } from '../i18n'
-import { call } from '../api'
+import { call, OfflineError } from '../api'
 import { displayContactRequest, displayReceipt, requestDisplayContact, setDisplayMode } from '../customerDisplay'
 import CustomerDisplayControls from '../components/CustomerDisplayControls.vue'
 import CustomerDisplayQuickBar from '../components/CustomerDisplayQuickBar.vue'
@@ -253,8 +258,10 @@ const brandOptions = computed(() => [{ value:'', label:t('All brands') }, ...cat
 const groupOptions = computed(() => [{ value:'', label:t('All item groups') }, ...session.itemGroups.map((group) => ({ value:group, label:group }))])
 
 const paymentOpen = ref(false)
+const shortcutsOpen = ref(false)
 const parkedOpen = ref(false)
 const parkOpen = ref(false)
+const parkBusy = ref(false)
 const parkNote = ref('')
 const receipt = ref(null)
 const checkoutCompletion = ref(false)
@@ -288,6 +295,19 @@ function onHeld() {
 }
 
 onMounted(() => searchInput.value?.focus())
+function salesKey(event) {
+  handleSalesShortcut(event, { session, cart, document, actions: {
+    F2: () => { searchInput.value?.focus(); searchInput.value?.select() },
+    F3: () => document.querySelector('[data-tour="cart-customer"]')?.click(),
+    F4: () => { const button = document.querySelector('[data-tour="cart-pay"]'); if (button && !button.disabled) button.click() },
+    F6: () => { if (cart.lines.length) parkOpen.value = true },
+    F7: () => { parkedOpen.value = true },
+    F8: () => { if (session.settings.enable_price_checker) priceCheckOpen.value = true },
+    F9: () => { shortcutsOpen.value = true },
+  } })
+}
+onMounted(() => window.addEventListener('keydown', salesKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', salesKey))
 
 // Ask the server what this basket costs while the cashier is still working it,
 // so pressing Pay opens a screen that already knows the payable instead of
@@ -478,6 +498,7 @@ async function onSearchEnter() {
   scanGuard.reset()
   const term = catalog.search.trim()
   if (!term) return
+  const profile = session.posProfile
   const options = scaleBarcodeOptions(session.settings)
   const scale = options && parseScaleBarcode(term, options)
   // Scanner fast path: barcodes and serial numbers resolve server-side
@@ -488,7 +509,8 @@ async function onSearchEnter() {
         code: term,
         customer_group: cart.customer?.customer_group || null,
         app_type: cart.appType,
-      })
+      }, { timeout: 4000 })
+      if (profile !== session.posProfile || catalog.search.trim() !== term) return
       if (result.found) {
         // Scan-only: a serial TYPED into the search box must not bypass the rule
         // (same guard as the serial modal). A scanned serial (burst) is allowed.
@@ -517,9 +539,14 @@ async function onSearchEnter() {
         }
         return
       }
-    } catch {
-      /* fall back to the grid below */
+    } catch (error) {
+      if (!(error instanceof OfflineError)) { session.notify(error.message, true); return }
+      session.markOffline()
     }
+  }
+  if (!await catalog.offlineCatalogReady()) {
+    session.notify(t('Connect and run Send & sync to save products for this user and outlet.'), true)
+    return
   }
   const matches = await searchCatalog(term, null, 2, '', options).catch(() => [])
   if (catalog.search.trim() !== term) return
@@ -532,6 +559,8 @@ async function onSearchEnter() {
 }
 
 async function parkSale() {
+  if (parkBusy.value || !cart.lines.length) return
+  parkBusy.value = true
   try {
     await cart.park(parkNote.value)
     parkOpen.value = false
@@ -539,7 +568,7 @@ async function parkSale() {
     session.notify(t('Sale parked'))
   } catch (e) {
     session.notify(e.message, true)
-  }
+  } finally { parkBusy.value = false }
 }
 
 function onSaleDone(saleReceipt) {
@@ -728,6 +757,7 @@ function onDiscountApproved(result) {
   color: inherit;
 }
 .sell-header-tool:hover { background: rgba(255, 255, 255, .24); }
+.sell-header-tool:has(.key-hint) { display: flex; align-items: center; justify-content: center; width: auto; min-width: 48px; padding-inline: 6px; gap: 2px; }
 .catalog-view { position: relative; }
 .catalog-view:focus-within { outline: 2px solid var(--brand-soft); outline-offset: 2px; }
 .catalog-mode {

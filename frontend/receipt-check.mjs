@@ -33,6 +33,7 @@ import CustomersView from '/src/views/CustomersView.vue'
 import HistoryView from '/src/views/HistoryView.vue'
 import { createReceiptPrintFrame } from '/src/receiptPrint.js'
 import { useSessionStore } from '/src/stores/session.js'
+import { cashDrawer, printManager } from '/src/printing/index.js'
 import '/src/styles.css'
 const receipt = reactive({ name: 'ACC-PSINV-2026-00004', company: 'Weerakoon Agro',
   posting_date: '2026-11-07', posting_time: '04:28:56', customer_name: 'Walk-in customer',
@@ -44,8 +45,10 @@ const view = new URLSearchParams(location.search).get('view')
 const session = useSessionStore(pinia)
 session.settings = { receipt_template: 'Retail', receipt_show_payments: 1, receipt_show_unit_price: 1 }
 const offlineAuto = new URLSearchParams(location.search).get('offlineAuto')
-if (offlineAuto) {
-  session.settings.esafe_printing = { silent: true, automatic_receipt: true }
+const slowPrint = new URLSearchParams(location.search).get('slowPrint')
+const visible = reactive({ receipt: true })
+if (offlineAuto || slowPrint) {
+  session.settings.esafe_printing = { silent: true, automatic_receipt: true, receipt_output: 'raw' }
   session.printFormat = 'Server-only format'
   receipt.offline = offlineAuto === 'receipt'
   window.printCalls = 0
@@ -57,14 +60,32 @@ if (offlineAuto) {
   }
   if (offlineAuto === 'navigator') Object.defineProperty(navigator, 'onLine', { get: () => false })
 }
+if (slowPrint) {
+  if (slowPrint === 'browser') receipt.receipt_settings.receipt_logo = '/slow-logo.svg'
+  cashDrawer.beforeReceipt = async () => {
+    if (slowPrint === 'drawer') {
+      window.printStage = 'drawer'
+      await new Promise(resolve => { window.releasePrint = resolve })
+    }
+  }
+  printManager.dispatch = async () => {
+    window.printStage = 'dispatch'
+    if (slowPrint === 'native') await new Promise(resolve => { window.releasePrint = resolve })
+    window.printStage = 'settled'
+    return { state: 'unknown' }
+  }
+}
 session.offline = !view
 if (offlineAuto) session.offline = offlineAuto === 'session'
+if (slowPrint) session.offline = slowPrint === 'browser'
 session.company = 'Weerakoon Agro'
 session.posProfile = 'Sales-01'
 const router = createRouter({ history: createMemoryHistory(),
   routes: [{ path: '/', component: CustomersView }, { path: '/history', component: HistoryView }] })
 createApp({ render: () => view === 'customers' ? h(CustomersView) : view === 'history' ? h(HistoryView)
-  : h(ReceiptModal, { receipt, autoPrint: !!offlineAuto, onUpdated: (updated) => Object.assign(receipt, updated) }) }).use(pinia).use(router).mount('#app')
+  : !visible.receipt ? h('div', { id: 'next-sale' }, 'Ready for next sale')
+  : h(ReceiptModal, { receipt, autoPrint: !!offlineAuto || !!slowPrint, checkoutCompletion: !!slowPrint,
+    onClose: () => { visible.receipt = false }, onUpdated: (updated) => Object.assign(receipt, updated) }) }).use(pinia).use(router).mount('#app')
 window.enableWalkIn = () => {
   session.offline = false
   receipt.walk_in_code = 'W-0123456789ABCDEF'
@@ -101,6 +122,51 @@ try {
   })
   const errors = []
   page.on('pageerror', (error) => { errors.push(error.message); console.error(error.message) })
+  for (const mode of ['drawer', 'native', 'render', 'network', 'unknown', 'browser']) {
+    const slowPage = await browser.newPage({ viewport: mode === 'drawer' ? { width: 390, height: 844 } : { width: 1440, height: 1000 } })
+    await slowPage.route('https://fonts.googleapis.com/**', route => route.abort())
+    let releaseRender
+    let logoReleased = false
+    const logos = []
+    await slowPage.route('**/slow-logo.svg', async route => {
+      if (!logoReleased) await new Promise(resolve => logos.push(resolve))
+      await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>' })
+    })
+    await slowPage.route('**/api/method/**', async route => {
+      if (mode === 'network') return route.abort()
+      if (mode === 'render') await new Promise(resolve => { releaseRender = resolve })
+      await route.fulfill({ json: { message: { data: 'AA==' } } })
+    })
+    await slowPage.goto(`http://127.0.0.1:${server.httpServer.address().port}/receipt-check.html?slowPrint=${mode}`, { waitUntil: 'domcontentloaded' })
+    await slowPage.waitForFunction(() => window.ready)
+    if (mode === 'browser') await slowPage.locator('#receipt-print-frame').waitFor({ state: 'attached' })
+    else if (mode === 'render') { while (!releaseRender) await new Promise(resolve => setTimeout(resolve, 20)) }
+    else if (mode === 'network') await slowPage.waitForFunction(() => window.printCalls === 1)
+    else await slowPage.waitForFunction(stage => window.printStage === stage, mode === 'drawer' ? 'drawer' : mode === 'native' ? 'dispatch' : 'settled')
+    const finish = slowPage.getByRole('button', { name: 'Thank customer', exact: true })
+    assert.equal(await finish.isEnabled(), true, `${mode}: finishing must never wait for printing`)
+    if (mode === 'drawer' || mode === 'native') {
+      const screenshots = path.resolve(root, '../docs/screenshots/offline-printing')
+      await mkdir(screenshots, { recursive: true })
+      await finish.scrollIntoViewIfNeeded()
+      await slowPage.screenshot({ path: path.join(screenshots, mode === 'drawer' ? 'continue-mobile.png' : 'continue-desktop.png'), fullPage: true })
+    }
+    await finish.click()
+    await slowPage.getByRole('button', { name: 'New Sale', exact: true }).click()
+    await slowPage.locator('#next-sale').waitFor()
+    if (mode === 'render') releaseRender()
+    if (mode === 'browser') { logoReleased = true; logos.forEach(resolve => resolve()) }
+    if (mode === 'drawer' || mode === 'native') await slowPage.evaluate(() => window.releasePrint())
+    if (mode === 'native') await slowPage.waitForFunction(() => window.printStage === 'settled')
+    await slowPage.waitForFunction(async () => {
+      const { processingOperations } = await import('/src/processing.js')
+      return processingOperations.length === 0
+    })
+    assert.equal(await slowPage.evaluate(() => window.printCalls), mode === 'network' ? 1 : 0, 'No delayed browser dialog or uncertain-job duplicate')
+    if (mode === 'drawer' || mode === 'render') assert.equal(await slowPage.evaluate(() => window.printStage === 'settled'), false, 'Do not start native output after moving on')
+    console.log(`PASS ${mode}: next sale remains available and delayed output is guarded`)
+    await slowPage.close()
+  }
   for (const mode of ['session', 'receipt', 'navigator']) {
     const requests = []
     const offlinePage = await browser.newPage()

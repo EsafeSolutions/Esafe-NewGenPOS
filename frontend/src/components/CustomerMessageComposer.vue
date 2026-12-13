@@ -6,7 +6,7 @@
     <template v-else-if="details">
       <p v-if="!settings.enabled" class="notice">{{ t('Customer messaging is disabled in POS Settings.') }}</p>
       <p v-if="!details.options.ready" class="notice">{{ t('Run site migration to enable sending and message history.') }}</p>
-      <label>{{ t('Customer mobile') }}<input v-model="mobile" type="tel" autocomplete="tel" :aria-label="t('Customer mobile')" placeholder="e.g. +94770000000" :disabled="busy" /></label>
+      <label>{{ t('Customer mobile') }}<input ref="mobileInput" v-model="mobile" type="tel" autocomplete="tel" :aria-label="t('Customer mobile')" placeholder="e.g. +94770000000" :disabled="busy" /></label>
       <label>{{ t('WhatsApp API format') }}<select v-model="deliveryType" :aria-label="t('WhatsApp API format')" :disabled="busy"><option value="Text">{{ t('Typed text and invoice link') }}</option><option v-if="invoice && imageSource && settings.image_enabled" value="Image">{{ t('Receipt image and caption') }}</option><option value="Template" :disabled="Boolean(settings.whatsapp_template_image && (!imageSource || !settings.image_enabled))">{{ t('Approved Meta template') }}</option></select></label>
       <p v-if="settings.whatsapp_template_image && !imageSource" class="muted small">{{ t('The approved template requires a receipt image. Open an invoice to use it.') }}</p>
       <label v-if="deliveryType !== 'Template'">{{ t('Message') }}<textarea v-model="message" rows="5" maxlength="4000" :aria-label="t('Message')" :disabled="busy" /></label>
@@ -15,8 +15,8 @@
       <div v-if="deliveryType !== 'Template'" class="message-meta muted small"><span>{{ message.length }} {{ t('characters') }}</span><span>{{ t('SMS may use more than one paid segment.') }}</span></div>
       <label v-if="details.url" class="invoice-link">{{ t('Invoice link') }}<input :value="details.url" readonly dir="ltr" :aria-label="t('Invoice link')" @focus="$event.target.select()" /></label>
       <div class="message-actions">
-        <button v-if="settings.whatsapp_enabled" type="button" class="btn btn-primary" :disabled="!canSendApi || submittedWhatsApp" @click="sendWhatsAppApi">{{ t('Send via WhatsApp API') }}</button>
-        <button v-if="settings.whatsapp_enabled && deliveryType !== 'Template'" type="button" class="btn btn-outline" :disabled="!canSend" @click="openWhatsApp">{{ t(settings.whatsapp_target === 'Popup' ? 'WhatsApp popup' : 'Open WhatsApp') }}</button>
+        <button v-if="settings.whatsapp_enabled" type="button" class="btn btn-primary" :disabled="!canSendApi || submittedWhatsApp" @click="sendWhatsAppApi"><Icon name="whatsapp" />{{ t('Send via WhatsApp API') }}</button>
+        <button v-if="settings.whatsapp_enabled && deliveryType !== 'Template'" type="button" class="btn btn-outline" :disabled="!canSend" @click="openWhatsApp"><Icon name="whatsapp" />{{ t(settings.whatsapp_target === 'Popup' ? 'WhatsApp popup' : 'Open WhatsApp') }}</button>
         <button v-if="settings.sms_enabled && deliveryType !== 'Template'" type="button" class="btn btn-outline" :disabled="!canSend || !details.options.can_sms || !details.options.sms_configured || message.length > 1600 || submittedSms" @click="sendSms">{{ t('Send SMS') }}</button>
         <button v-if="deliveryType !== 'Template'" type="button" class="btn btn-outline" :disabled="busy || !message.trim()" @click="copyText(message)">{{ t('Copy message') }}</button>
         <button v-if="details.url" type="button" class="btn btn-outline" :disabled="busy" @click="copyText(details.url)">{{ t('Copy link') }}</button>
@@ -50,17 +50,20 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import Icon from './Icon.vue'
 import { call } from '../api'
 import { newId } from '../offline'
 import { useSessionStore } from '../stores/session'
 import { t } from '../i18n'
 import { receiptImage, whatsappUrl } from '../customerMessaging'
 
-const props = defineProps({ invoice: String, customer: String, mobileNumber: String, imageSource: Function })
+const props = defineProps({ invoice: String, customer: String, mobileNumber: String, imageSource: Function, focusOnLoad: Boolean })
 const emit = defineEmits(['recorded'])
 const session = useSessionStore()
 const details = ref(null), loading = ref(false), loadError = ref(''), mobile = ref(''), message = ref(''), error = ref('')
+const mobileInput = ref(null)
+watch([loading, () => props.focusOnLoad], async () => { if (!loading.value && props.focusOnLoad) { await nextTick(); mobileInput.value?.focus() } })
 const sending = ref(false), result = ref(null), imageBusy = ref(false), image = ref(null), imageUrl = ref('')
 const deliveryType = ref('Text'), sessionConfirmed = ref(false)
 const settings = computed(() => details.value?.options?.config || {})

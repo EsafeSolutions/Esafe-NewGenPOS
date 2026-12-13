@@ -56,6 +56,9 @@ self.addEventListener('install', (event) => {
     const responses = await Promise.all(urls.map((url) => fetchShell(url)))
     await Promise.all(urls.map((url, index) => cache.put(url, responses[index])))
     await cache.put(PAGE, page)
+    // Persist the manifest only after every required file and the shell are
+    // durable. The cache checker can verify lazy chunks as well as core files.
+    await cache.put(ASSETS + 'offline-assets.json', new Response(JSON.stringify(files), { headers: { 'Content-Type': 'application/json' } }))
     // Icons/installation metadata must not block a usable checkout shell.
     await Promise.all(['manifest.json', 'pos-icon.svg', 'pos-icon-192.png', 'pos-icon-512.png'].map(async (name) => {
       try { await cache.put(ASSETS + name, await fetchShell(ASSETS + name)) } catch { /* optional */ }
@@ -101,6 +104,23 @@ async function cacheFirst(request) {
   return response
 }
 
+// Product pictures and receipt logos are optional, bounded separately from
+// the complete app shell. Missing pictures must never prevent offline selling.
+async function cachedImage(request) {
+  const cache = await caches.open('esafepos-images-v1')
+  const hit = await cache.match(request)
+  if (hit) return hit
+  try {
+    const response = await fetch(request)
+    if (response.ok && !response.redirected && /^image\//i.test(response.headers.get('Content-Type') || '')) {
+      await cache.put(request, response.clone()).catch(() => {})
+      const entries = await cache.keys()
+      await Promise.all(entries.slice(0, Math.max(0, entries.length - 200)).map(key => cache.delete(key)))
+    }
+    return response
+  } catch { return new Response('', { status: 503 }) }
+}
+
 async function cachedPage(request) {
   const cache = await caches.open(requestedCache(request))
   const hit = await cache.match(PAGE)
@@ -124,6 +144,7 @@ self.addEventListener('fetch', (event) => {
     return
   }
   if (request.cache === 'no-store') return
+  if (sameOrigin && request.destination === 'image' && url.pathname.startsWith('/files/')) { event.respondWith(cachedImage(request)); return }
   if ((sameOrigin && url.pathname.startsWith(ASSETS)) || FONT_HOSTS.includes(url.hostname)) event.respondWith(cacheFirst(request))
 })
 
@@ -217,7 +238,7 @@ function removeQueued(db, localId) {
 // A fresh CSRF token from the page itself, as the till does after an outage
 // (api.refreshCsrfToken). None means nobody is signed in: leave it all.
 async function csrfToken() {
-  const response = await fetch(PAGE, { cache: 'no-store', credentials: 'same-origin' })
+  const response = await fetchShell(PAGE, PAGE_TIMEOUT)
   if (!response.ok) throw new Error('The server is temporarily unavailable')
   const found = (await response.text()).match(/csrf_token\s*=\s*"([^"]+)"/)
   return found && found[1] !== 'None' ? found[1] : null
@@ -260,7 +281,11 @@ function reasonOf(data, status) {
 
 // A network failure throws, which fails the sync and makes the browser retry.
 async function post(method, body, csrf, lang, workstation) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 20000)
+  try {
   const response = await fetch('/api/method/' + method, {
+    signal: controller.signal,
     method: 'POST',
     credentials: 'same-origin',
     headers: {
@@ -275,12 +300,13 @@ async function post(method, body, csrf, lang, workstation) {
   try {
     data = (await response.json()) || {}
   } catch (e) {
-    /* not JSON */
+    if (response.ok) throw new Error('The server response was incomplete; saved work remains queued')
   }
   if (response.status === 429 || (response.status >= 500 && !data.exc_type && !data._server_messages && !data.exception)) {
     throw new Error('The server is temporarily unavailable')
   }
   return { ok: response.ok, status: response.status, data }
+  } finally { clearTimeout(timer) }
 }
 
 async function sendQueue() {
@@ -326,6 +352,7 @@ async function sendQueue() {
       }
       if (answer.ok) {
         const receipt = answer.data.message || {}
+        if (!receipt.name) throw new Error('The server did not confirm the saved sale; it remains queued')
         await removeQueued(db, entry.local_id)
         await patchRow(db, 'sale_log', key, {
           status: 'synced',

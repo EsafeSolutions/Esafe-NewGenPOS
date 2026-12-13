@@ -17,6 +17,8 @@ import * as offline from '/src/offline.js'
 import { call, ApiError } from '/src/api.js'
 import { ready, setLocale, locale } from '/src/i18n.js'
 import { startAppUpdates } from '/src/appUpdates.js'
+import { readCacheStatus } from '/src/cacheStatus.js'
+import { restoreOfflineShell } from '/src/offlineShell.js'
 import '/src/styles.css'
 window.loadedAssetRevision = '__BUILD_REVISION__'
 setActivePinia(createPinia())
@@ -24,7 +26,7 @@ const session = useSessionStore(), cart = useCartStore(), catalog = useCatalogSt
 await ready
 await session.bootstrap(); await catalog.cacheFullCatalog(); await catalog.fetch()
 window.busy = false; window.pending = ''; window.updateError = ''
-window.test = { session, cart, catalog, offline, call, ApiError, setLocale, locale }
+window.test = { session, cart, catalog, offline, call, ApiError, setLocale, locale, readCacheStatus, restoreOfflineShell }
 window.updater = startAppUpdates({ currentRevision: window.esafepos_shell_revision, interval: 1000000,
   readRevision: () => fetch('/revision').then((r) => r.json()),
   canReload: () => !window.busy && !cart.lines.length && !cart.submitting && !session.offline,
@@ -41,7 +43,7 @@ const built = await build({ configFile: false, root: fileURLToPath(new URL('.', 
   } } } })
 const assets = new Map(built.output.map((asset) => [asset.fileName, asset.code || asset.source]))
 assets.set('offline-assets.json', JSON.stringify([...assets.keys()]))
-let revision = 'build-one', failure = '', serverStatus = 200, submitted = []
+let revision = 'build-one', failure = '', serverStatus = 200, submitted = [], unconfirmed = false
 const requests = []
 const bootstrap = { user: 'Administrator', pos_profile: 'Till', company: 'Test shop', currency: 'LKR',
   default_customer: 'Walk-in', default_customer_name: 'Walk-in', price_list: 'Standard Selling',
@@ -70,7 +72,7 @@ const server = createServer(async (req, res) => {
     else if (url.pathname.endsWith('.get_full_catalog')) message = [item]
     else if (url.pathname.endsWith('.get_items')) message = { items: [item] }
     else if (url.pathname.endsWith('.submit_sale')) {
-      submitted.push(args.payload); message = { name: 'INV-' + args.payload.idempotency_key, items: [], grand_total: 195 }
+      if (!unconfirmed) { submitted.push(args.payload); message = { name: 'INV-' + args.payload.idempotency_key, items: [], grand_total: 195 } }
     } else if (url.pathname.endsWith('.refuse')) {
       res.statusCode = 417; res.setHeader('Content-Type', 'application/json')
       return res.end(JSON.stringify({ exc_type: 'ValidationError', exception: 'ValidationError: Sale refused' }))
@@ -122,6 +124,18 @@ try {
   await second.evaluate(() => updater.apply()); await ready(second, revision)
   await first.reload(); await ready(first, 'build-one')
   console.log('PASS idle tills require agreement; accepting one leaves another unchanged even on reload')
+  assert.deepEqual(await second.evaluate(async () => {
+    const inspect = () => test.readCacheStatus({ user: test.session.user, profile: test.session.posProfile })
+    const before = await inspect(), cache = await caches.open('esafepos-shell-build-two')
+    const files = await (await cache.match('/assets/esafepos/pos/offline-assets.json')).json()
+    const name = '/assets/esafepos/pos/' + files.find(name => name.startsWith('chunk-'))
+    const saved = await cache.match(name)
+    await cache.delete(name)
+    const incomplete = await inspect()
+    await test.restoreOfflineShell('build-two')
+    return { complete: before.core, missingChunk: incomplete.core, repaired: (await inspect()).core }
+  }), { complete: true, missingChunk: false, repaired: true })
+  console.log('PASS readiness checks every required lazy chunk, not only the main script and stylesheet')
   await context.setOffline(true)
   await first.reload(); await ready(first, 'build-one')
   await second.reload(); await ready(second, 'build-two')
@@ -137,6 +151,16 @@ try {
   await second.reload(); await ready(second, 'build-two')
   assert.equal(await second.evaluate(() => test.offline.queueCount()), 1)
   assert.equal(await second.evaluate(() => test.locale.value), 'fr')
+  const parkedName = await second.evaluate(async () => {
+    test.cart.lines = [{ item_code: 'POT', item_name: 'Flower pot', price: 195, qty: 2 }]
+    await test.cart.park('Offline draft')
+    return (await test.offline.listLocalParked(test.session.user, test.session.posProfile))[0].name
+  })
+  await second.reload(); await ready(second, 'build-two')
+  assert.equal(await second.evaluate(async name => { await test.cart.retrieve(name); return test.cart.lines[0].qty }, parkedName), 2)
+  assert.equal(await second.evaluate(() => test.offline.listLocalParked(test.session.user, test.session.posProfile).then(rows => rows.length)), 0)
+  await second.evaluate(() => test.cart.clear())
+  console.log('PASS unpaid offline drafts survive reopening and restore without server access')
   console.log('PASS offline reopening, cached catalog, previously unused language and durable cash sale after reboot')
   await context.setOffline(false)
   await second.evaluate(async () => { test.session.stopHeartbeat(); await test.session.flushQueue(); await test.session.bootstrap() })
@@ -144,6 +168,21 @@ try {
   await second.evaluate(() => test.session.flushQueue()); assert.equal(submitted.length, 1)
   assert.ok(submitted[0].idempotency_key)
   console.log('PASS reconnect uploads once with the original idempotency key')
+  const attemptedSales = requests.filter(name => name.endsWith('.submit_sale')).length
+  await second.evaluate(() => { test.session.offline = true })
+  assert.equal((await sale()).offline, true)
+  assert.equal(requests.filter(name => name.endsWith('.submit_sale')).length, attemptedSales, 'Known soft outage must not wait for another sale request')
+  unconfirmed = true
+  await second.evaluate(() => test.session.flushQueue())
+  assert.equal(await second.evaluate(() => test.offline.queueCount()), 1, 'Missing invoice confirmation must retain the durable sale')
+  await second.evaluate(async () => { const boot = await test.offline.kvGet('bootstrap'); boot.settings.background_upload = 1; await test.offline.kvSet('bootstrap', boot) })
+  const workerTwo = context.serviceWorkers().find(worker => worker.url().includes('build-two'))
+  await assert.rejects(workerTwo.evaluate(() => sendQueue()), /did not confirm/)
+  assert.equal(await second.evaluate(() => test.offline.queueCount()), 1)
+  unconfirmed = false
+  await second.evaluate(async () => { test.session.stopHeartbeat(); await test.session.flushQueue(); await test.session.bootstrap() })
+  assert.equal(await second.evaluate(() => test.offline.queueCount()), 0)
+  console.log('PASS known soft outages queue locally; page and worker retain unconfirmed sales until an invoice is returned')
   for (const status of [502, 503, 504]) {
     serverStatus = status; assert.equal((await sale()).offline, true)
     await second.evaluate(() => test.session.stopHeartbeat())

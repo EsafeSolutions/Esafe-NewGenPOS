@@ -383,3 +383,7 @@ html[dir='rtl'] #receipt-print { direction: rtl; }
   #xreport-print *,
   #payment-print * { color: #000 !important; }
 }
+
+.key-hint { display: inline-flex; flex: none; align-items: center; margin-inline-start: 5px; padding: 1px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2); color: var(--text-muted); font: 500 10px/1.4 var(--font); white-space: nowrap; }
+.btn-primary .key-hint { background: transparent; border-color: currentColor; color: inherit; opacity: .85; }
+.btn-icon:has(> .key-hint) { width: auto; gap: 3px; padding-inline: 6px; }

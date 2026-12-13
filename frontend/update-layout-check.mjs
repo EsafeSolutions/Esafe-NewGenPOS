@@ -57,6 +57,7 @@ try {
   await page.route('https://fonts.gstatic.com/**', (route) => route.abort())
   await page.route('**/api/method/**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ message: { revision: 'new' } }) }))
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/update-layout.html`, { waitUntil: 'domcontentloaded' })
+  await page.getByText('Connection', { exact: true }).click()
   await page.locator('.update-notice').waitFor()
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })

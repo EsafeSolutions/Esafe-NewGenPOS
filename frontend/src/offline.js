@@ -124,6 +124,29 @@ export async function kvGet(key) {
   return request(database.transaction('kv').objectStore('kv').get(key))
 }
 
+// Unpaid offline drafts live separately from the upload queue. A read/write
+// transaction serializes park/take across tabs without a schema migration.
+const parkedKey = (user, profile) => 'local-parked:' + JSON.stringify([user, profile])
+export async function listLocalParked(user, profile) { return await kvGet(parkedKey(user, profile)) || [] }
+async function editLocalParked(user, profile, edit) {
+  const database = await db()
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction('kv', 'readwrite', { durability: 'strict' })
+    const store = transaction.objectStore('kv'), key = parkedKey(user, profile), req = store.get(key)
+    let result
+    req.onsuccess = () => { const rows = req.result || []; result = edit(rows); store.put(rows, key) }
+    transaction.oncomplete = () => resolve(result)
+    transaction.onerror = () => reject(transaction.error)
+  })
+}
+export async function saveLocalParked(user, profile, record) {
+  const row = JSON.parse(JSON.stringify({ ...record, name: 'LOCAL-PARKED-' + newId(), parked_at: new Date().toISOString(), local: true }))
+  return editLocalParked(user, profile, rows => { rows.unshift(row); return row.name })
+}
+export async function takeLocalParked(user, profile, name) {
+  return editLocalParked(user, profile, rows => { const index = rows.findIndex(row => row.name === name); return index < 0 ? null : rows.splice(index, 1)[0] })
+}
+
 // --- catalog cache ----------------------------------------------------------
 
 export async function saveCatalog(items, snapshot = null) {

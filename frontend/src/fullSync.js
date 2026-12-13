@@ -1,6 +1,6 @@
 // A manual sync uses the same idempotent upload queue as automatic reconnect.
 // Refresh only this user/outlet, and never report a partial cache as complete.
-export async function runFullSync({ session, catalog, ping, onStage = () => {} }) {
+export async function runFullSync({ session, catalog, ping, prepareOffline = async () => {}, onStage = () => {} }) {
   const user = session.user, profile = session.posProfile
   const checkScope = () => {
     if (user !== session.user || profile !== session.posProfile) {
@@ -27,6 +27,9 @@ export async function runFullSync({ session, catalog, ping, onStage = () => {} }
   checkScope()
   await catalog.fetch(false, { strict: true })
   if (session.offline) throw new Error('Connection was lost. Saved work remains queued.')
+  checkScope()
+  onStage('Preparing offline app files…')
+  await prepareOffline()
   checkScope()
   await session.refreshQueueCount()
   return { remaining: session.queuedCount, refused: session.refusedCount || 0 }

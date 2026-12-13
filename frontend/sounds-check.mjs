@@ -72,8 +72,8 @@ async function openSell() { await page.goto(url);await page.waitForFunction(()=>
 async function pay(amount=200,{points=false}={}) {
   await page.getByRole('button',{name:'Add Ceylon tea to cart',exact:true}).click()
   if(points) await page.evaluate(()=>{test.cart.customer={name:'CUSTOMER',customer_name:'Nimal'};test.cart.wallet={loyalty_program:'Retail',change_to_loyalty:{enabled:true},loyalty_points:40,conversion_factor:1}})
-  await page.locator('.pay').click();await page.locator('.tender-input').fill(String(amount));await page.getByRole('button',{name:'Cash',exact:true}).click()
-  if(points)await page.locator('.change-points-choice input').check()
+  await page.locator('.pay').click();await page.waitForFunction(()=>!document.querySelector('.pay-body[inert]'));await page.locator('.tender-input').fill(String(amount));await page.getByRole('button',{name:'Cash',exact:true}).click()
+  if(points){await page.getByRole('button',{name:'Options',exact:true}).click();await page.locator('.change-points-choice input').check();await page.getByRole('button',{name:'Back to payment',exact:true}).click()}
   await page.locator('.complete').click()
 }
 async function assertNoOverflow(surface) {
@@ -126,7 +126,7 @@ try {
   await page.screenshot({path:path.join(output,'greeting-mobile.png')})
   await display.setViewportSize({width:390,height:844});await assertNoOverflow(display)
   await display.screenshot({path:path.join(output,'display-mobile.png')})
-  assert.equal(await page.evaluate(()=>document.activeElement?.textContent.trim()),'New Sale','The next-sale button receives focus')
+  assert.equal(await page.evaluate(()=>document.activeElement?.matches('[data-sales-finish]')),true,'The next-sale button receives focus')
   await page.getByRole('button',{name:'Replay greeting',exact:true}).click()
   assert.equal(await page.evaluate(()=>soundEvents.spoken.length),2,'Replay is explicit')
   await page.getByRole('button',{name:'New Sale',exact:true}).click()

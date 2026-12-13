@@ -11,6 +11,7 @@ import {
   patchCatalogStockBy,
   patchCatalogItems,
   kvSet,
+  kvGet,
 } from '../offline'
 import { useSessionStore } from './session'
 import { notifyCatalogChanged } from '../catalogSync'
@@ -52,6 +53,10 @@ export const useCatalogStore = defineStore('catalog', {
   },
 
   actions: {
+    async offlineCatalogReady() {
+      const session = useSessionStore(), saved = await kvGet('catalog_snapshot')
+      return Boolean(saved && saved.pos_profile === session.posProfile && saved.user === session.user)
+    },
     signalChange() {
       this._catalogEpoch++
       this._liveRequest++
@@ -102,6 +107,7 @@ export const useCatalogStore = defineStore('catalog', {
     },
     async fetch(append = false, { strict = false } = {}) {
       const session = useSessionStore()
+      if (navigator.onLine === false) session.markOffline()
       if (!session.posProfile || (append && (this.loading || !this.hasMore))) return
       const profile = session.posProfile
       const filters = { search: this.search, item_group: this.itemGroup, brand: this.brand }
@@ -116,11 +122,11 @@ export const useCatalogStore = defineStore('catalog', {
       try {
         // The offline catalog can be stock-only or capped. Browse live
         // pages while connected so a partial cache never ends the list.
-        if (!session.offline) {
+        if (!session.offline && navigator.onLine !== false) {
           try {
             const { items } = await call('esafepos.api.catalog.get_items', {
               pos_profile: profile, ...filters, start, limit: PAGE_SIZE,
-            })
+            }, { timeout: 4000 })
             if (!current()) return
             this.items = append ? [...this.items, ...items] : items
             this._query = query
@@ -139,6 +145,13 @@ export const useCatalogStore = defineStore('catalog', {
           }
         }
         const group = filters.item_group
+        if (!await this.offlineCatalogReady()) {
+          if (current()) { this.items = []; this.hasMore = false }
+          const message = 'No saved product catalogue for this user and outlet. Connect and run Send & sync first.'
+          if (strict) throw new Error(message)
+          session.notify(message, true)
+          return []
+        }
         const groups = group ? session.itemGroupMembers?.[group] || [group] : null
         const items = await searchCatalog(filters.search, groups, Infinity, filters.brand,
           scaleBarcodeOptions(session.settings)).catch(() => [])

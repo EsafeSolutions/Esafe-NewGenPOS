@@ -10,7 +10,6 @@
     <NavRail :mobile-open="navOpen" @navigate="closeNavigation" @toggle="toggleNavigation" />
     <div v-if="navOpen" class="nav-backdrop" aria-hidden="true" @click="closeNavigation"></div>
     <div class="main">
-      <ConnectivityStatus />
       <header class="topbar">
         <div class="topbar-left">
           <button ref="navToggle" type="button" class="lang-pill topbar-icon nav-toggle" data-tour="nav-rail"
@@ -23,118 +22,131 @@
               <PosBrandMark class="mobile-brand" />
               <span class="brand-wordmark">ESAFE ERP POS</span>
             </span>
-            <AppVersion />
           </div>
           <span class="brand-divider" aria-hidden="true"></span>
           <div class="topbar-title">{{ pageTitle }}</div>
-          <span class="tb-pill tb-clock"><Icon name="clock" /> {{ clockText }}</span>
-          <span v-if="session.registerOpen && shiftText" class="tb-pill tb-shift" :title="`${t('Shift Open:')} ${shiftText}`" :aria-label="`${t('Shift Open:')} ${shiftText}`">
-            <Icon name="check" /><span class="tb-shift-label">{{ t('Shift Open:') }}</span><b>{{ shiftText }}</b>
-          </span>
+
         </div>
         <div v-if="session.company" class="topbar-shop">
           <bdi class="shop-name" :title="session.company">{{ session.company }}</bdi>
         </div>
         <div class="topbar-right" :inert="navOpen">
-          <FullSyncButton @show-queue="offlineLogOpen = true" />
-          <div v-if="route.path === '/'" id="sell-header-tools" class="topbar-tools"></div>
-          <button type="button" class="lang-pill topbar-icon" :title="themeAction" :aria-label="themeAction" @click="toggleTheme">
-            <Icon :name="theme === 'dark' ? 'sun' : 'moon'" />
-          </button>
-          <!-- Help for this screen (0.58.0, Settings, General, Help for staff). -->
-          <button
-            v-if="help.inTill"
-            class="lang-pill topbar-icon"
-            data-tour="help-button"
-            :title="t('Help for this screen')"
-            :aria-label="t('Help for this screen')"
-            @click="help.togglePanel()"
-          >
-            <Icon name="help" />
-          </button>
-          <button
-            v-if="session.settings.enable_xreport && session.registerOpen"
-            class="lang-pill topbar-icon"
-            data-tour="xreport"
-            :title="t('X-report (mid-shift read)')"
-            :aria-label="t('X-report')"
-            :disabled="xreportLoading"
-            @click="openXReport"
-          >
-            <Icon name="report" />
-          </button>
-          <button
-            v-if="session.settings.enable_till_lock"
-            class="lang-pill topbar-icon"
-            :title="t('Lock the till')"
-            :aria-label="t('Lock the till')"
-            @click="session.lockTill()"
-          >
-            <Icon name="shield" />
-          </button>
-          <!-- Two languages: one tap swaps them. More: a short list. -->
-          <button
-            v-if="offeredLanguages.length === 2"
-            class="lang-pill topbar-icon"
-            data-tour="language"
-            :title="t('Language') + ' · ' + otherLanguage.name"
-            :aria-label="t('Language') + ' · ' + otherLanguage.name"
-            :lang="otherLanguage.code"
-            @click="setLocale(otherLanguage.code)"
-          >
-            <Icon name="globe" />
-          </button>
-          <div v-else-if="offeredLanguages.length > 2" ref="langMenu" class="lang-menu" data-tour="language">
-            <button
-              class="lang-pill topbar-icon"
-              :title="t('Language') + ' · ' + currentLanguage.name"
-              :aria-label="t('Language') + ' · ' + currentLanguage.name"
-              aria-haspopup="listbox"
-              :aria-expanded="langOpen ? 'true' : 'false'"
-              @click="langOpen = !langOpen"
-            >
-              <Icon name="globe" />
-            </button>
-            <div v-if="langOpen" class="lang-list" role="listbox" :aria-label="t('Language')">
-              <button
-                v-for="l in offeredLanguages"
-                :key="l.code"
-                class="lang-option"
-                :class="{ active: l.code === locale }"
-                role="option"
-                :aria-selected="l.code === locale ? 'true' : 'false'"
-                @click="pickLanguage(l.code)"
-              >
-                <bdi :lang="l.code">{{ l.name }}</bdi>
-              </button>
+          <ConnectionMenu @show-queue="offlineLogOpen = true">
+            <div v-if="appUpdatePending" class="update-notice">
+              <Icon name="refresh" />
+              <div class="update-copy" role="status" aria-live="polite">
+                <strong>{{ t('POS update available') }}</strong>
+                <span>{{ t('Apply it when you are ready. This till will restart after you agree.') }}</span>
+                <span v-if="appUpdateError" class="update-error" role="alert">{{ t(appUpdateError) }}</span>
+              </div>
+              <div class="update-actions">
+                <button v-if="!appUpdateBusy" type="button" class="btn" @click="deferAppUpdate">{{ t('Later') }}</button>
+                <button type="button" class="btn btn-primary" :disabled="appUpdateBusy" @click="appUpdater?.apply()">
+                  {{ t(appUpdateBusy ? 'Applying update…' : 'Agree and update') }}
+                </button>
+              </div>
             </div>
-          </div>
-          <button
-            v-if="session.offline"
-            class="offline-pill"
-            :title="t('View queued offline sales')"
-            @click="offlineLogOpen = true"
-          >
-            ⚠ {{ t('Offline') }}{{ session.queuedCount ? `, ${session.queuedCount}` : '' }}
-          </button>
-          <button
-            v-else-if="session.queuedCount"
-            class="offline-pill syncing"
-            :title="t('View offline sales log')"
-            @click="offlineLogOpen = true"
-          >
-            {{ t('Syncing') }} {{ session.queuedCount }}…
-          </button>
-          <button
-            v-if="!session.reportsOnly"
-            class="register-pill"
-            data-tour="register-pill"
-            :class="{ open: session.registerOpen }"
-            :title="session.registerOpen ? t('Go to the Register page to close it') : t('Open the register')"
-            @click="$router.push('/register')"
-          >
-            {{ session.registerOpen ? t('Register open ▸ close') : t('Register closed') }}
-          </button>
+            <button v-else-if="appUpdateRevision" type="button" class="update-reminder" @click="appUpdateDeferred = false">{{ t('POS update available') }}</button>
+          </ConnectionMenu>
+          <details ref="toolsMenu" class="pos-tools" @keydown.esc.stop.prevent="closeTools(true)">
+            <summary ref="toolsTrigger" :aria-label="t('POS tools')"><Icon name="grid" /><span class="tools-label">{{ t('Tools') }}</span></summary>
+            <section class="tools-panel" :aria-label="t('POS tools')">
+              <div class="tools-info"><AppVersion />
+                <span class="tools-user">{{ session.userFullname || session.user }}</span>
+                <span class="tb-pill tb-clock"><Icon name="clock" /> {{ clockText }}</span>
+                <span v-if="session.registerOpen && shiftText" class="tb-pill tb-shift" :title="`${t('Shift Open:')} ${shiftText}`" :aria-label="`${t('Shift Open:')} ${shiftText}`">
+                  <Icon name="check" /><span class="tb-shift-label">{{ t('Shift Open:') }}</span><b>{{ shiftText }}</b>
+                </span>
+              </div>
+              <div class="tools-actions" @click="afterToolAction">
+                <div v-if="route.path === '/'" id="sell-header-tools" class="topbar-tools"></div>
+                <button type="button" class="lang-pill topbar-icon" :title="themeAction" :aria-label="themeAction" @click="toggleTheme">
+                  <Icon :name="theme === 'dark' ? 'sun' : 'moon'" />
+                </button>
+                <!-- Help for this screen (0.58.0, Settings, General, Help for staff). -->
+                <button
+                  v-if="help.inTill"
+                  class="lang-pill topbar-icon"
+                  data-tour="help-button"
+                  :title="t('Help for this screen')"
+                  :aria-label="t('Help for this screen')"
+                  @click="help.togglePanel()"
+                >
+                  <Icon name="help" />
+                </button>
+                <button
+                  v-if="session.settings.enable_xreport && session.registerOpen"
+                  class="lang-pill topbar-icon"
+                  data-tour="xreport"
+                  :title="t('X-report (mid-shift read)')"
+                  :aria-label="t('X-report')"
+                  :disabled="xreportLoading"
+                  @click="openXReport"
+                >
+                  <Icon name="report" />
+                </button>
+                <button
+                  v-if="session.settings.enable_till_lock"
+                  class="lang-pill topbar-icon"
+                  :title="t('Lock the till')"
+                  :aria-label="t('Lock the till')"
+                  @click="session.lockTill()"
+                >
+                  <Icon name="shield" />
+                </button>
+                <!-- Two languages: one tap swaps them. More: a short list. -->
+                <button
+                  v-if="offeredLanguages.length === 2"
+                  class="lang-pill topbar-icon"
+                  data-tour="language"
+                  :title="t('Language') + ' · ' + otherLanguage.name"
+                  :aria-label="t('Language') + ' · ' + otherLanguage.name"
+                  :lang="otherLanguage.code"
+                  @click="setLocale(otherLanguage.code)"
+                >
+                  <Icon name="globe" />
+                </button>
+                <div v-else-if="offeredLanguages.length > 2" ref="langMenu" class="lang-menu" data-tour="language">
+                  <button
+                    class="lang-pill topbar-icon"
+                    :title="t('Language') + ' · ' + currentLanguage.name"
+                    :aria-label="t('Language') + ' · ' + currentLanguage.name"
+                    aria-haspopup="listbox"
+                    :aria-expanded="langOpen ? 'true' : 'false'"
+                    @click="langOpen = !langOpen"
+                  >
+                    <Icon name="globe" />
+                  </button>
+                  <div v-if="langOpen" class="lang-list" role="listbox" :aria-label="t('Language')">
+                    <button
+                      v-for="l in offeredLanguages"
+                      :key="l.code"
+                      class="lang-option"
+                      :class="{ active: l.code === locale }"
+                      role="option"
+                      :aria-selected="l.code === locale ? 'true' : 'false'"
+                      @click="pickLanguage(l.code)"
+                    >
+                      <bdi :lang="l.code">{{ l.name }}</bdi>
+                    </button>
+                  </div>
+                </div>
+                <button
+                  v-if="!session.reportsOnly"
+                  class="register-pill"
+                  data-tour="register-pill"
+                  :class="{ open: session.registerOpen }"
+                  :title="session.registerOpen ? t('Go to the Register page to close it') : t('Open the register')"
+                  @click="$router.push('/register')"
+                >
+                  {{ session.registerOpen ? t('Register open ▸ close') : t('Register closed') }}
+                </button>
+                <a href="/app" class="lang-pill topbar-icon erp-link" :title="t('Back to ERPNext')" :aria-label="t('Back to ERPNext')">
+                  <Icon name="logout" />
+                </a>
+              </div>
+            </section>
+          </details>
           <!-- The outlet, switchable here too (a manager covering outlets of
                two companies no longer has to close a shift to change over). -->
           <!-- The reports alone (0.65.0): who, and that this screen is reports only. -->
@@ -148,6 +160,7 @@
               v-if="session.availableProfiles.length > 1"
               class="outlet-switch"
               :value="session.posProfile"
+              :disabled="session.offline"
               :title="t('Switch outlet')"
               @change="switchOutlet($event)"
             >
@@ -155,26 +168,9 @@
             </select>
             <template v-else>{{ session.outletLabel(session.posProfile) }}</template>
           </span>
-          <a href="/app" class="lang-pill topbar-icon erp-link" :title="t('Back to ERPNext')" :aria-label="t('Back to ERPNext')">
-            <Icon name="logout" />
-          </a>
+
         </div>
       </header>
-      <div v-if="appUpdatePending" class="update-notice">
-        <Icon name="refresh" />
-        <div class="update-copy" role="status" aria-live="polite">
-          <strong>{{ t('POS update available') }}</strong>
-          <span>{{ t('Apply it when you are ready. This till will restart after you agree.') }}</span>
-          <span v-if="appUpdateError" class="update-error" role="alert">{{ t(appUpdateError) }}</span>
-        </div>
-        <div class="update-actions">
-          <button v-if="!appUpdateBusy" type="button" class="btn" @click="deferAppUpdate">{{ t('Later') }}</button>
-          <button type="button" class="btn btn-primary" :disabled="appUpdateBusy" @click="appUpdater?.apply()">
-            {{ t(appUpdateBusy ? 'Applying update…' : 'Agree and update') }}
-          </button>
-        </div>
-      </div>
-      <button v-else-if="appUpdateRevision" type="button" class="update-reminder" @click="appUpdateDeferred = false">{{ t('POS update available') }}</button>
       <StorageWarning v-if="!session.reportsOnly" />
       <main class="content" :inert="navOpen">
         <!-- The reports alone: no other screen mounts, not even for the moment
@@ -219,9 +215,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { call } from './api'
 import TaskAlarms from './components/TaskAlarms.vue'
 import OperationStatus from './components/OperationStatus.vue'
-import ConnectivityStatus from './components/ConnectivityStatus.vue'
+import ConnectionMenu from './components/ConnectionMenu.vue'
 import ProcessingProgress from './components/ProcessingProgress.vue'
-import FullSyncButton from './components/FullSyncButton.vue'
 import { safeToUpdate, startAppUpdates } from './appUpdates'
 import { useSessionStore } from './stores/session'
 import { useCatalogStore } from './stores/catalog'
@@ -457,6 +452,17 @@ function publishDisplaySnapshot() {
   })
 }
 
+const toolsMenu = ref(null), toolsTrigger = ref(null)
+function closeTools(focus = false) { toolsMenu.value?.removeAttribute('open'); if (focus) toolsTrigger.value?.focus() }
+async function afterToolAction() {
+  await nextTick()
+  if ([...document.querySelectorAll('dialog[open], .modal-backdrop')].some(el => el.checkVisibility())) closeTools()
+}
+function outsideTools(event) { if (!toolsMenu.value?.contains(event.target) && !event.target.closest('dialog')) closeTools() }
+onMounted(() => document.addEventListener('pointerdown', outsideTools))
+onBeforeUnmount(() => document.removeEventListener('pointerdown', outsideTools))
+watch(() => route.path, () => closeTools())
+
 const pageTitle = computed(
   () =>
     ({
@@ -514,7 +520,7 @@ onMounted(async () => {
       scope: () => session.posProfile,
       canSync: () => Boolean(session.loaded && !session.offline && !session.locked && !session.reportsOnly &&
         !cart.submitting && ['/', '/items', '/invoices', '/b2b'].includes(route.path) &&
-        !document.querySelector('.pay-overlay, .modal-backdrop, [role="dialog"]')),
+        ![...document.querySelectorAll('.pay-overlay, .modal-backdrop, [role="dialog"]')].some(el => el.checkVisibility())),
       readRevision: () => call('esafepos.api.catalog_sync.revision', { pos_profile: session.posProfile }),
       refresh: async () => {
         const result = await catalog.refreshLive(cart.lines.map(line => line.item_code))
@@ -820,45 +826,49 @@ function setupAutoLock() {
   background: rgba(7, 57, 59, .42);
   color: #8fe3e8;
 }
-@media (max-width: 1200px) {
-  .topbar { flex-wrap: wrap; }
-  .topbar-left { flex-shrink: 1; max-width: 70%; }
-  .topbar-shop { flex: 1 1 0; }
-  .topbar-right { flex-basis: 100%; }
+/* Keep the selling workspace tall on small tills. */
+.pos-tools { position: relative; flex: none; }
+.pos-tools > summary { display: flex; align-items: center; gap: 6px; padding: 6px 9px; min-height: 34px; border-radius: 8px; background: rgba(255,255,255,.16); font-size: 12px; cursor: pointer; list-style: none; }
+.pos-tools > summary::-webkit-details-marker { display: none; }
+.pos-tools > summary:focus-visible { outline: 2px solid var(--brand-soft); outline-offset: 2px; }
+.tools-panel { position: absolute; top: calc(100% + 9px); inset-inline-end: 0; z-index: 40; width: min(380px, calc(100vw - 24px)); max-height: calc(100dvh - 76px); overflow: auto; padding: 16px; background: var(--card-bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); }
+.tools-info, .tools-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tools-info { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
+.tools-user { width: 100%; font-size: 12px; color: var(--text-muted); }
+.tools-info :deep(.pos-version) { color: var(--text); }
+.tools-panel .lang-pill, .tools-panel .register-pill, .tools-panel :deep(.sell-header-tool), .tools-panel :deep(.display-menu-trigger) { color: var(--text); background: var(--surface-2); }
+.tools-panel .lang-list { inset-inline-end: 0; }
+.tools-panel .topbar-tools { flex-wrap: wrap; }
+.topbar-shop { flex: 1 1 100px; }
+.topbar-left { flex: 0 1 auto; }
+.topbar-right { flex: 0 1 auto; }
+.topbar-user { max-width: 180px; }
+.topbar-user .user-name { display: none; }
+.shop-name { border: 0; background: transparent; padding: 0; font-size: 15px; }
+@media (max-width: 1100px) {
+  .brand-wordmark { font-size: 12px; letter-spacing: 0; }
+  .topbar .outlet-switch { max-width: 124px; }
+  .topbar-title { font-size: 15px; max-width: 120px; }
+}
+@media (max-width: 800px) {
+  .brand-wordmark, .brand-divider { display: none; }
+  .brand-identity .mobile-brand { display: grid; }
+  .topbar { gap: 8px; padding-inline: 8px; }
+  .topbar-user { max-width: 112px; }
 }
 @media (max-width: 700px) {
-  .shell { position: relative; }
-  .nav-backdrop {
-    display: block;
-    position: absolute;
-    inset: 0;
-    z-index: 41;
-    background: rgba(0, 0, 0, .42);
-  }
-  .lang-pill.nav-toggle {
-    display: inline-grid;
-    flex: none;
-    position: relative;
-    z-index: 42;
-  }
-  .topbar { padding: 6px 8px; gap: 6px; }
-  .topbar-left { gap: 6px; max-width: 100%; }
-  .brand-identity { gap: 6px; }
-  .brand-identity .mobile-brand { display: grid; }
-  .brand-wordmark { font-size: 12px; }
-  .brand-divider { display: none; }
-  .topbar-title { font-size: 15px; }
-  .shop-name {
-    padding: 5px 12px 6px;
-    font-size: 16px;
-  }
-  .tb-clock, .tb-shift { display: none; }
-  .topbar-right { position: relative; justify-content: flex-start; flex-wrap: wrap; }
-  .lang-menu { position: static; }
-  .lang-list { inset-inline-start: 0; inset-inline-end: auto; max-width: 100%; }
-  .outlet-switch { max-width: 150px; }
+  .lang-pill.nav-toggle { display: inline-grid; flex: none; position: relative; z-index: 42; }
+  .nav-backdrop { background: rgba(0,0,0,.42); }
+  .topbar-left { gap: 6px; }
+  .topbar-shop { display: none; }
+  .topbar-right { flex: 1; }
+  .tools-panel { position: fixed; top: 58px; inset-inline: 12px; width: auto; }
+  .tools-panel .lang-menu { position: static; }
+  .topbar-user { max-width: 94px; font-size: 11px; }
+  .topbar .outlet-switch { max-width: 94px; padding-inline: 4px; }
+  .pos-tools > summary > .tools-label { display: none; }
 }
-@media (max-width: 480px) { .brand-wordmark { display: none; } .topbar-shop { flex-basis: 70px; } .shop-name { font-size: 13px; padding-inline: 8px; } }
+@media (max-width: 400px) { .topbar-title { display: none; } }
 .content {
   flex: 1;
   min-height: 0;

@@ -74,6 +74,7 @@ try {
   async function cash(value) {
     await page.locator('.tender-input').fill(String(value))
     await page.getByRole('button', { name: 'Cash', exact: true }).click()
+    await page.getByRole('button', { name: 'Options', exact: true }).click()
   }
   await checkout(); await cash(1610)
   assert.match(await page.locator('.due-value').textContent(), /8.00/)
@@ -86,7 +87,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: path.join(output, 'saved-390.png') })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-  await page.locator('.complete').click(); await page.locator('.receipt').waitFor()
+  await page.getByRole('button', { name: 'Back to payment', exact: true }).click(); await page.locator('.complete').click(); await page.locator('.receipt').waitFor()
   assert.equal(submitted.loyalty_change_amount, 8)
   assert.match(await page.locator('.receipt').textContent(), /Change saved as points/)
   await page.screenshot({ path: path.join(output, 'receipt-390.png') })
@@ -108,16 +109,17 @@ try {
   await checkout({ points: 8 })
   await page.screenshot({ path: path.join(output, 'redeem-390.png') })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await page.getByRole('button', { name: 'Options', exact: true }).click()
   await page.getByRole('button', { name: 'Use points', exact: true }).click()
   assert.match(await page.locator('.due-value').textContent(), /0.00/)
-  await page.locator('.complete').click(); await page.locator('.receipt').waitFor()
+  await page.getByRole('button', { name: 'Back to payment', exact: true }).click(); await page.locator('.complete').click(); await page.locator('.receipt').waitFor()
   assert.equal(submitted.redeem_loyalty_points, 8)
   assert.deepEqual(submitted.payments, [])
   console.log('PASS later sale paid entirely with saved loyalty points')
   total = 1602
   await checkout(); await cash(1610); await page.getByRole('checkbox').check()
   failSubmit = true
-  await page.locator('.complete').click()
+  await page.getByRole('button', { name: 'Back to payment', exact: true }).click(); await page.locator('.complete').click()
   await page.waitForFunction(() => notices.some(value => value.includes('Saving change as loyalty points needs a connection')))
   assert.equal(await page.evaluate(() => test.cart.lines.length), 1)
   assert.equal(await page.evaluate(() => test.queueCount()), 0)

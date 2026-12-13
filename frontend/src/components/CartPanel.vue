@@ -4,7 +4,7 @@
 <template>
   <aside class="cart card">
     <div class="cart-header">
-      <button type="button" class="customer-row" data-tour="cart-customer" @click="customerOpen = true">
+      <button type="button" class="customer-row" data-tour="cart-customer" aria-keyshortcuts="F3" @click="customerOpen = true">
         <span class="avatar">{{ customerInitials }}</span>
         <span class="customer-meta">
           <span class="customer-name">{{ cart.customer?.customer_name || cart.receiptContact || t('Add a customer') }}</span>
@@ -19,6 +19,7 @@
             </template>
           </span>
         </span>
+        <kbd class="key-hint" aria-hidden="true">F3</kbd>
       </button>
       <button v-if="cart.customer" type="button" class="btn btn-ghost btn-icon" :aria-label="t('Remove customer')"
         :title="t('Remove customer')" @click="cart.setCustomer(null)"><Icon name="close" /></button>
@@ -288,8 +289,8 @@
 
     <div class="actions">
       <button type="button" class="btn btn-outline btn-icon" data-tour="cart-park" :disabled="!cart.lines.length"
-        :title="t('Park')" :aria-label="t('Park')" @click="$emit('park')">
-        <Icon name="pause" />
+        :title="t('Park')" :aria-label="t('Park')" aria-keyshortcuts="F6" @click="$emit('park')">
+        <Icon name="pause" /><kbd class="key-hint" aria-hidden="true">F6</kbd>
       </button>
       <!-- Parking keeps a basket for later today. A HOLD keeps the goods for a
            customer who is paying for them over time. -->
@@ -321,11 +322,12 @@
       <button
         type="button" class="btn btn-primary pay"
         data-tour="cart-pay"
+        aria-keyshortcuts="F4"
         :disabled="!cart.lines.length || !session.registerOpen || session.permissions.sell === false || !!session.sellBlockedBy || session.shiftComputerBlocked || (session.invoiceMode === 'Sales Invoice' && !session.settings.enable_regular_invoices)"
         :title="session.permissions.sell === false ? t('You do not have permission to make sales') : (session.invoiceMode === 'Sales Invoice' && !session.settings.enable_regular_invoices ? t('Regular Sales Invoices are turned off in Modules & Features') : '')"
         @click="$emit('pay')"
       >
-        {{ t('Pay') }}&nbsp;&nbsp;{{ cart.show(cart.total) }}
+        {{ t('Pay') }}&nbsp;&nbsp;{{ cart.show(cart.total) }} <kbd class="key-hint" aria-hidden="true">F4</kbd>
       </button>
       <button
         v-if="session.settings.enable_regular_invoices"

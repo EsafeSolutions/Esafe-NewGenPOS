@@ -2,13 +2,14 @@
      SPDX-License-Identifier: AGPL-3.0-only
      "EsafePOS" is a trademark of Esafe (PVT) LTD. See TRADEMARKS.md. -->
 <template>
-  <div class="modal-backdrop" @click.self="$emit('close')">
+  <div class="modal-backdrop" @click.self="$emit('close')" @keydown.esc.stop.prevent="$emit('close')">
     <div class="modal price-check">
       <div class="modal-header">
         <Icon name="search" /> {{ t('Price & stock check') }}
         <button class="btn-ghost close" @click="$emit('close')"><Icon name="close" /></button>
       </div>
       <div class="modal-body">
+        <p v-if="session.offline" class="muted small">{{ t('Saved prices and register stock. Reconnect for current figures and other warehouses.') }}</p>
         <div class="pc-search">
           <input
             ref="input"
@@ -50,7 +51,7 @@
                   <!-- "Do you have it at the other branch?" answered here
                        instead of by phoning around. -->
                   <button
-                    v-if="m.stock_total !== m.stock_here"
+                    v-if="!session.offline && m.stock_total !== m.stock_here"
                     class="pc-where"
                     @click.stop="toggleWarehouses(m)"
                   >
@@ -80,9 +81,11 @@
 
 <script setup>
 import Icon from './Icon.vue'
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { t } from '../i18n'
-import { call } from '../api'
+import { call, OfflineError } from '../api'
+import { searchCatalog } from '../offline'
+import { useCatalogStore } from '../stores/catalog'
 import { money } from '../format'
 import { useSessionStore } from '../stores/session'
 import { createScanGuard } from '../scanGuard'
@@ -123,6 +126,12 @@ const input = ref(null)
 let scanTimer = null
 
 onMounted(() => input.value?.focus())
+onBeforeUnmount(() => clearTimeout(scanTimer))
+
+async function savedPrices(q) {
+  if (!await useCatalogStore().offlineCatalogReady()) throw new Error('Connect and run Send & sync to save products for this user and outlet.')
+  matches.value = (await searchCatalog(q, null, 40)).map(item => ({ ...item, stock_here: Number(item.actual_qty) || 0, stock_total: Number(item.actual_qty) || 0 }))
+}
 
 // A scanned barcode arrives as a fast burst, look it up immediately without
 // waiting for Enter (typed queries still submit on Enter / the Check button).
@@ -142,16 +151,20 @@ async function lookup() {
   loading.value = true
   lastQuery.value = q
   try {
+    if (session.offline || navigator.onLine === false) { session.markOffline(); await savedPrices(q); return }
     const res = await call('esafepos.api.catalog.price_check', {
       pos_profile: session.posProfile,
       query: q,
-    })
+    }, { timeout: 4000 })
     matches.value = res.matches || []
     // A unique barcode/serial hit clears the box so the next scan is clean.
     if (matches.value.length === 1 && matches.value[0].barcode === q) query.value = ''
   } catch (e) {
-    session.notify(e.message, true)
-    matches.value = []
+    if (e instanceof OfflineError) {
+      session.markOffline()
+      try { await savedPrices(q) }
+      catch (error) { session.notify(error.message, true); matches.value = [] }
+    } else { session.notify(e.message, true); matches.value = [] }
   } finally {
     loading.value = false
     searched.value = true

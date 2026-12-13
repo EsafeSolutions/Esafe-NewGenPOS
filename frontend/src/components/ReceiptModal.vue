@@ -48,6 +48,7 @@
         <div v-if="shareOpen" class="receipt-message-panel">
           <button type="button" class="btn-ghost" :aria-label="t('Close message')" @click="shareOpen = false">{{ t('Close message') }}</button>
           <CustomerMessageComposer :invoice="receipt.name" :customer="profileCustomer" :mobile-number="receipt.customer_phone"
+            :focus-on-load="whatsappShare"
             :image-source="() => receiptView?.$el" />
         </div>
         <form v-if="customerEditorOpen" class="share-card" @submit.prevent="saveCustomerDetails">
@@ -119,7 +120,11 @@
         <button v-if="!receipt.offline" class="btn btn-outline" @click="toggleShare">
           <Icon name="globe" /> {{ t('Send e-invoice') }}
         </button>
-        <ProcessingProgress v-if="printing" class="receipt-progress" :label="t('Preparing receipt output…')" :detail="t('Please wait. Check the print dialog or print queue before requesting another copy.')" />
+        <button v-if="!receipt.offline" type="button" class="btn btn-outline receipt-whatsapp" :disabled="session.offline"
+          :aria-expanded="shareOpen" :title="t(session.offline ? 'Reconnect to share this receipt' : 'Share receipt via WhatsApp')" @click="openWhatsAppShare">
+          <Icon name="whatsapp" :size="19" /> {{ t('WhatsApp') }}
+        </button>
+        <ProcessingProgress v-if="printing" class="receipt-progress" :label="t('Preparing receipt output…')" :detail="t('You can finish this sale while printing continues. Check the print dialog or print queue before requesting another copy.')" />
         <button v-if="!isReprint || mayReprint" class="btn btn-outline" data-tour="receipt-print" :disabled="printing" @click="print()">
           {{ printing ? t('Printing…') : t('Print receipt') }}
         </button>
@@ -131,8 +136,9 @@
           class="btn btn-outline" :disabled="session.offline || printing" @click="deleteSaleOpen = true">
           {{ t('Delete sale…') }}
         </button>
-        <button ref="finishButton" class="btn btn-primary" :disabled="printing" :data-pos-sound="canThankCustomer ? 'off' : undefined" @click="finishReceipt">
+        <button ref="finishButton" class="btn btn-primary" data-sales-finish aria-keyshortcuts="F10" :data-pos-sound="canThankCustomer ? 'off' : undefined" @click="finishReceipt">
           {{ canThankCustomer ? Number(receipt.change_amount) > 0 ? t('Change handed over') : t('Thank customer') : receipt.is_return ? t('Done') : t('New Sale') }}
+          <kbd class="key-hint" aria-hidden="true">F10</kbd>
         </button>
       </div>
     </div>
@@ -157,7 +163,7 @@ import SaleThankYou from './SaleThankYou.vue'
 import { playSaleGreeting } from '../posSounds'
 import { displayReceipt } from '../customerDisplay'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { call } from '../api'
+import { call, OfflineError } from '../api'
 import { useSessionStore } from '../stores/session'
 import { money } from '../format'
 import { t } from '../i18n'
@@ -189,9 +195,13 @@ function dismissReceipt() {
     finishButton.value?.focus()
     return
   }
+  outputActive = false
   emit('close')
 }
 function finishReceipt() {
+  // Printing belongs to the completed sale. Never hold the next sale behind
+  // printer discovery, server authorization, reporting or a failed connection.
+  outputActive = false
   if (!canThankCustomer.value) { emit('close'); return }
   if (greetingOpen.value) return
   greetingOpen.value = true
@@ -212,6 +222,7 @@ function onSaleDeleted(result) {
 const printing = ref(false)
 const emailing = ref(false)
 const shareOpen = ref(false)
+const whatsappShare = ref(false)
 const customerEditorOpen = ref(false)
 const customerSaving = ref(false)
 const customerPhone = ref('')
@@ -279,7 +290,8 @@ const soldInOtherCurrency = computed(
     props.receipt.currency !== props.receipt.company_currency
 )
 
-function toggleShare() { shareOpen.value = !shareOpen.value }
+function toggleShare() { whatsappShare.value = false; shareOpen.value = !shareOpen.value }
+function openWhatsAppShare() { whatsappShare.value = true; customerEditorOpen.value = false; shareOpen.value = true }
 function openCustomerProfile() {
   if (!profileCustomer.value) return
   router.push({path: '/customers', query: {customer: profileCustomer.value}})
@@ -347,6 +359,7 @@ onMounted(async () => {
 })
 let outputActive = true
 onBeforeUnmount(() => { outputActive = false })
+const canOutput = () => outputActive && !greetingOpen.value && !deleteSaleOpen.value
 let paymentDrawer
 function openAfterPayment() {
   if (!paymentDrawer) paymentDrawer = cashDrawer.beforeReceipt({ receipt: props.receipt, profile: props.receipt.pos_profile || session.posProfile,
@@ -373,7 +386,8 @@ async function print(forceBrowser = false, automatic = false) {
     printing.value = true
     try {
       await nextTick()
-      const result = await nativeReceipt(props.receipt, document.getElementById('receipt-print'), { reprint: again, automatic })
+      if (!canOutput()) return
+      const result = await nativeReceipt(props.receipt, document.getElementById('receipt-print'), { reprint: again, automatic, shouldPrint: canOutput })
       if (result) {
         printedOnce.value = !!result.agentJobId || result.state === 'unknown'
         session.notify(t(printStatusMessage(result)), ['failed', 'unknown'].includes(result.state))
@@ -381,9 +395,15 @@ async function print(forceBrowser = false, automatic = false) {
       }
       // Connectivity can change while preparing the job. A null result means
       // nothing was dispatched, so the local browser receipt is safe to use.
-    } catch (error) { session.notify(error.message, true); return }
+    } catch (error) {
+      if (!(error instanceof OfflineError)) { session.notify(error.message, true); return }
+      // API network failures happen before native submission. Fall back only
+      // while this receipt is open; uncertain native acceptance is a job state.
+      session.markOffline()
+    }
     finally { printing.value = false }
   }
+  if (!canOutput()) return
   if (forceBrowser && printManager.state.jobs.some((job) => job.reference?.name === props.receipt.name && job.state === 'unknown') &&
       !window.confirm(t('An Esafe print may already have reached the printer. Continue with an additional browser copy?'))) return
   // Asked of the server before anything prints, and kept in the audit log.
@@ -392,10 +412,11 @@ async function print(forceBrowser = false, automatic = false) {
     try {
       await call('esafepos.api.printing.allow_reprint', { invoice: props.receipt.name })
     } catch (e) {
-      session.notify(e.message, true)
-      return
+      if (!(e instanceof OfflineError)) { session.notify(e.message, true); return }
+      session.markOffline()
     }
   }
+  if (!canOutput()) return
   // Priority: ESC/POS network printer -> the POS Profile's Print Format
   // (ERPNext print view) -> the built-in receipt via the browser dialog.
   if (!forceBrowser && session.printerConfigured && !offlinePrinting()) {
@@ -415,6 +436,7 @@ async function print(forceBrowser = false, automatic = false) {
       printing.value = false
     }
   }
+  if (!canOutput()) return
   if (!forceBrowser && session.printFormat && !offlinePrinting()) {
     // Use the sale's ACTUAL doctype (POS Invoice or Sales Invoice, per the
     // profile's mode), hardcoding "POS Invoice" broke custom Print Formats in
@@ -434,8 +456,9 @@ async function print(forceBrowser = false, automatic = false) {
     await nextTick()
     const source = document.getElementById('receipt-print')
     const binding = await printManager.binding(props.receipt.pos_profile || session.posProfile).catch(() => ({}))
-    await printReceipt(source, receiptLayoutFor(source, binding))
-    printedOnce.value = true
+    if (!canOutput()) return
+    const opened = await printReceipt(source, receiptLayoutFor(source, binding), { shouldPrint: canOutput })
+    if (opened !== false) printedOnce.value = true
   } catch (e) {
     session.notify(e.message, true)
   } finally {

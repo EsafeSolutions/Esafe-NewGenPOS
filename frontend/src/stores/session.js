@@ -328,11 +328,12 @@ export const useSessionStore = defineStore('session', {
           target = null
         }
       }
+      const saved = await kvGet('bootstrap').catch(() => null)
       try {
         const asked = Date.now()
         const data = await call('esafepos.api.session.get_bootstrap', {
           pos_profile: target,
-        })
+        }, { timeout: saved ? 4000 : 12000 })
         this._applyBootstrap(data)
         this._setSiteClock(data.server_now, (asked + Date.now()) / 2)
         const display = await restoreDeviceSettings(this.posProfile)
@@ -344,8 +345,8 @@ export const useSessionStore = defineStore('session', {
         await kvSet('bootstrap', data)
       } catch (e) {
         if (e instanceof OfflineError) {
-          const cached = await kvGet('bootstrap')
-          if (cached) {
+          const cached = saved
+          if (cached && (!target || cached.pos_profile === target) && (!this.user || cached.user === this.user)) {
             this._applyBootstrap(cached)
             const skew = await kvGet('server_skew').catch(() => null)
             if (Number.isFinite(skew)) this.serverSkewMs = skew
@@ -385,6 +386,10 @@ export const useSessionStore = defineStore('session', {
     // other outlet's shift stays open, this only changes what this screen shows.
     async switchProfile(name) {
       if (!name || name === this.posProfile) return
+      if (this.offline || navigator.onLine === false) {
+        this.notify('Reconnect before switching outlets. Continue selling in the saved outlet.', true)
+        return
+      }
       try {
         localStorage.setItem('esafepos_profile', name)
       } catch {
@@ -559,6 +564,7 @@ export const useSessionStore = defineStore('session', {
             // create_return's arguments, the sale it takes back named by
             // invoice or, when that sale was queued too, by its own key.
             const receipt = await call('esafepos.api.sales.create_return', entry.payload, { lang: entry.lang })
+            if (!receipt?.name) throw new OfflineError()
             useCatalogStore().applyStock(receipt?.stock_after)
             await removeQueued(entry.local_id)
             await patchSaleLog(key, {
@@ -583,11 +589,13 @@ export const useSessionStore = defineStore('session', {
               const res = await call('esafepos.api.catalog.resolve_pending_customer', {
                 payload: pending.payload,
               })
+              if (!res?.name) throw new OfflineError()
               localMap[cust] = res.name
             }
             payload = { ...payload, customer: localMap[cust] }
           }
           const receipt = await call('esafepos.api.sales.submit_sale', { payload }, { lang: entry.lang })
+          if (!receipt?.name) throw new OfflineError()
           // The server's figure replaces the estimate the till made offline.
           useCatalogStore().applyStock(receipt?.stock_after)
           // ...and its lines, rates and taxes replace the till's in the sale

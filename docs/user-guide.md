@@ -176,7 +176,9 @@ To connect an already posted walk-in sale to a customer, turn on **Settings → 
 
 Linked sales and their refunds appear in the linked customer's POS transactions and purchase totals. ERPNext keeps the sale on its original billing account for accounting, credit and loyalty. For future purchases that should be billed directly to the new account, select that customer before tapping **Pay**.
 
-Use **Item view** to switch between **List**, **Images**, and **Images and full descriptions**. The till remembers your choice on that browser. Scroll or select **Load more items** to continue through the catalog. Each item has an **Add** button for quick entry. Tap the item itself to enlarge its image, read its description, and edit the quantity, price or discount. Quantity uses the selected stock or pack selling unit. Price and discount edits follow the till's existing permissions and approval limits.
+Use **Tools → Item view** to switch between **List**, **Images**, and **Images and full descriptions**. The till remembers your choice on that browser. Scroll or select **Load more items** to continue through the catalog. Each item has an **Add** button for quick entry. Tap the item itself to enlarge its image, read its description, and edit the quantity, price or discount. Quantity uses the selected stock or pack selling unit. Price and discount edits follow the till's existing permissions and approval limits.
+
+The compact header puts connection tests, cache details, offline sales logs, **Send & sync** and software updates under **Connection**. Use **Tools** for secondary controls such as sound, display, language, version and shift clocks. Before an outage, open the shift and run **Connection → Send & sync** to prepare saved data and app files. Standard supported sales then continue from the local catalogue and durable queue. See [offline selling and keyboard shortcuts](offline-selling.md) for setup, recovery and online-only operations. Press **F9** for shortcut help; **F2** searches, **F4** opens payment and **F10** completes an enabled payment/receipt action.
 
 Select **Display** to open the [customer screen](customer-display.md). It follows the basket and payment, highlights savings, and shows the completed receipt and rewards.
 
@@ -543,6 +545,10 @@ back. Parked sales survive across devices.
 Tap **Pay**. The payment screen shows the amount, a tender input with
 quick-cash buttons, and a tile per payment method.
 
+The compact payment layout keeps **Complete Sale** in a fixed footer. Amount entry and payment review sit beside each other on short screens and stack on taller phones. **Count cash (F6)** switches the amount area to denomination buttons. Four quick amounts appear on roomier screens; the shortest/narrowest layouts show the first two. Many payment methods and split entries use page controls. Once a split is started on a compact screen, **Next payment method (F5)** selects the method used by **Add payment (F4)**. Required references remain editable, and **F9** goes straight to the first missing reference. A sale cannot complete until required information is present.
+
+Use **Options (F8)** for loyalty, store credit, cashback, on-account payments, gift cards, currency choices and change-to-points settings. **Display (F7)** opens the customer-display controls rather than showing all display icons at once. Each primary payment action shows its working shortcut; **F2** focuses the amount, **F3** selects a customer, **Enter/F4** adds a tender and **F10** completes a valid payment. See [payment layout and shortcut details](payment-layout.md).
+
 After **Complete Sale**, hand over the receipt and any cash change. Select
 **Change handed over** on the receipt to display the thank-you popup and play the
 greeting: “Thank you very much for your purchase. Come again. We wish you all the
@@ -550,6 +556,8 @@ best!” If no cash change remains, select **Thank customer** instead. When chan
 was saved as loyalty points, both the receipt and thank-you popup show the saved
 points. The connected customer display shows the farewell after this confirmation.
 Select **New Sale** to continue; **Replay greeting** repeats the voice if needed.
+
+To share a posted receipt, select the **WhatsApp** icon button on the receipt, review the customer number and message, then choose **WhatsApp popup / Open WhatsApp**. WhatsApp opens with the e-invoice link; review and press Send there. Customer messaging must be enabled in POS settings. Queued offline receipts must upload before they can share a posted invoice link.
 
 The speaker button (**POS sounds**) in the Sell header controls **Ordering click
 sounds**, **Spoken thank-you greeting**, and **Volume** separately for this browser.
@@ -565,7 +573,7 @@ play a purchase greeting.
   dark). Other methods (Cash, Bank Transfer…) keep a clean line icon.
 - **Split payments**: add any combination; each shows in the list with ✕.
 - **Cash** may over-tender → change due is shown and recorded.
-- **Store Credit** tile appears when the customer has balance.
+- **Options → Use store credit** appears when the customer has balance.
 - **Cashback**: when a named customer has a cashback balance, a **Cashback
   available** row shows it with a **Use cashback** button (it spends the cashback
   closest to expiring first). On a qualifying sale the screen also shows **This sale

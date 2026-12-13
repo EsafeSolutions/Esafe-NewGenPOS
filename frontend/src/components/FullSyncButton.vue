@@ -31,6 +31,10 @@ import { useCatalogStore } from '../stores/catalog'
 import { useCartStore } from '../stores/cart'
 import { call, OfflineError } from '../api'
 import { runFullSync } from '../fullSync'
+import { prepareAppUpdate } from '../appUpdates'
+import { readCacheStatus } from '../cacheStatus'
+import { ensurePersistentStorage } from '../offline'
+import { restoreOfflineShell } from '../offlineShell'
 import { t } from '../i18n'
 
 const emit = defineEmits(['show-queue'])
@@ -46,12 +50,28 @@ async function start() {
   try {
     const summary = await runFullSync({ session, catalog,
       ping: () => call('esafepos.api.session.ping', {}, { progress: false }),
+      prepareOffline: async () => {
+        await ensurePersistentStorage()
+        const status = await readCacheStatus({ profile: session.posProfile, user: session.user })
+        if (status.core && status.worker) return
+        if (!window.esafepos_shell_revision || !navigator.serviceWorker) throw new Error('Offline startup is not available in this browser. Use a supported browser over HTTPS.')
+        await restoreOfflineShell(window.esafepos_shell_revision)
+        const activate = await prepareAppUpdate(window.esafepos_shell_revision)
+        if (!activate) throw new Error('Offline app files could not be prepared. Check the worker and try again.')
+        // This repairs only the currently running build. A newer deployment
+        // still requires Agree and update; prepareAppUpdate checks the revision.
+        if (cart.lines.length || cart.submitting || session.locked || session.offline) throw new Error('Finish the current task before preparing offline files.')
+        await activate()
+        const complete = await readCacheStatus({ profile: session.posProfile, user: session.user })
+        if (!complete.core) throw new Error('Offline app files are incomplete. Review the POS update and retry.')
+      },
       onStage: value => { stage.value = value },
     })
     remaining.value = summary.remaining
     result.value = summary.remaining
       ? t('Data refreshed. {n} queued entries still need attention.', { n: summary.remaining })
       : t('Sync complete. All queued entries were sent and POS data was refreshed.')
+    window.dispatchEvent(new Event('esafepos-sync-complete'))
   } catch (failure) {
     if (failure instanceof OfflineError) session.markOffline()
     error.value = t(failure.message || 'Sync could not finish. Try again.')

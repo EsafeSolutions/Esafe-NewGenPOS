@@ -12,6 +12,8 @@ import {
   putShiftSale,
   requestBackgroundUpload,
   markReturned,
+  saveLocalParked,
+  takeLocalParked,
 } from '../offline'
 import { evaluatePromotions, suggestOffers, matchingIndexes } from '../promotions'
 import { frappeRound, fromReceipt, returnGroups } from '../refund'
@@ -1161,7 +1163,10 @@ export const useCartStore = defineStore('cart', {
       }
       this.submitting = true
       try {
+        const session = useSessionStore()
+        if (session.offline || navigator.onLine === false) return await this._queueOffline(payload, payments)
         const receipt = await call('esafepos.api.sales.submit_sale', { payload })
+        if (!receipt?.name) throw new OfflineError()
         useCatalogStore().applyStock(receipt?.stock_after)
         this._keepShiftSale(payload.idempotency_key, receipt)
         this.clear()
@@ -1374,6 +1379,15 @@ export const useCartStore = defineStore('cart', {
 
     async park(note) {
       const session = useSessionStore()
+      if (session.offline || navigator.onLine === false) {
+        if (this.exchange) throw new Error('Finish or cancel the exchange before parking a sale offline.')
+        const fields = ['lines', 'customer', 'receiptContact', 'couponCodes', 'salesPerson', 'appType', 'orderId',
+          'orderDiscountMethod', 'orderDiscountAmount', 'orderDiscountPercent', 'activePriceList', 'note', '_saleKey']
+        await saveLocalParked(session.user, session.posProfile, { note: note || '', customer_name: this.customer?.customer_name || '',
+          cart: Object.fromEntries(fields.map(key => [key, this[key]])) })
+        this.clear()
+        return
+      }
       await call('esafepos.api.sales.park_sale', {
         pos_profile: session.posProfile,
         customer: this.customer?.name || null,
@@ -1388,6 +1402,13 @@ export const useCartStore = defineStore('cart', {
     },
 
     async retrieve(name) {
+      if (name.startsWith('LOCAL-PARKED-')) {
+        const session = useSessionStore(), saved = await takeLocalParked(session.user, session.posProfile, name)
+        if (!saved) throw new Error('This parked sale was already retrieved or belongs to another user or outlet.')
+        this.clear()
+        Object.assign(this, saved.cart)
+        return
+      }
       const data = await call('esafepos.api.sales.retrieve_parked', { name })
       this.clear()
       if (data.customer) {

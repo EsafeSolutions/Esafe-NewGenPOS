@@ -16,7 +16,7 @@
             <p v-else class="share-help">{{ t('Submit this document to create a customer link. Authorized draft exports are marked Draft.') }}</p>
             <p v-if="mobileError" class="share-error" role="alert">{{ mobileError }}</p>
             <div class="share-actions">
-              <a v-if="details.url && details.whatsapp_enabled" class="btn btn-primary" :href="whatsappHref || undefined" :aria-disabled="!whatsappHref || working" target="_blank" rel="noopener noreferrer" @click="openWhatsApp"><Icon name="phone" /> {{ t('WhatsApp') }}</a>
+              <a v-if="details.url && details.whatsapp_enabled" class="btn btn-primary" :href="whatsappHref || undefined" :aria-disabled="!whatsappHref || working" target="_blank" rel="noopener noreferrer" @click="openWhatsApp"><Icon name="whatsapp" /> {{ t('WhatsApp') }}</a>
               <button v-if="details.url" class="btn btn-outline" :disabled="working" @click="copyLink">{{ t('Copy link') }}</button>
               <button v-if="details.url && nativeShare && details.whatsapp_enabled" class="btn btn-outline" :disabled="working" @click="shareLink">{{ t('Share link…') }}</button>
             </div>

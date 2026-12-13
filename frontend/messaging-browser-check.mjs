@@ -89,9 +89,22 @@ try{
 
   // Receipt composer renders the actual receipt to PNG and sends the media payload.
   await page.getByRole('button',{name:'Open sample receipt',exact:true}).click()
-  await page.getByRole('button',{name:'Send e-invoice',exact:true}).click()
+  const receiptWhatsApp=page.getByRole('button',{name:'WhatsApp',exact:true})
+  assert.equal(await receiptWhatsApp.locator('svg').count(),1)
+  await page.screenshot({path:path.join(output,'whatsapp-receipt-desktop.png'),fullPage:true})
+  await page.setViewportSize({width:390,height:940})
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  await page.screenshot({path:path.join(output,'whatsapp-receipt-mobile.png'),fullPage:true})
+  await page.setViewportSize({width:1440,height:1060})
+  const beforeWhatsApp=sends().length
+  await receiptWhatsApp.click()
   const receiptComposer=page.locator('.receipt-message-panel .message-composer')
   await receiptComposer.getByLabel('Message',{exact:true}).waitFor()
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Customer mobile')
+  assert.equal(sends().length,beforeWhatsApp,'Opening receipt review must not send a message')
+  await receiptComposer.getByRole('button',{name:'WhatsApp popup',exact:true}).click()
+  await page.waitForFunction(()=>window.popups.at(-1)?.url.includes('wa.me/94771234567'))
+  assert.match(await page.evaluate(()=>decodeURIComponent(window.popups.at(-1).url)),/ACC-PSINV-2026-00303/)
   await receiptComposer.getByLabel('Message',{exact:true}).fill('Thank you for shopping with us. Your invoice is attached.')
   await receiptComposer.getByLabel('WhatsApp API format',{exact:true}).selectOption('Image')
   await receiptComposer.getByLabel('This customer messaged our WhatsApp business within the last 24 hours.').check()

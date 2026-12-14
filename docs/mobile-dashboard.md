@@ -38,6 +38,16 @@ A past cheque date never means cleared. Invoice tenders without tracking say **C
 
 ## Help and installation
 
+### Stock selling value and Accounting profit
+
+**Stock selling value** appears in Quick Check and Stock. Select a readable, enabled selling price list using **Stock selling price list**. The default comes from the chosen register or Selling Settings; a single available list is selected automatically when no configured default is available. If multiple lists exist without a valid default, choose one explicitly.
+
+The calculation is **max(live available stock, 0) × today's generic stock-unit selling price**, summed across the accessible product/warehouse positions. It reuses the inventory price lookup, including valid dates, stock UOM, generic-price restrictions and company-currency conversion. Customer/batch-specific or pack-only prices are not substituted. Missing prices or exchange rates are listed and excluded; partial totals are labelled. If nothing can be priced, the value is unavailable rather than a misleading zero. This potential selling value differs from posted stock cost, excludes future discounts and does not add tax; a tax-inclusive list retains its included tax. Pricing runs after releasing the closing lock.
+
+Accounting adds **Income**, **Cost of goods sold**, **Other expenses**, **Gross profit · posted**, **Net profit · posted**, and **Expenses by account**. These use the selected date range and native account classifications. Income is credit minus debit on Profit and Loss income accounts; costs and expenses are debit minus credit on Profit and Loss expense accounts. Other expenses excludes accounts marked **Cost of Goods Sold**. Net profit is income minus both expense groups; losses stay negative. Opening entries and Period Closing Vouchers are excluded from these calculations. Receivables, payables and cash/bank retain their existing current-balance meaning.
+
+Expand profit to inspect each positive/negative ledger contribution; expand expenses for the underlying entries or grouped account totals. Date, party, search and account filters apply. Profit totals require existing profit access and native Account/GL read permissions; expense reporting requires native Account/GL access. These company-wide figures require **All POS + ERP**, and unposted open shifts may be pending. No financial or pricing documents are changed. Built-in guides include dedicated selling-value and profit/expense topics.
+
 **Learn how to use this dashboard** is available on every overview and expanded page and under **More**. Guides explain all five sections, filters, POS/ERP sources, stock timing, cheque dates and installation. **Start guided tour** provides five replayable steps; it is dismissible and does not require extra cashier privileges.
 
 Choose **More → Install dashboard** in a supported browser. Android/Chrome can show its install prompt; on iPhone, open the page in Safari and choose **Share → Add to Home Screen → Add**. The installed dashboard opens independently from ESAFE POS. Browser installation support varies; HTTPS is required on a deployed site. Frappe 13 lacks the root service-worker renderer hook, so worker-dependent installation is not guaranteed there.

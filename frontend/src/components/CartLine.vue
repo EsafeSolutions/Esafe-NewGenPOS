@@ -58,6 +58,7 @@
       </div>
     </button>
 
+    <BatchPicker v-if="line.has_batch_no" :id="'line-batch-' + index" :item-code="line.item_code" :model-value="line.batch_no" @update:model-value="cart.lines[index].batch_no = $event" />
     <div v-if="expanded && line.bundle_key" class="line-edit">
       <template v-if="isBundleLead">
         <div class="edit-field">
@@ -173,6 +174,7 @@
 </template>
 
 <script setup>
+import BatchPicker from './BatchPicker.vue'
 import Icon from './Icon.vue'
 import QuantityAmountField from './QuantityAmountField.vue'
 import { ref } from 'vue'

@@ -32,7 +32,7 @@ Screenshots: [desktop review](screenshots/buying-ocr/review-desktop.png), [phone
 
 1. Open **Buying** and choose a supplier, or use **Add supplier** to create one.
 2. Open **New purchase invoice**. Enter the supplier's invoice reference/date, posting date, due date, and receiving warehouse.
-3. Search for purchase items and enter quantities and unit costs. If a product is missing, choose **Emergency item entry**, or **Create missing item** after an empty search. This simple entry uses each item's stock UOM. Serial, batch, asset, and template items use the full ERPNext buying workflow.
+3. Search for purchase items and enter quantities and unit costs. If a product is missing, choose **Emergency item entry**, or **Create missing item** after an empty search. This simple entry uses each item's stock UOM. For batch-tracked items, enter the batch number and manufacturing/expiry dates on each purchase line; add the product again for another batch. Serial, asset, and template items use the full ERPNext buying workflow. See [stock expiry management](stock-expiry.md).
 4. Add supplier-billed freight, handling, or other additional costs with their expense accounts.
 5. Review **Supplier payable** and the estimated receipt cost per stock unit, then select **Submit purchase invoice**.
 

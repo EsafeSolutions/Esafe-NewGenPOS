@@ -433,6 +433,14 @@ def _build_sale_invoice(
             )
             if serials:
                 row.update({"use_serial_batch_fields": 1, "serial_no": "\n".join(serials)})
+        if validate_serials and (line.get("has_batch_no") or payload["items"][i].get("batch_no")):
+            from esafepos.api.expiry import validate_line_batch
+
+            batch_no = payload["items"][i].get("batch_no")
+            validate_line_batch(line["item_code"], batch_no, profile.warehouse,
+                                flt(line["qty"]) * flt(line["conversion_factor"]))
+            if batch_no:
+                row.update({"batch_no": batch_no, "use_serial_batch_fields": 1})
         invoice.append("items", row)
 
     # Who sold (EsafePOS Settings, Salesperson at the till). A quote only
@@ -2166,6 +2174,7 @@ def _build_lines(items, profile, customer_group=None, app_price_list=None, custo
                 "brand",
                 "stock_uom",
                 "has_serial_no",
+                "has_batch_no",
                 "_user_tags",
             ],
         )
@@ -2216,6 +2225,7 @@ def _build_lines(items, profile, customer_group=None, app_price_list=None, custo
                 "uom": unit,
                 "conversion_factor": factor,
                 "has_serial_no": detail.has_serial_no,
+                "has_batch_no": detail.has_batch_no,
                 "qty": qty,
                 "price": price,
                 "standard_price": standard_price,

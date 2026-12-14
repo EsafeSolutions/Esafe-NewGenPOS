@@ -30,6 +30,8 @@ class DashboardDataTests(unittest.TestCase):
         tree = ast.parse(Path(__file__).with_name("dashboard_data.py").read_text())
         funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
         exec(compile(ast.Module(body=funcs, type_ignores=[]), "dashboard_data.py", "exec"), self.ns)
+        self.selling_value = self.ns["_stock_selling_value"]
+        self.ns["_stock_selling_value"] = lambda *a: self.ns["_panel"]("stock_selling_value", "Stock selling value", [], value="Not available", unit="text")
         self.ctx = dict(company="Shop", profile=None, profiles=[], from_date="2026-12-01", to_date="2026-12-31", currency="LKR", profit=False,
                         source="all", party="", warehouse="", search="", status="", date_type="cheque_date", due="")
         self.reports = ModuleType("esafepos.api.reports")
@@ -246,6 +248,71 @@ class DashboardDataTests(unittest.TestCase):
         self.assertEqual(panels, [])
         self.assertTrue(notices)
         self.frappe.get_list.assert_not_called()
+
+    def test_selling_value_uses_live_positive_stock_and_reports_missing_prices(self):
+        inventory = ModuleType("esafepos.api.inventory_dashboard")
+        inventory._prices = Mock(return_value={"prices": {"Rice": 100}})
+        self.ns["_scan"] = lambda *a: [Row(name="Retail")]
+        self.ctx["price_list"] = "Retail"
+        self.frappe._dict = lambda **kwargs: Row(kwargs)
+        rows = [dict(name="Rice", available=7, warehouse="Store"), dict(name="Tea", available=-2, warehouse="Store"), dict(name="Milk", available=3, warehouse="Store")]
+        with patch.dict(sys.modules, {"esafepos.api.inventory_dashboard": inventory}):
+            panel = self.selling_value(self.ctx, rows, [Row(name="Rice", stock_uom="Bag"), Row(name="Milk", stock_uom="Pack")])
+        self.assertEqual(panel["value"], 700)
+        self.assertEqual(panel["total"] if "total" in panel else len(panel["rows"]), 2)
+        self.assertIn("1 of 2", panel["note"])
+        self.assertIsNone(panel["rows"][1]["amount"])
+
+    def test_selling_value_denies_unreadable_price_list(self):
+        self.ctx["price_list"] = "Private"
+        self.ns["_scan"] = lambda *a: [Row(name="Retail")]
+        with self.assertRaises(PermissionError):
+            self.selling_value(self.ctx, [], [])
+
+    def test_selling_value_no_price_permission_is_unavailable_not_zero(self):
+        self.frappe.has_permission.return_value = False
+        panel = self.selling_value(self.ctx, [], [])
+        self.assertEqual(panel["value"], "Not available")
+        self.assertEqual(panel["unit"], "text")
+
+    def test_posted_profit_excludes_closing_opening_and_balance_sheet(self):
+        ctx = dict(self.ctx, profit=True)
+        accounts = {"Sales": Row(root_type="Income", report_type="Profit and Loss"), "COGS": Row(root_type="Expense", report_type="Profit and Loss", account_type="Cost of Goods Sold"), "Rent": Row(root_type="Expense", report_type="Profit and Loss"), "Cash": Row(root_type="Asset", report_type="Balance Sheet")}
+        rows = [dict(account="Sales", debit=0, credit=1000), dict(account="Sales", debit=100, credit=0), dict(account="COGS", debit=400, credit=0), dict(account="Rent", debit=150, credit=0), dict(account="Rent", debit=0, credit=20), dict(account="Cash", debit=500, credit=0), dict(account="Sales", debit=0, credit=5000, voucher_type="Period Closing Voucher"), dict(account="Rent", debit=9000, credit=0, is_opening="Yes")]
+        panels = {p["key"]: p for p in self.ns["_profit_expenses"](ctx, rows, accounts, [])}
+        self.assertEqual(panels["income"]["value"], 900)
+        self.assertEqual(panels["cost_of_goods"]["value"], 400)
+        self.assertEqual(panels["other_expenses"]["value"], 130)
+        self.assertEqual(panels["posted_gross_profit"]["value"], 500)
+        self.assertEqual(panels["net_profit"]["value"], 370)
+        self.assertEqual(sum(r["amount"] for r in panels["net_profit"]["rows"]), 370)
+
+    def test_net_loss_remains_negative_and_profit_permission_is_enforced(self):
+        accounts = {"Rent": Row(root_type="Expense", report_type="Profit and Loss")}
+        rows = [dict(account="Rent", debit=150, credit=0)]
+        panels = {p["key"]: p for p in self.ns["_profit_expenses"](dict(self.ctx, profit=True), rows, accounts, [])}
+        self.assertEqual(panels["net_profit"]["value"], -150)
+        denied = {p["key"]: p for p in self.ns["_profit_expenses"](dict(self.ctx, profit=False), rows, accounts, [])}
+        self.assertNotIn("net_profit", denied)
+        self.assertIn("other_expenses", denied)
+
+    def test_accounting_period_profit_and_current_cash_use_distinct_dates(self):
+        rows = [Row(name="old", posting_date="2026-11-30", account="Sales", debit=0, credit=500),
+                Row(name="sale", posting_date="2026-12-10", account="Sales", debit=0, credit=100),
+                Row(name="rent", posting_date="2026-12-10", account="Rent", debit=30, credit=0),
+                Row(name="cash", posting_date="2026-12-10", account="Cash", debit=70, credit=0),
+                Row(name="future-cash", posting_date="2026-12-20", account="Cash", debit=900, credit=0)]
+        accounts = [Row(name="Sales", root_type="Income", report_type="Profit and Loss"), Row(name="Rent", root_type="Expense", report_type="Profit and Loss"), Row(name="Cash", account_type="Cash", root_type="Asset", report_type="Balance Sheet")]
+        calls = []
+        def scan(dt, filters, fields):
+            calls.append((dt, filters))
+            return rows if dt == "GL Entry" else accounts
+        self.ns["_scan"] = scan
+        panels, _ = self.ns["_accounting"](dict(self.ctx, profit=True))
+        panels = {p["key"]: p for p in panels}
+        self.assertEqual(panels["net_profit"]["value"], 70)
+        self.assertEqual(panels["cash"]["value"], 70)
+        self.assertEqual(calls[0][1]["posting_date"], ["<=", "2026-12-31"])
 
 
 if __name__ == "__main__":

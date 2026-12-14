@@ -24,6 +24,7 @@
         id="manager-panel-variants" class="manager-panel" role="tabpanel" aria-labelledby="manager-tab-variants">
         <ItemVariants :editor-options="editorOptions" @open="openItem" />
       </div>
+      <div v-if="visited.has('expiry') && session.permissions.edit_items && editorOptions.can_view_stock" v-show="section === 'expiry'" id="manager-panel-expiry" class="manager-panel" role="tabpanel" aria-labelledby="manager-tab-expiry"><StockExpiry /></div>
       <div v-if="visited.has('count') && session.permissions.stock_count" v-show="section === 'count'"
         id="manager-panel-count" class="manager-panel" role="tabpanel" aria-labelledby="manager-tab-count">
         <StockCountView />
@@ -39,6 +40,7 @@ import Icon from '../components/Icon.vue'
 import ItemVariants from '../components/ItemVariants.vue'
 import ItemsView from './ItemsView.vue'
 import StockCountView from './StockCountView.vue'
+import StockExpiry from '../components/StockExpiry.vue'
 import InventoryDashboard from '../components/InventoryDashboard.vue'
 import { useSessionStore } from '../stores/session'
 import { useCatalogStore } from '../stores/catalog'
@@ -54,6 +56,7 @@ const itemsSection = ref('details')
 const tabs = computed(() => [
   ...(session.permissions.edit_items ? [{ id: 'details', label: 'Item details', icon: 'detail' }] : []),
   ...(session.permissions.edit_items && editorOptions.value.can_view_stock ? [{ id: 'inventory', label: 'Inventory & transfers', icon: 'exchange' }] : []),
+  ...(session.permissions.edit_items && editorOptions.value.can_view_stock ? [{ id: 'expiry', label: 'Stock expiry', icon: 'report' }] : []),
   ...(session.permissions.inventory_dashboard ? [{ id: 'valuation', label: 'Inventory dashboard', icon: 'report' }] : []),
   ...(session.permissions.edit_items ? [{ id: 'variants', label: 'Variants', icon: 'grid' }] : []),
   ...(session.permissions.stock_count ? [{ id: 'count', label: 'Stock count', icon: 'barcode' }] : []),

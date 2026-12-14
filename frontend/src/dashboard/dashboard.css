@@ -4,3 +4,4 @@
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 .source-switches{display:flex;gap:5px;margin:12px 0 0}.source-switches button{border:0;border-radius:9px;background:#f0f4fa;color:#53627a;font-size:11px;min-height:32px;padding:6px 12px}.source-switches button[aria-pressed=true]{background:#e4efff;color:#065fdb;font-weight:650}
 .metric-value .metric-currency{font-size:11px;font-weight:600;letter-spacing:0;color:#52637c;vertical-align:baseline}.payment-track{margin-top:8px;min-width:90px;height:5px;border-radius:6px;background:#e9edf4;overflow:hidden}.payment-track i{display:block;height:100%;border-radius:6px;background:var(--blue)}.preview-row:nth-of-type(3) .payment-track i{background:var(--teal)}.preview-row:nth-of-type(4) .payment-track i{background:#e48025}
+.selling-price-filter{margin:12px 0;max-width:540px}.selling-value-card{grid-column:1/-1}

@@ -105,7 +105,7 @@ class SalesPricingTests(unittest.TestCase):
             _build_remarks=Mock(return_value=""), _set_custom=Mock(),
             _compute_return_groups=lambda items, *args: [None] * len(items),
             _validate_line_serials=Mock(return_value=[]), salespeople=Mock(for_sale=Mock(return_value=None)),
-            _apply_service_charge=Mock(), discount_breakdown=discount_breakdown,
+            _apply_service_charge=Mock(), _apply_custom_charges=Mock(), discount_breakdown=discount_breakdown,
             _require_sell=Mock(), _quote_session=Mock(return_value=None), _cashback_estimate=Mock(return_value=0),
         )
         tree = ast.parse(Path(__file__).with_name("sales.py").read_text(encoding="utf-8"))
@@ -123,6 +123,17 @@ class SalesPricingTests(unittest.TestCase):
         doc = self.build()
         self.assertEqual(doc.grand_total, 195)
         self.assertEqual(doc.items[0].discount_amount, 0)
+
+    def test_batch_selection_is_validated_in_stock_units_and_written_to_invoice(self):
+        expiry = ModuleType("esafepos.api.expiry")
+        expiry.validate_line_batch = Mock()
+        self.namespace["_build_lines"] = lambda *args, **kwargs: [dict(item_code="POT", price=195, qty=2,
+            uom="Pack", stock_uom="Nos", conversion_factor=6, has_batch_no=1)]
+        with patch.dict(sys.modules, {"esafepos.api.expiry": expiry}):
+            doc = self.build(qty=2, batch_no="LOT-1")
+        expiry.validate_line_batch.assert_called_once_with("POT", "LOT-1", "Shop Stores", 12)
+        self.assertEqual(doc.items[0].batch_no, "LOT-1")
+        self.assertEqual(doc.items[0].use_serial_batch_fields, 1)
 
     def test_customer_price_list_is_used_on_invoice_and_forwarded_to_lines(self):
         self.namespace["resolve_price_list"].return_value = "Wholesale"

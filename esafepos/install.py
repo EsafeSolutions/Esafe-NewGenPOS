@@ -47,6 +47,7 @@ SALE_GRANTS = {
     "Account": ["select"],
     "Item": ["read"],
     "POS Profile": ["read"],
+    "Batch": ["read"],
 }
 CORE_GRANTS = {
     "EsafePOS Cashier": {
@@ -93,7 +94,7 @@ CORE_GRANTS = {
         "Stock Entry": ["read", "write", "create", "submit"],
         "Stock Reconciliation": ["read", "write", "create", "submit"],
         "Serial No": ["read"],
-        "Batch": ["read"],
+        "Batch": ["read", "write", "create"],
     },
 }
 

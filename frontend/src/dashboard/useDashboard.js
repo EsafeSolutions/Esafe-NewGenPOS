@@ -11,7 +11,7 @@ export const sections = [
 export function useDashboard() {
   const route = useRoute(), router = useRouter()
   const config = ref(null), data = ref(null), loading = ref(false), error = ref(''), updated = ref(''), expired = ref(false)
-  const filters = reactive({ scope: '', period: 'today', from_date: '', to_date: '', source: 'all', party: '', warehouse: '', account: '', search: '', status: '', date_type: 'cheque_date', due: '' })
+  const filters = reactive({ scope: '', period: 'today', from_date: '', to_date: '', source: 'all', party: '', warehouse: '', account: '', price_list: '', search: '', status: '', date_type: 'cheque_date', due: '' })
   const section = computed(() => sections.some(s => s.key === route.params.section) ? route.params.section : 'quick')
   const insight = computed(() => route.params.insight || '')
   const title = computed(() => sections.find(s => s.key === section.value)?.label || 'Quick Check')

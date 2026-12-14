@@ -19,6 +19,12 @@ class MaterialReceiptTests(unittest.TestCase):
         self.ns["_can_receive_stock"] = Mock(return_value=True)
         self.ns["warehouse_stock"] = Mock(return_value={"rows": [{"warehouse": "Shelf", "actual_qty": 13}]})
         self.doc.purpose = "Material Receipt"
+        expiry = ModuleType("esafepos.api.expiry")
+        expiry.prepare_batch = Mock()
+        self.expiry = expiry
+        expiry_patch = patch.dict(sys.modules, {"esafepos.api.expiry": expiry})
+        expiry_patch.start()
+        self.addCleanup(expiry_patch.stop)
         load_functions("inventory.py", {"receive_stock", "_result"}, self.ns)
 
     def receive(self, **kwargs):
@@ -104,6 +110,17 @@ class MaterialReceiptTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.receive()
         self.receive(batch_no="B1")
         self.assertEqual(self.document_data["items"][0]["batch_no"], "B1")
+
+    def test_receipt_prepares_batch_dates_and_fingerprints_them(self):
+        self.item.has_batch_no = 1
+        self.receive(batch_no="B1", expiry_date="2027-01-01", manufacturing_date="2026-01-01")
+        self.expiry.prepare_batch.assert_called_once_with(self.item, "B1", "2027-01-01", "2026-01-01")
+        self.assertIn("EsafePOS receipt", self.document_data["remarks"])
+
+    def test_non_batch_item_cannot_receive_expiry_metadata(self):
+        with self.assertRaises(ValueError):
+            self.receive(expiry_date="2027-01-01")
+        self.doc.submit.assert_not_called()
 
     def test_standing_price_is_saved_to_native_item_price(self):
         load_functions("items.py", {"save_item", "_save_prices"}, self.ns)

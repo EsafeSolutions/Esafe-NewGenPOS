@@ -394,27 +394,100 @@ def _accounting(ctx):
         return [], ["Cash/bank and general ledger cover the company. Select All POS + ERP at company level to view them."]
     if not frappe.has_permission("GL Entry", "read"):
         return [], ["Accounting balances require General Ledger read access."]
-    filters = {"company": ctx["company"], "is_cancelled": 0, "posting_date": ["<=", nowdate()]}
+    filters = {"company": ctx["company"], "is_cancelled": 0, "posting_date": ["<=", max(nowdate(), ctx["to_date"])]}
     if ctx["party"]:
         filters["party"] = ctx["party"]
     if ctx.get("account"):
         filters["account"] = ctx["account"]
-    entries = _scan("GL Entry", filters, ["name", "posting_date", "account", "party", "voucher_type", "voucher_no", "debit", "credit"])
+    entries = _scan("GL Entry", filters, _fields("GL Entry", ["name", "posting_date", "account", "party", "voucher_type", "voucher_no", "debit", "credit"], ["is_opening"]))
     entries = [dict(r, date=str(r.posting_date), amount=flt(r.debit) - flt(r.credit), source="ERP") for r in entries]
-    accounts = {a.name: a.account_type for a in _scan("Account", {"company": ctx["company"], "is_group": 0, "account_type": ["in", ["Cash", "Bank"]]}, ["name", "account_type"])} if frappe.has_permission("Account", "read") else {}
+    account_info = {a.name: a for a in _scan("Account", {"company": ctx["company"], "is_group": 0}, ["name", "account_type", "root_type", "report_type"])} if frappe.has_permission("Account", "read") else {}
+    accounts = {name: a.account_type for name, a in account_info.items()}
     panels = []
     ledger_columns = [["date", "Date"], ["account", "Account"], ["voucher_no", "Document"], ["party", "Customer / supplier"], ["debit", "Debit"], ["credit", "Credit"]]
     if frappe.has_permission("Account", "read"):
         for kind in ("Cash", "Bank"):
-            selected = [r for r in entries if accounts.get(r["account"]) == kind]
+            selected = [r for r in entries if accounts.get(r["account"]) == kind and r["date"] <= nowdate()]
             detail = ctx.get("insight") == kind.lower()
             panels.append(_panel(kind.lower(), kind + " · posted balance", selected if detail else _group(selected, "account"), ledger_columns if detail else [["label", "Account"], ["amount", "Balance"]],
                                  note="Current posted balance; may include uncleared cheques. Review cheque lists separately."))
     period = [r for r in entries if ctx["from_date"] <= r["date"] <= ctx["to_date"] and _matches(r, ctx)]
+    panels.extend(_profit_expenses(ctx, period, account_info, ledger_columns))
     panels.append(_panel("entries", "Posted accounting entries", sorted(period, key=lambda r: (r["date"], r["name"]), reverse=True),
                          [["date", "Date"], ["account", "Account"], ["voucher_no", "Document"], ["party", "Customer / supplier"], ["debit", "Debit"], ["credit", "Credit"]],
                          value=len(period), unit="count", note="Posted figures · open shifts may still be pending"))
     return panels, []
+
+
+def _profit_expenses(ctx, entries, accounts, columns):
+    """Signed posted P&L, excluding opening and period-closing transfers."""
+    period = [r for r in entries if r.get("voucher_type") != "Period Closing Voucher" and r.get("is_opening") != "Yes"]
+    income, costs, other = [], [], []
+    for r in period:
+        account = accounts.get(r["account"], {})
+        if account.get("report_type") != "Profit and Loss":
+            continue
+        if account.get("root_type") == "Income":
+            income.append(dict(r, amount=flt(r["credit"]) - flt(r["debit"])))
+        elif account.get("root_type") == "Expense":
+            target = costs if account.get("account_type") == "Cost of Goods Sold" else other
+            target.append(dict(r, amount=flt(r["debit"]) - flt(r["credit"])))
+    note = "Selected dates · posted ledger only; open shifts may be pending. Opening and period-closing transfers excluded."
+    panels = [_panel("other_expenses", "Other expenses", other, columns, tone="orange", note=note + " Excludes cost of goods sold."),
+              _panel("expense_breakdown", "Expenses by account", _group(costs + other, "account"), [["label", "Expense account"], ["amount", "Net expense"]], tone="orange", note=note)] if accounts else []
+    if ctx["profit"] and accounts:
+        # Expense rows are negative contributions in the expanded profit view.
+        negative_costs = [dict(r, amount=-r["amount"]) for r in costs]
+        negative_other = [dict(r, amount=-r["amount"]) for r in other]
+        profit_columns = columns + [["amount", "Contribution to profit"]]
+        panels.extend([_panel("income", "Income", income, columns, tone="teal", note=note),
+                       _panel("cost_of_goods", "Cost of goods sold", costs, columns, note=note),
+                       _panel("posted_gross_profit", "Gross profit · posted", income + negative_costs, profit_columns, tone="teal", note=note + " All income less cost of goods sold."),
+                       _panel("net_profit", "Net profit · posted", income + negative_costs + negative_other, profit_columns, tone="teal", note=note + " Income minus all expenses; loss is negative.")])
+    return panels
+
+
+def _stock_selling_value(ctx, rows, items):
+    columns = [["name", "Product"], ["label", "Product name"], ["warehouse", "Warehouse"], ["available", "Available now"],
+               ["uom", "Stock unit"], ["selling_rate", "Selling price per stock unit"], ["amount", "Selling value"], ["status", "Price coverage"]]
+    if not all(frappe.has_permission(dt, "read") for dt in ("Price List", "Item Price")):
+        return _panel("stock_selling_value", "Stock selling value", [], columns, value="Not available", unit="text", note="Price List and Item Price read access are required.")
+    lists = [r.name for r in _scan("Price List", {"enabled": 1, "selling": 1}, ["name"])]
+    selected = ctx.get("price_list") or ""
+    if selected and selected not in lists:
+        frappe.throw(_("Choose an accessible selling price list."), frappe.PermissionError)
+    if not selected:
+        if ctx["profile"]:
+            selected = frappe.get_cached_value("POS Profile", ctx["profile"], "selling_price_list")
+        else:
+            selected = frappe.db.get_single_value("Selling Settings", "selling_price_list")
+        if selected not in lists:
+            selected = lists[0] if len(lists) == 1 else ""
+    priced, prices = [], {}
+    if selected:
+        from esafepos.api.inventory_dashboard import _prices
+        profile = frappe._dict(company=ctx["company"], selling_price_list=selected)
+        for offset in range(0, len(items), 500):
+            info = _prices(profile, {item.name: item for item in items[offset:offset + 500]})
+            prices.update(info["prices"])
+    missing = 0
+    for row in rows:
+        if row["available"] <= 0:
+            continue
+        rate = prices.get(row["name"])
+        missing += int(rate is None)
+        priced.append(dict(row, selling_rate=rate, amount=row["available"] * rate if rate is not None else None,
+                           status="Priced" if rate is not None else "Missing selling price / exchange rate"))
+    note = "Live positive stock × today's generic stock-unit list price, in company currency. Before discounts and tax calculation; tax-inclusive lists retain included tax."
+    if not selected:
+        note = "Choose a selling price list to calculate the stock's selling value."
+    elif missing:
+        note += " {} of {} positions are unpriced and excluded; total is partial.".format(missing, len(priced))
+    panel = _panel("stock_selling_value", "Stock selling value", priced, columns,
+                   value=sum(flt(r["amount"]) for r in priced) if selected and (not priced or missing < len(priced)) else "Not available",
+                   unit="money" if selected and (not priced or missing < len(priced)) else "text", tone="teal", note=note)
+    panel.update(price_lists=lists, price_list=selected)
+    return panel
 
 
 def _stock(ctx):
@@ -423,9 +496,15 @@ def _stock(ctx):
     if not locked or locked[0][0] != 1:
         frappe.throw(_("Shift closing is updating stock. Refresh in a moment."))
     try:
-        return _stock_snapshot(ctx)
+        panels, warehouses = _stock_snapshot(ctx)
     finally:
         frappe.db.sql("select release_lock(%s)", (CLOSING_LOCK,))
+    # Price/FX lookup may use ERPNext fallbacks; do not hold the closing lock
+    # while pricing the already-consistent quantity snapshot.
+    rows = next(p["rows"] for p in panels if p["key"] == "available")
+    items = {r["name"]: frappe._dict(name=r["name"], stock_uom=r["uom"]) for r in rows}
+    panels.append(_stock_selling_value(ctx, rows, list(items.values())))
+    return panels, warehouses
 
 
 def _stock_snapshot(ctx):
@@ -492,7 +571,7 @@ def _stock_snapshot(ctx):
     return panels, allowed
 
 
-def report(config, section, company, profile, start_date, end_date, source, party, warehouse, search, status, date_type, due, insight, start, account=""):
+def report(config, section, company, profile, start_date, end_date, source, party, warehouse, search, status, date_type, due, insight, start, account="", price_list=""):
     from esafepos.api.reports import _period
     if source not in ("all", "pos", "erp") or date_type not in ("cheque_date", "received_date", "issued_date", "clearance_date") or due not in ("", "today", "upcoming", "past"):
         frappe.throw(_("Choose valid report filters."))
@@ -502,7 +581,7 @@ def report(config, section, company, profile, start_date, end_date, source, part
            "currency": currency, "profit": config["access"]["profit"], "source": source, "party": party,
            "warehouse": warehouse, "search": str(search or "").strip().lower(), "status": status, "date_type": date_type, "due": due}
     ctx["product_search"] = section == "stock" or insight in ("best_sellers", "items_sold", "items_returned", "profit")
-    ctx.update(insight=insight, account=account)
+    ctx.update(insight=insight, account=account, price_list=price_list)
     panels, notices, warehouses = [], [], []
     if section in ("quick", "selling") and not frappe.has_permission("POS Invoice", "read"):
         notices.append("Original daily till sales require POS Invoice read access. Consolidated ERP invoices are shown by their posting date instead.")
@@ -512,7 +591,7 @@ def report(config, section, company, profile, start_date, end_date, source, part
         panels.extend(_sales(ctx))
     if section == "buying" and wanted("purchases", "purchase_returns", "net_purchases", "purchase_trend", "suppliers", "recent_purchases"):
         panels.extend(_buying(ctx))
-    if section in ("quick", "stock") and config["access"]["stock"] and wanted("available", "out_of_stock", "low_stock", "valuation", "movements"):
+    if section in ("quick", "stock") and config["access"]["stock"] and wanted("available", "out_of_stock", "low_stock", "valuation", "movements", "stock_selling_value"):
         stock, warehouses = _stock(ctx)
         panels.extend(stock)
     if section == "stock" and config["access"]["selling"] and wanted("items_sold", "items_returned"):
@@ -535,7 +614,7 @@ def report(config, section, company, profile, start_date, end_date, source, part
             panels.append(p)
         if wanted("cheques_received") and any(frappe.has_permission(dt, "read") for dt in ("EsafePOS Customer Cheque", "Payment Entry", "Journal Entry", "POS Invoice", "Sales Invoice")):
             panels.append(_cheque_panel(ctx, "received"))
-    if section == "accounting" and wanted("cash", "bank", "entries"):
+    if section == "accounting" and wanted("cash", "bank", "entries", "income", "cost_of_goods", "other_expenses", "expense_breakdown", "posted_gross_profit", "net_profit"):
         accounting, messages = _accounting(ctx)
         panels.extend(accounting)
         notices.extend(messages)
@@ -544,6 +623,8 @@ def report(config, section, company, profile, start_date, end_date, source, part
     parties = sorted({r["party"] for p in panels for r in p["rows"] if r.get("party")})
     statuses = sorted({r["status"] for p in panels for r in p["rows"] if r.get("status")})
     accounts = [r.name for r in _scan("Account", {"company": company, "is_group": 0}, ["name"])] if section == "accounting" and frappe.has_permission("Account", "read") else []
+    price_panel = next((p for p in panels if p["key"] == "stock_selling_value"), {})
+    price_meta = {"price_lists": price_panel.get("price_lists", []), "price_list": price_panel.get("price_list", "")}
     if insight:
         chosen = next((p for p in panels if p["key"] == insight), None)
         if not chosen:
@@ -553,9 +634,9 @@ def report(config, section, company, profile, start_date, end_date, source, part
         if not chosen["chart"] and not insight.startswith("cheques_") and insight != "best_sellers":
             rows = sorted(rows, key=lambda r: (str(r.get("date") or ""), str(r.get("name") or "")), reverse=True) if any(r.get("date") for r in rows) else rows
         chosen.update(rows=rows[offset:offset + PAGE], total=len(rows), start=offset, has_more=offset + PAGE < len(rows))
-        return {"detail": chosen, "currency": currency, "notices": notices, "warehouses": warehouses, "parties": parties, "statuses": statuses, "accounts": accounts}
+        return dict(price_meta, detail=chosen, currency=currency, notices=notices, warehouses=warehouses, parties=parties, statuses=statuses, accounts=accounts)
     for p in panels:
         rows = p["rows"]
         p["total"] = len(rows)
         p["rows"] = rows if p["chart"] else rows[:3]
-    return {"panels": panels, "currency": currency, "from_date": str(beginning), "to_date": str(ending), "notices": notices, "warehouses": warehouses, "parties": parties, "statuses": statuses, "accounts": accounts}
+    return dict(price_meta, panels=panels, currency=currency, from_date=str(beginning), to_date=str(ending), notices=notices, warehouses=warehouses, parties=parties, statuses=statuses, accounts=accounts)

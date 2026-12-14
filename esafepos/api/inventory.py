@@ -9,7 +9,7 @@ from esafepos.api.items import _profile, _require, _can_receive_stock, _warehous
 
 
 @frappe.whitelist(methods=["POST"])
-def receive_stock(pos_profile, item_code, warehouse, qty, valuation_rate, reason, request_id, serial_no="", batch_no=""):
+def receive_stock(pos_profile, item_code, warehouse, qty, valuation_rate, reason, request_id, serial_no="", batch_no="", expiry_date=None, manufacturing_date=None):
     profile = _profile(pos_profile)
     _require(_can_receive_stock())
     item = frappe.get_doc("Item", item_code)
@@ -26,8 +26,11 @@ def receive_stock(pos_profile, item_code, warehouse, qty, valuation_rate, reason
         frappe.throw(_("A receipt request ID is required. Reopen the form."))
     if not isinstance(serial_no, str) or not isinstance(batch_no, str) or len(batch_no) > 140:
         frappe.throw(_("Enter valid serial and batch numbers."))
+    batch_no = batch_no.strip()
     serials = [value.strip() for value in serial_no.splitlines() if value.strip()]
     payload = [item_code, warehouse, qty, rate, reason.strip(), sorted(serials), batch_no]
+    if expiry_date or manufacturing_date:
+        payload.extend([expiry_date, manufacturing_date])
     fingerprint = hashlib.sha256(json.dumps(payload, ensure_ascii=True).encode()).hexdigest()
     identity = hashlib.sha256((frappe.session.user + ":" + profile.name + ":" + request_id).encode()).hexdigest()[:32]
     name = "POS-RCV-" + identity
@@ -52,6 +55,8 @@ def receive_stock(pos_profile, item_code, warehouse, qty, valuation_rate, reason
         frappe.throw(_("Enter the batch number to receive."))
     if (not item.has_serial_no and serials) or (not item.has_batch_no and batch_no):
         frappe.throw(_("Tracking details do not match this item."))
+    if not item.has_batch_no and (expiry_date or manufacturing_date):
+        frappe.throw(_("Expiry dates require a batch-tracked item."))
     from esafepos.api.stock_app import _has_workflow
 
     if _has_workflow("Stock Entry"):
@@ -64,6 +69,9 @@ def receive_stock(pos_profile, item_code, warehouse, qty, valuation_rate, reason
     if serials:
         row["serial_no"] = "\n".join(serials)
     if batch_no:
+        from esafepos.api.expiry import prepare_batch
+
+        prepare_batch(item, batch_no, expiry_date, manufacturing_date)
         row["batch_no"] = batch_no
     if (serials or batch_no) and detail_meta.has_field("use_serial_batch_fields"):
         row["use_serial_batch_fields"] = 1

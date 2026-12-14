@@ -44,7 +44,7 @@ def bootstrap():
 @frappe.whitelist()
 def insights(section="quick", company=None, pos_profile=None, from_date=None, to_date=None,
              source="all", party="", warehouse="", search="", status="", date_type="cheque_date",
-             due="", insight="", start=0, account=""):
+             due="", insight="", start=0, account="", price_list=""):
     from esafepos.api.dashboard_data import report
     config = bootstrap()
     if section not in ("quick", "buying", "selling", "stock", "accounting") or not config["access"].get(section):
@@ -59,4 +59,4 @@ def insights(section="quick", company=None, pos_profile=None, from_date=None, to
     if company not in config["companies"]:
         frappe.throw(_("Choose an accessible company."), frappe.PermissionError)
     return report(config, section, company, pos_profile, from_date, to_date, source, party,
-                  warehouse, search, status, date_type, due, insight, start, account)
+                  warehouse, search, status, date_type, due, insight, start, account, price_list)

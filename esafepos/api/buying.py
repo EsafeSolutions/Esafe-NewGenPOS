@@ -221,9 +221,9 @@ def search_items(pos_profile, search=""):
     if not query:
         return []
     return frappe.get_list("Item", filters={"disabled": 0, "is_purchase_item": 1, "has_variants": 0,
-                                            "is_fixed_asset": 0, "has_serial_no": 0, "has_batch_no": 0},
+                                            "is_fixed_asset": 0, "has_serial_no": 0},
                            or_filters={"name": ["like", "%" + query + "%"], "item_name": ["like", "%" + query + "%"]},
-                           fields=["name", "item_name", "stock_uom", "is_stock_item", "last_purchase_rate"],
+                           fields=["name", "item_name", "stock_uom", "is_stock_item", "last_purchase_rate", "has_batch_no", "has_expiry_date"],
                            order_by="item_name", limit_page_length=20)
 
 
@@ -318,13 +318,22 @@ def create_invoice(pos_profile, supplier, items, warehouse, idempotency_key, cos
     for row in items:
         item = frappe.get_doc("Item", row.get("item_code"))
         item.check_permission("read")
-        if item.disabled or not item.is_purchase_item or item.has_variants or item.is_fixed_asset or item.has_serial_no or item.has_batch_no:
-            frappe.throw(_("Use ERPNext for disabled, template, asset, serial or batch tracked items."))
+        if item.disabled or not item.is_purchase_item or item.has_variants or item.is_fixed_asset or item.has_serial_no:
+            frappe.throw(_("Use ERPNext for disabled, template, asset or serial tracked items."))
         if any(cost.get("kind", "valuation") == "valuation" for cost in costs) and not item.is_stock_item:
             frappe.throw(_("Valuation costs require stock items on every invoice line."))
         rows.append({"item_code": item.name, "qty": _number(row.get("qty"), "quantity"),
                      "rate": _number(row.get("rate"), "purchase rate"), "uom": item.stock_uom,
                      "conversion_factor": 1, "warehouse": warehouse, "cost_center": profile.cost_center})
+    from esafepos.api.expiry import prepare_batch
+
+    for raw, detail in zip(items, rows):
+        item = frappe.get_doc("Item", raw.get("item_code"))
+        prepare_batch(item, raw.get("batch_no"), raw.get("expiry_date"), raw.get("manufacturing_date"), posting)
+        if item.has_batch_no:
+            detail["batch_no"] = str(raw.get("batch_no") or "").strip()
+            if frappe.get_meta("Purchase Invoice Item").has_field("use_serial_batch_fields"):
+                detail["use_serial_batch_fields"] = 1
     taxes = []
     for row in costs:
         kind = row.get("kind", "valuation")

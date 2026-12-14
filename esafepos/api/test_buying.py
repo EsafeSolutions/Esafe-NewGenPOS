@@ -68,11 +68,14 @@ class BuyingTests(unittest.TestCase):
         self.features.enabled = Mock(return_value=True)
         self.stock = ModuleType("esafepos.api.stock_app")
         self.stock._has_workflow = Mock(return_value=False)
+        self.expiry = ModuleType("esafepos.api.expiry")
+        self.expiry.prepare_batch = Mock()
         party = ModuleType("erpnext.accounts.party")
         party.get_party_account = Mock(return_value="Payable")
         self.patcher = patch.dict(sys.modules, {"frappe": self.frappe, "frappe.utils": utils,
             "esafepos.api.permissions": self.permissions, "esafepos.features": self.features,
-            "esafepos.api.stock_app": self.stock, "erpnext.accounts.party": party})
+            "esafepos.api.stock_app": self.stock, "erpnext.accounts.party": party,
+            "esafepos.api.expiry": self.expiry})
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
         import esafepos.api
@@ -185,8 +188,8 @@ class BuyingTests(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 self.invoice(**args)
 
-    def test_serial_batch_asset_and_template_items_refused(self):
-        for flag in ("disabled", "has_serial_no", "has_batch_no", "is_fixed_asset", "has_variants"):
+    def test_serial_asset_and_template_items_refused(self):
+        for flag in ("disabled", "has_serial_no", "is_fixed_asset", "has_variants"):
             setattr(self.item, flag, 1)
             with self.assertRaises(ValueError):
                 self.invoice()
@@ -194,6 +197,14 @@ class BuyingTests(unittest.TestCase):
         self.item.is_purchase_item = 0
         with self.assertRaises(ValueError):
             self.invoice()
+
+    def test_batch_purchase_prepares_dates_and_native_tracking(self):
+        self.item.has_batch_no = 1
+        self.invoice(items=[{"item_code": "RICE", "qty": 10, "rate": 100,
+                            "batch_no": "LOT-1", "expiry_date": "2027-01-01",
+                            "manufacturing_date": "2026-11-01"}])
+        self.expiry.prepare_batch.assert_called_once_with(self.item, "LOT-1", "2027-01-01", "2026-11-01", "2026-11-26")
+        self.assertEqual(self.created[-1].items[0]["batch_no"], "LOT-1")
 
     def test_additional_costs_use_native_valuation_and_total(self):
         result = self.invoice(costs=[{"description": "Freight", "account": "Freight", "amount": 100}])

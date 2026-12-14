@@ -483,6 +483,8 @@ export const useCartStore = defineStore('cart', {
           barcode: item.barcode || null,
           warranty_days: item.warranty_days || 0,
           has_serial_no: item.has_serial_no || 0,
+          has_batch_no: item.has_batch_no || 0,
+          batch_no: '',
           serial_nos: serial ? [serial] : [],
           qty: addQty,
           price: item.price || 0,
@@ -569,9 +571,9 @@ export const useCartStore = defineStore('cart', {
         if (!detail?.stock_uom && !detail?.uom) {
           throw new Error(`${component.item_name}: item details are unavailable. Refresh the catalog online.`)
         }
-        if (detail.has_serial_no) {
+        if (detail.has_serial_no || detail.has_batch_no) {
           throw new Error(
-            `${component.item_name}: serialized items cannot be sold in bundles`
+            `${component.item_name}: serial or batch tracked items cannot be sold in bundles`
           )
         }
         this._checkBundleStock(detail, Number(component.qty))
@@ -970,6 +972,7 @@ export const useCartStore = defineStore('cart', {
           // A price typed at the till, in the sale's currency (setLinePrice).
           price_override: l.price_override ?? null,
           serial_nos: l.serial_nos || [],
+          batch_no: l.batch_no || null,
           bundle_key: l.bundle_key || null,
           ...(l.bundle_key ? {
             bundle_qty: l.bundle_qty || 1,
@@ -1211,6 +1214,9 @@ export const useCartStore = defineStore('cart', {
           throw new Error("A customer billed in another currency needs a connection. Sell to that currency's walk-in instead")
         }
         payload.currency_rate = sale.rate
+      }
+      if (this.lines.some(line => line.has_batch_no)) {
+        throw new Error('Batch-tracked stock needs a connection to check expiry and availability')
       }
       if (payload.items.some((i) => (i.serial_nos || []).length)) {
         throw new Error('Serialized items need a connection, they cannot be queued offline')

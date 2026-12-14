@@ -9,6 +9,7 @@
       <p v-if="Number(qty) > 0 && selected" class="receipt-preview">{{ t('Expected on hand') }}: {{ Number(selected.actual_qty) + Number(qty) }} {{ stock.stock_uom }}</p>
       <label v-if="stock.has_serial_no">{{ t('Received serial numbers (one per line)') }}<textarea v-model="serials" rows="4" required /></label>
       <label v-if="stock.has_batch_no">{{ t('Received batch number') }}<input v-model.trim="batch" maxlength="140" required /></label>
+      <div v-if="stock.has_batch_no" class="receipt-pair"><label>{{ t('Manufacturing date') }}<input v-model="manufactured" type="date" /></label><label>{{ t('Expiry date') }}<input v-model="expiry" type="date" :required="Boolean(stock.has_expiry_date)" /></label></div>
       <label>{{ t('Receipt reason / reference') }}<input v-model.trim="reason" maxlength="500" required /></label>
     </fieldset>
     <p v-if="uncertain" class="receipt-error" role="alert">{{ t('The receipt response was lost. Retry this saved request to check the posting without adding stock twice.') }}</p>
@@ -25,7 +26,7 @@ import { useSessionStore } from '../stores/session'
 const props = defineProps({ itemCode: String, stock: Object, disabled: Boolean })
 const emit = defineEmits(['busy', 'posted', 'pending'])
 const session = useSessionStore()
-const warehouse = ref(props.stock.rows[0]?.warehouse || ''), qty = ref(''), rate = ref(''), reason = ref(''), serials = ref(''), batch = ref('')
+const warehouse = ref(props.stock.rows[0]?.warehouse || ''), qty = ref(''), rate = ref(''), reason = ref(''), serials = ref(''), batch = ref(''), expiry = ref(''), manufactured = ref('')
 const posting = ref(false), uncertain = ref(false)
 const key = 'esafepos:receipt:' + JSON.stringify([session.user, session.posProfile, props.itemCode])
 let payload = null
@@ -33,13 +34,13 @@ try {
   const saved = JSON.parse(sessionStorage.getItem(key) || 'null')
   if (saved?.request_id && saved.item_code === props.itemCode && saved.pos_profile === session.posProfile) {
     payload = saved; uncertain.value = true; warehouse.value = saved.warehouse; qty.value = saved.qty
-    rate.value = saved.valuation_rate; reason.value = saved.reason; serials.value = saved.serial_no; batch.value = saved.batch_no
+    rate.value = saved.valuation_rate; reason.value = saved.reason; serials.value = saved.serial_no; batch.value = saved.batch_no; expiry.value = saved.expiry_date || ''; manufactured.value = saved.manufacturing_date || ''
   }
 } catch { /* Current-screen recovery still works when storage is unavailable. */ }
 watch(uncertain, value => emit('pending', value), { immediate: true })
 const selected = computed(() => props.stock.rows.find(row => row.warehouse === warehouse.value))
 const valid = computed(() => uncertain.value || (selected.value && Number(qty.value) > 0 && Number(rate.value) > 0 && reason.value &&
-  (!props.stock.has_serial_no || serials.value.trim()) && (!props.stock.has_batch_no || batch.value)))
+  (!props.stock.has_serial_no || serials.value.trim()) && (!props.stock.has_batch_no || batch.value) && (!props.stock.has_expiry_date || expiry.value)))
 function clearRequest() {
   if (!window.confirm(t('Confirm in ERPNext that this Material Receipt was not posted before clearing this request.'))) return
   try { sessionStorage.removeItem(key) } catch { /* Private storage. */ }
@@ -50,7 +51,7 @@ async function receive() {
   if (!uncertain.value) {
     if (!window.confirm(t('Post this Material Receipt?') + '\n' + warehouse.value + '\n+' + qty.value + ' ' + props.stock.stock_uom + ' @ ' + rate.value + ' ' + (props.stock.currency || ''))) return
     payload = { pos_profile: session.posProfile, item_code: props.itemCode, warehouse: warehouse.value,
-      qty: qty.value, valuation_rate: rate.value, reason: reason.value, serial_no: serials.value, batch_no: batch.value, request_id: globalThis.crypto.randomUUID() }
+      qty: qty.value, valuation_rate: rate.value, reason: reason.value, serial_no: serials.value, batch_no: batch.value, expiry_date: expiry.value || null, manufacturing_date: manufactured.value || null, request_id: globalThis.crypto.randomUUID() }
     try { sessionStorage.setItem(key, JSON.stringify(payload)) } catch { /* Private storage. */ }
   }
   posting.value = true; emit('busy', true)
@@ -58,7 +59,7 @@ async function receive() {
     const result = await call('esafepos.api.inventory.receive_stock', payload, { timeout: 60000 })
     uncertain.value = false
     try { sessionStorage.removeItem(key) } catch { /* Private storage. */ }
-    qty.value = ''; rate.value = ''; reason.value = ''; serials.value = ''; batch.value = ''
+    qty.value = ''; rate.value = ''; reason.value = ''; serials.value = ''; batch.value = ''; expiry.value = ''; manufactured.value = ''
     emit('posted', result); session.notify(t('Material Receipt posted') + ': ' + result.name)
   } catch (error) {
     uncertain.value = error instanceof OfflineError || uncertain.value

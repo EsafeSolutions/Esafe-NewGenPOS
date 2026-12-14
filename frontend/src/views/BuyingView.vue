@@ -121,11 +121,14 @@
               <input id="buying-item-search" ref="itemSearch" v-model="itemQuery" :placeholder="t('Search purchase item name or code')" autocomplete="off" @input="searchItems" />
               <ProcessingProgress v-if="itemLoading" class="muted" :label="t('Searching…')" />
               <div v-if="itemResults.length" class="item-suggestions"><button v-for="item in itemResults" :key="item.name" type="button" @click="addItem(item)"><strong>{{ item.item_name }}</strong><small>{{ item.name }} · {{ item.stock_uom }}</small></button></div>
-              <div v-else-if="itemSearched && !itemLoading" class="missing-item" role="status"><p class="muted">{{ t(options.can_create_item ? 'No matching items. Use emergency item entry to add a missing product.' : 'No matching items. Ask a user with item creation access to add the product.') }}</p><button v-if="options.can_create_item" class="btn btn-outline" type="button" @click="openEmergencyItem">{{ t('Create missing item') }}</button><small class="muted">{{ t('Use ERPNext for serial, batch or asset purchases.') }}</small></div>
+              <div v-else-if="itemSearched && !itemLoading" class="missing-item" role="status"><p class="muted">{{ t(options.can_create_item ? 'No matching items. Use emergency item entry to add a missing product.' : 'No matching items. Ask a user with item creation access to add the product.') }}</p><button v-if="options.can_create_item" class="btn btn-outline" type="button" @click="openEmergencyItem">{{ t('Create missing item') }}</button><small class="muted">{{ t('Use ERPNext for serial or asset purchases.') }}</small></div>
               <div v-for="(line, index) in draft.items" :key="line.id || line.item_code" class="purchase-line">
                 <div class="purchase-line-name"><strong>{{ line.item_name }}</strong><small>{{ line.item_code }} · {{ line.uom }}</small></div>
                 <label>{{ t('Qty') }}<input v-model="line.qty" inputmode="decimal" required :aria-label="t('Quantity for {name}', { name: line.item_name })" /></label>
                 <label>{{ t('Unit cost') }}<input v-model="line.rate" inputmode="decimal" required :aria-label="t('Unit cost for {name}', { name: line.item_name })" /></label>
+                <label v-if="line.has_batch_no" class="batch-field">{{ t('Batch number') }}<input v-model.trim="line.batch_no" required maxlength="140" /></label>
+                <label v-if="line.has_batch_no" class="batch-field">{{ t('Manufacturing date') }}<input v-model="line.manufacturing_date" type="date" /></label>
+                <label v-if="line.has_batch_no" class="batch-field">{{ t('Expiry date') }}<input v-model="line.expiry_date" type="date" :required="Boolean(line.has_expiry_date)" /></label>
                 <strong class="line-amount">{{ showMoney(lineAmount(line)) }}</strong>
                 <button class="remove-row" type="button" :aria-label="t('Remove {name}', { name: line.item_name })" @click="draft.items.splice(index, 1)">×</button>
               </div>
@@ -226,7 +229,7 @@ const additionalTotal = computed(() => draft.value.costs.reduce((sum, cost) => s
 const valuationTotal = computed(() => draft.value.costs.filter(cost => cost.kind !== 'tax').reduce((sum, cost) => sum + (parseMoney(cost.amount) || 0), 0))
 const invoiceValid = computed(() => Boolean(supplier.value && options.value.can_create_invoice && draft.value.items.length && draft.value.warehouse &&
   draft.value.postingDate && draft.value.dueDate >= draft.value.postingDate &&
-  draft.value.items.every((line) => positive(line.qty) && positive(line.rate) && (!valuationTotal.value || line.is_stock_item)) &&
+  draft.value.items.every((line) => positive(line.qty) && positive(line.rate) && (!valuationTotal.value || line.is_stock_item) && (!line.has_batch_no || (line.batch_no?.trim() && (!line.has_expiry_date || line.expiry_date)))) &&
   draft.value.costs.every((cost) => cost.description.trim() && cost.account && positive(cost.amount))))
 const payableInvoices = computed(() => (account.value?.open_invoices || []).filter((row) => row.currency === options.value.currency))
 const payableSelection = computed(() => payableInvoices.value.filter((row) => selectedInvoices.value.includes(row.name)))
@@ -350,7 +353,7 @@ async function createInvoice() {
   if (!invoiceValid.value) return
   await mutate('invoice', 'create_invoice', { supplier: supplier.value.name, warehouse: draft.value.warehouse,
     bill_no: draft.value.billNo, bill_date: draft.value.billDate || null, posting_date: draft.value.postingDate, due_date: draft.value.dueDate,
-    items: draft.value.items.map((line) => ({ item_code: line.item_code, qty: parseMoney(line.qty), rate: parseMoney(line.rate) })),
+    items: draft.value.items.map((line) => ({ item_code: line.item_code, qty: parseMoney(line.qty), rate: parseMoney(line.rate), batch_no: line.batch_no, expiry_date: line.expiry_date, manufacturing_date: line.manufacturing_date })),
     costs: draft.value.costs.map((cost) => ({ description: cost.description, account: cost.account, amount: parseMoney(cost.amount), ...(cost.kind === 'tax' ? { kind: 'tax' } : {}) })) }, async (result) => {
     resetDraft(); tab.value = 'account'; historyStart.value = 0; await loadAccount()
     selectedInvoices.value = [result.name]
@@ -381,9 +384,9 @@ function searchItems() {
 }
 function addItem(item) {
   const line = draft.value.items.find((row) => row.item_code === item.name)
-  if (line) line.qty = String((parseMoney(line.qty) || 0) + 1)
+  if (line && !item.has_batch_no) line.qty = String((parseMoney(line.qty) || 0) + 1)
   else draft.value.items.push({ item_code: item.name, item_name: item.item_name, uom: item.stock_uom,
-    is_stock_item: item.is_stock_item, qty: '1', rate: item.last_purchase_rate > 0 ? String(item.last_purchase_rate) : '' })
+    has_batch_no: item.has_batch_no, has_expiry_date: item.has_expiry_date, batch_no: '', expiry_date: '', manufacturing_date: '', is_stock_item: item.is_stock_item, qty: '1', rate: item.last_purchase_rate > 0 ? String(item.last_purchase_rate) : '' })
   ++itemVersion; clearTimeout(itemTimer); itemQuery.value = ''; itemResults.value = []; itemSearched.value = false; itemLoading.value = false
 }
 function openEmergencyItem() {
@@ -505,6 +508,7 @@ small, .muted { color: var(--text-muted); }
 .missing-item p { margin: 0; }
 .item-suggestions { display: grid; max-height: 280px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--border); border-radius: 8px; }
 .item-suggestions button { display: grid; gap: 4px; text-align: start; background: var(--card-bg); color: var(--text); border: 0; border-bottom: 1px solid var(--border-subtle); padding: 12px; cursor: pointer; }
+.batch-field { grid-column: 1 / -1; }
 .purchase-line { display: grid; grid-template-columns: minmax(0, 1fr) 65px 100px 90px 26px; gap: 10px; align-items: end; padding: 14px 0; border-bottom: 1px solid var(--border); }
 .purchase-line-name { align-self: center; display: grid; gap: 5px; font-size: 13px; overflow-wrap: anywhere; }
 .purchase-line-name small { font-size: 11px; }
@@ -529,5 +533,5 @@ small, .muted { color: var(--text-muted); }
 @media (max-width: 1250px) { .purchase-layout { grid-template-columns: minmax(0, 1fr); } .purchase-summary { position: static; } }
 @media (max-width: 700px) { .buying-heading { align-items: flex-start; flex-direction: column; }.buying-heading-actions { width: 100%; justify-content: space-between; }.buying-heading-actions > span { text-align: start; }.cost-row > label:nth-child(3) { grid-column: 1; }.cost-row > .remove-row { grid-column: 2; grid-row: 1 / 5; } }
 @media (max-width: 1000px) { .buying-layout { grid-template-columns: 210px minmax(0, 1fr); gap: 12px; } .account-overview { gap: 18px; } .purchase-line { grid-template-columns: minmax(0, 1fr) 65px 95px 26px; } .line-amount { grid-column: 1 / 4; text-align: start; padding: 0; } .purchase-line .remove-row { grid-column: 4; grid-row: 1 / 3; align-self: center; } .cost-row { grid-template-columns: 1fr 1fr 26px; } .cost-row > label:nth-child(3) { grid-column: 1 / 3; } .cost-row > button { grid-column: 3; grid-row: 1 / 3; align-self: center; } }
-@media (max-width: 700px) { .buying-workspace { padding: 12px; gap: 12px; } .buying-heading h1 { font-size: 21px; } .buying-heading p { font-size: 12px; max-width: 250px; } .buying-layout { grid-template-columns: minmax(0, 1fr); } .supplier-directory { position: static; } .supplier-directory.has-selection { display: none; } .supplier-list { max-height: 300px; } .change-supplier { display: inline-flex; } .supplier-header { flex-wrap: wrap; } .supplier-header > div { flex-basis: 100%; } .account-panel, .purchase-editor, .purchase-summary, .invoice-detail { padding: 14px; } .account-overview > div { min-width: 140px; } .account-overview strong { font-size: 23px; } .account-overview > button { width: 100%; } .form-grid { gap: 12px; } .buying-tabs { gap: 16px; } .buying-tabs button { font-size: 12px; } .purchase-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 30px; gap: 12px; } .purchase-line-name { grid-column: 1 / 3; } .purchase-line label { grid-row: 2; } .purchase-line .remove-row { grid-column: 3; grid-row: 1 / 4; } .line-amount { grid-column: 1 / 3; } .cost-row { grid-template-columns: minmax(0, 1fr) 30px; } .cost-row > label, .cost-row > label:nth-child(3) { grid-column: 1; } .cost-row > button { grid-column: 2; grid-row: 1 / 4; } .buying-message .btn { margin: 10px 0 0; } .payment-form { padding: 12px; } }
+@media (max-width: 700px) { .buying-workspace { padding: 12px; gap: 12px; } .buying-heading h1 { font-size: 21px; } .buying-heading p { font-size: 12px; max-width: 250px; } .buying-layout { grid-template-columns: minmax(0, 1fr); } .supplier-directory { position: static; } .supplier-directory.has-selection { display: none; } .supplier-list { max-height: 300px; } .change-supplier { display: inline-flex; } .supplier-header { flex-wrap: wrap; } .supplier-header > div { flex-basis: 100%; } .account-panel, .purchase-editor, .purchase-summary, .invoice-detail { padding: 14px; } .account-overview > div { min-width: 140px; } .account-overview strong { font-size: 23px; } .account-overview > button { width: 100%; } .form-grid { gap: 12px; } .buying-tabs { gap: 16px; } .buying-tabs button { font-size: 12px; } .purchase-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 30px; gap: 12px; } .purchase-line-name { grid-column: 1 / 3; } .purchase-line label:not(.batch-field) { grid-row: 2; } .purchase-line .batch-field { grid-column: 1 / 3; } .purchase-line .remove-row { grid-column: 3; grid-row: 1 / 4; } .line-amount { grid-column: 1 / 3; } .cost-row { grid-template-columns: minmax(0, 1fr) 30px; } .cost-row > label, .cost-row > label:nth-child(3) { grid-column: 1; } .cost-row > button { grid-column: 2; grid-row: 1 / 4; } .buying-message .btn { margin: 10px 0 0; } .payment-form { padding: 12px; } }
 </style>

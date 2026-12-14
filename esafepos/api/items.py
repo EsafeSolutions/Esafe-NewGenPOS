@@ -63,6 +63,7 @@ def warehouse_stock(pos_profile, item_code):
     return {"stock_uom": item.stock_uom, "rows": rows,
             "currency": frappe.get_cached_value("Company", profile.company, "default_currency"),
             "has_serial_no": bool(item.has_serial_no), "has_batch_no": bool(item.has_batch_no),
+            "has_expiry_date": bool(item.get("has_expiry_date")),
             "can_transfer": bool(_can_transfer_stock() and not item.disabled),
             "can_receive": bool(_can_receive_stock() and not item.disabled),
             "can_view_movements": bool(frappe.has_permission("Stock Ledger Entry", "read")),

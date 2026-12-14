@@ -5,6 +5,6 @@ export function valueText(panel, currency) {
 }
 export function cellText(key, value, currency, row = {}) {
   if (value === undefined || value === null || value === '') return 'Not recorded'
-  if (['amount', 'tax_inclusive', 'debit', 'credit', 'valuation_rate', 'cost', 'profit'].includes(key)) return money(value, row.currency || currency)
+  if (['amount', 'selling_rate', 'tax_inclusive', 'debit', 'credit', 'valuation_rate', 'cost', 'profit'].includes(key)) return money(value, row.currency || currency)
   return typeof value === 'number' ? number(value) : String(value)
 }

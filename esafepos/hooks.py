@@ -87,6 +87,7 @@ permission_query_conditions = {
 }
 
 doc_events = {
+    "Delivery Note": {"before_submit": "esafepos.api.expiry.validate_sale_expiry"},
     "Item": {"on_update": "esafepos.api.catalog_sync.changed", "on_trash": "esafepos.api.catalog_sync.changed"},
     "Item Price": {"on_update": "esafepos.api.catalog_sync.changed", "on_trash": "esafepos.api.catalog_sync.changed"},
     "POS Price Book": {"on_update": "esafepos.api.catalog_sync.changed", "on_trash": "esafepos.api.catalog_sync.changed"},
@@ -95,13 +96,13 @@ doc_events = {
     "POS Invoice": {
         "before_insert": "esafepos.demo_data.apply_demo_stamp",
         # ERPNext 16 leaves loyalty points owing on a POS Invoice (see there).
-        "before_submit": "esafepos.erpnext_compat.settle_points_outstanding",
+        "before_submit": ["esafepos.erpnext_compat.settle_points_outstanding", "esafepos.api.expiry.validate_sale_expiry"],
         "before_cancel": "esafepos.loyalty_change.cancel_invoice",
         "on_submit": "esafepos.api.catalog_sync.changed",
         "on_cancel": "esafepos.api.catalog_sync.changed",
     },
     "Sales Invoice": {
-        "before_submit": "esafepos.api.b2b_returns.validate_return",
+        "before_submit": ["esafepos.api.b2b_returns.validate_return", "esafepos.api.expiry.validate_sale_expiry"],
         "on_submit": ["esafepos.api.catalog_sync.changed", "esafepos.api.b2b_returns.consume_approval"],
         "on_cancel": "esafepos.api.catalog_sync.changed",
         "before_cancel": "esafepos.loyalty_change.cancel_invoice",

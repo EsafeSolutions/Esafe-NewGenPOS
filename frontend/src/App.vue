@@ -473,6 +473,7 @@ const pageTitle = computed(
       '/invoices': t('ESAFE B2B MODULE'),
       '/b2b': t('ESAFE B2B MODULE'),
       '/tasks': t('Tasks & reminders'),
+      '/warranties': t('Warranties'),
       '/hr': t('Human resources'),
       '/buying': t('Buying'),
       '/holds': t('Holds'),

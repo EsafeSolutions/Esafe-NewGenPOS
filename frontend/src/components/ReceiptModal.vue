@@ -73,6 +73,7 @@
         <ReceiptView ref="receiptView" :receipt="receipt" printable />
       </div>
       <div class="modal-footer">
+        <button v-if="!receipt.offline && !receipt.is_return && session.permissions.warranties" class="btn btn-outline" @click="router.push({path:'/warranties',query:{invoice:receipt.name}}); emit('close')"><Icon name="shield" />{{ t('Warranty service') }}</button>
         <button
           v-if="!receipt.is_return && !receipt.offline && canRefund && !otherCompany"
           class="btn btn-outline refund-btn"

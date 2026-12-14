@@ -4,6 +4,7 @@
       <div><span class="b2b-kicker">{{ t(draft.is_return ? 'Credit Note' : draft.doctype) }}</span><h2>{{ draft.name || t('New draft') }}</h2></div>
       <span class="b2b-status" :class="{ complete: draft.docstatus === 1, warning: dirty }">{{ dirty ? t('Unsaved changes') : t(draft.status || 'Draft') }}</span>
       <a v-if="draft.name" class="btn btn-outline" :href="deskUrl(draft.doctype, draft.name)" target="_blank" rel="noopener">{{ t('Open in ERPNext') }}</a>
+      <router-link v-if="draft.docstatus === 1 && draft.doctype === 'Sales Invoice' && !draft.is_return && session.permissions.warranties" class="btn btn-outline" :to="{path:'/b2b',query:{tab:'warranties',customer:draft.customer,invoice:draft.name}}"><Icon name="shield" />{{ t('Warranty service') }}</router-link>
       <button class="btn btn-outline" :disabled="busy" @click="emit('close')"><Icon name="close" /> {{ t('Close') }}</button>
     </header>
     <p v-if="foreign" class="b2b-notice">{{ t('Use ERPNext to edit or settle this currency. You can view and print it here.') }}</p>

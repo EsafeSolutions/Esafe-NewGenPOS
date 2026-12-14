@@ -221,9 +221,9 @@ def search_items(pos_profile, search=""):
     if not query:
         return []
     return frappe.get_list("Item", filters={"disabled": 0, "is_purchase_item": 1, "has_variants": 0,
-                                            "is_fixed_asset": 0, "has_serial_no": 0},
+                                            "is_fixed_asset": 0},
                            or_filters={"name": ["like", "%" + query + "%"], "item_name": ["like", "%" + query + "%"]},
-                           fields=["name", "item_name", "stock_uom", "is_stock_item", "last_purchase_rate", "has_batch_no", "has_expiry_date"],
+                           fields=["name", "item_name", "stock_uom", "is_stock_item", "last_purchase_rate", "has_serial_no", "has_batch_no", "has_expiry_date"],
                            order_by="item_name", limit_page_length=20)
 
 
@@ -318,8 +318,8 @@ def create_invoice(pos_profile, supplier, items, warehouse, idempotency_key, cos
     for row in items:
         item = frappe.get_doc("Item", row.get("item_code"))
         item.check_permission("read")
-        if item.disabled or not item.is_purchase_item or item.has_variants or item.is_fixed_asset or item.has_serial_no:
-            frappe.throw(_("Use ERPNext for disabled, template, asset or serial tracked items."))
+        if item.disabled or not item.is_purchase_item or item.has_variants or item.is_fixed_asset:
+            frappe.throw(_("Use ERPNext for disabled, template, asset items."))
         if any(cost.get("kind", "valuation") == "valuation" for cost in costs) and not item.is_stock_item:
             frappe.throw(_("Valuation costs require stock items on every invoice line."))
         rows.append({"item_code": item.name, "qty": _number(row.get("qty"), "quantity"),
@@ -327,9 +327,22 @@ def create_invoice(pos_profile, supplier, items, warehouse, idempotency_key, cos
                      "conversion_factor": 1, "warehouse": warehouse, "cost_center": profile.cost_center})
     from esafepos.api.expiry import prepare_batch
 
+    seen_serials = set()
     for raw, detail in zip(items, rows):
         item = frappe.get_doc("Item", raw.get("item_code"))
         prepare_batch(item, raw.get("batch_no"), raw.get("expiry_date"), raw.get("manufacturing_date"), posting)
+        if item.has_serial_no:
+            if not isinstance(raw.get("serial_no"), str):
+                frappe.throw(_("Enter received serial numbers as one per line."))
+            serials = [value.strip() for value in raw["serial_no"].splitlines() if value.strip()]
+            if detail["qty"] != len(serials) or len(serials) != len(set(serials)) or seen_serials.intersection(serials):
+                frappe.throw(_("Enter one unique serial number for each received unit."))
+            seen_serials.update(serials)
+            detail["serial_no"] = "\n".join(serials)
+            if frappe.get_meta("Purchase Invoice Item").has_field("use_serial_batch_fields"):
+                detail["use_serial_batch_fields"] = 1
+        elif raw.get("serial_no"):
+            frappe.throw(_("This item does not use serial tracking."))
         if item.has_batch_no:
             detail["batch_no"] = str(raw.get("batch_no") or "").strip()
             if frappe.get_meta("Purchase Invoice Item").has_field("use_serial_batch_fields"):

@@ -48,6 +48,8 @@ SALE_GRANTS = {
     "Item": ["read"],
     "POS Profile": ["read"],
     "Batch": ["read"],
+    "Serial No": ["read"],
+    "Warranty Claim": ["read", "create"],
 }
 CORE_GRANTS = {
     "EsafePOS Cashier": {
@@ -93,7 +95,8 @@ CORE_GRANTS = {
         "Stock Entry Type": ["read"],
         "Stock Entry": ["read", "write", "create", "submit"],
         "Stock Reconciliation": ["read", "write", "create", "submit"],
-        "Serial No": ["read"],
+        "Serial No": ["read", "write"],
+        "Warranty Claim": ["read", "write", "create"],
         "Batch": ["read", "write", "create"],
     },
 }
@@ -152,6 +155,8 @@ def ensure_setup():
     make_buying_fields()
     from esafepos.b2b_setup import setup as setup_b2b
     setup_b2b()
+    from esafepos.warranty_setup import setup as setup_warranties
+    setup_warranties()
     from esafepos.hr_setup import setup as setup_hr
     setup_hr()
     drop_deprecated_custom_fields()

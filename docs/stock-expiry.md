@@ -10,7 +10,7 @@ Expiry is stored on the native ERPNext **Batch**, so deliveries of the same prod
 
 Expiry is mandatory when the Item requires it. Manufacturing date is optional and defaults to the receipt posting date for a new batch. Already expired batches, manufacturing dates after receipt, and expiry before manufacturing are rejected. An expiry equal to the posting date is valid through that date, using the site's calendar. Existing batch dates are checked rather than silently overwritten. New batches require native Batch create permission; managers receive read/write/create after migration. Staff retain their existing POS receiving/buying capability and native document requirements.
 
-Buying remains online and company-currency only; serial-tracked purchases, order/receipt-linked purchasing and supplier returns continue through ERPNext. Date fields are included in existing request fingerprints, so changing dates cannot reuse an earlier posting request.
+Buying remains online and company-currency only; serialized goods now accept per-unit serial entry alongside batch dates. Order/receipt-linked purchasing and supplier returns continue through ERPNext. See [warranties in POS and B2B](warranties.md). Date fields are included in existing request fingerprints, so changing dates cannot reuse an earlier posting request.
 
 ## Review and maintain
 

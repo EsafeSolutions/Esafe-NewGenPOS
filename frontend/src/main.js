@@ -19,6 +19,7 @@ import SettingsView from './views/SettingsView.vue'
 import PrintingView from './views/PrintingView.vue'
 import StockManagerView from './views/StockManagerView.vue'
 import B2BView from './views/B2BView.vue'
+import WarrantiesView from './views/WarrantiesView.vue'
 import TasksView from './views/TasksView.vue'
 import BuyingView from './views/BuyingView.vue'
 import HRView from './views/HRView.vue'
@@ -33,6 +34,7 @@ const router = createRouter({
     { path: '/customers', component: CustomersView },
     { path: '/messages', component: MessagesView },
     { path: '/b2b', component: B2BView },
+    { path: '/warranties', component: WarrantiesView },
     { path: '/tasks', component: TasksView },
     { path: '/invoices', redirect: to => ({ path: '/b2b', query: { ...to.query, tab: 'invoices' } }) },
     { path: '/buying', component: BuyingView },

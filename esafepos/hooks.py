@@ -87,7 +87,7 @@ permission_query_conditions = {
 }
 
 doc_events = {
-    "Delivery Note": {"before_submit": "esafepos.api.expiry.validate_sale_expiry"},
+    "Delivery Note": {"before_submit": ["esafepos.api.expiry.validate_sale_expiry", "esafepos.api.warranties.snapshot_sale"], "on_submit": "esafepos.api.warranties.sync_serial_warranty"},
     "Item": {"on_update": "esafepos.api.catalog_sync.changed", "on_trash": "esafepos.api.catalog_sync.changed"},
     "Item Price": {"on_update": "esafepos.api.catalog_sync.changed", "on_trash": "esafepos.api.catalog_sync.changed"},
     "POS Price Book": {"on_update": "esafepos.api.catalog_sync.changed", "on_trash": "esafepos.api.catalog_sync.changed"},
@@ -96,14 +96,14 @@ doc_events = {
     "POS Invoice": {
         "before_insert": "esafepos.demo_data.apply_demo_stamp",
         # ERPNext 16 leaves loyalty points owing on a POS Invoice (see there).
-        "before_submit": ["esafepos.erpnext_compat.settle_points_outstanding", "esafepos.api.expiry.validate_sale_expiry"],
+        "before_submit": ["esafepos.erpnext_compat.settle_points_outstanding", "esafepos.api.expiry.validate_sale_expiry", "esafepos.api.warranties.snapshot_sale"],
         "before_cancel": "esafepos.loyalty_change.cancel_invoice",
         "on_submit": "esafepos.api.catalog_sync.changed",
         "on_cancel": "esafepos.api.catalog_sync.changed",
     },
     "Sales Invoice": {
         "before_submit": ["esafepos.api.b2b_returns.validate_return", "esafepos.api.expiry.validate_sale_expiry"],
-        "on_submit": ["esafepos.api.catalog_sync.changed", "esafepos.api.b2b_returns.consume_approval"],
+        "on_submit": ["esafepos.api.catalog_sync.changed", "esafepos.api.b2b_returns.consume_approval", "esafepos.api.warranties.sync_serial_warranty"],
         "on_cancel": "esafepos.api.catalog_sync.changed",
         "before_cancel": "esafepos.loyalty_change.cancel_invoice",
         "before_insert": [
@@ -112,6 +112,8 @@ doc_events = {
             "esafepos.paid_in.clear_on_merged",
         ],
     },
+    "Purchase Receipt": {"on_submit": "esafepos.api.warranties.capture_supplier_warranty"},
+    "Purchase Invoice": {"on_submit": "esafepos.api.warranties.capture_supplier_warranty"},
     "Stock Entry": {"before_insert": "esafepos.demo_data.apply_demo_stamp",
                     "on_submit": "esafepos.api.catalog_sync.changed", "on_cancel": "esafepos.api.catalog_sync.changed"},
     # A deleted merged count gives its shared count back (esafepos.api.stock_app).

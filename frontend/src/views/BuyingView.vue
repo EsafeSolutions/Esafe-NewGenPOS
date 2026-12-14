@@ -121,11 +121,12 @@
               <input id="buying-item-search" ref="itemSearch" v-model="itemQuery" :placeholder="t('Search purchase item name or code')" autocomplete="off" @input="searchItems" />
               <ProcessingProgress v-if="itemLoading" class="muted" :label="t('Searching…')" />
               <div v-if="itemResults.length" class="item-suggestions"><button v-for="item in itemResults" :key="item.name" type="button" @click="addItem(item)"><strong>{{ item.item_name }}</strong><small>{{ item.name }} · {{ item.stock_uom }}</small></button></div>
-              <div v-else-if="itemSearched && !itemLoading" class="missing-item" role="status"><p class="muted">{{ t(options.can_create_item ? 'No matching items. Use emergency item entry to add a missing product.' : 'No matching items. Ask a user with item creation access to add the product.') }}</p><button v-if="options.can_create_item" class="btn btn-outline" type="button" @click="openEmergencyItem">{{ t('Create missing item') }}</button><small class="muted">{{ t('Use ERPNext for serial or asset purchases.') }}</small></div>
+              <div v-else-if="itemSearched && !itemLoading" class="missing-item" role="status"><p class="muted">{{ t(options.can_create_item ? 'No matching items. Use emergency item entry to add a missing product.' : 'No matching items. Ask a user with item creation access to add the product.') }}</p><button v-if="options.can_create_item" class="btn btn-outline" type="button" @click="openEmergencyItem">{{ t('Create missing item') }}</button><small class="muted">{{ t('Use ERPNext for asset purchases.') }}</small></div>
               <div v-for="(line, index) in draft.items" :key="line.id || line.item_code" class="purchase-line">
                 <div class="purchase-line-name"><strong>{{ line.item_name }}</strong><small>{{ line.item_code }} · {{ line.uom }}</small></div>
                 <label>{{ t('Qty') }}<input v-model="line.qty" inputmode="decimal" required :aria-label="t('Quantity for {name}', { name: line.item_name })" /></label>
                 <label>{{ t('Unit cost') }}<input v-model="line.rate" inputmode="decimal" required :aria-label="t('Unit cost for {name}', { name: line.item_name })" /></label>
+                <label v-if="line.has_serial_no" class="batch-field">{{ t('Received serial numbers (one per line)') }}<textarea v-model="line.serial_no" rows="3" required /></label>
                 <label v-if="line.has_batch_no" class="batch-field">{{ t('Batch number') }}<input v-model.trim="line.batch_no" required maxlength="140" /></label>
                 <label v-if="line.has_batch_no" class="batch-field">{{ t('Manufacturing date') }}<input v-model="line.manufacturing_date" type="date" /></label>
                 <label v-if="line.has_batch_no" class="batch-field">{{ t('Expiry date') }}<input v-model="line.expiry_date" type="date" :required="Boolean(line.has_expiry_date)" /></label>
@@ -150,7 +151,7 @@
               <dl><div><dt>{{ t('Items') }}</dt><dd>{{ showMoney(subtotal) }}</dd></div><div><dt>{{ t('Valuation costs') }}</dt><dd>{{ showMoney(valuationTotal) }}</dd></div><div v-if="additionalTotal !== valuationTotal"><dt>{{ t('Tax') }}</dt><dd>{{ showMoney(additionalTotal - valuationTotal) }}</dd></div><div class="summary-total"><dt>{{ t('Supplier payable') }}</dt><dd>{{ showMoney(subtotal + additionalTotal) }}</dd></div></dl>
               <p class="muted">{{ t('Each item’s receipt valuation includes its share of additional costs. Warehouse valuation follows the item’s ERPNext valuation method.') }}</p>
               <div v-if="valuationTotal && subtotal > 0" class="valuation-preview"><h4>{{ t('Estimated receipt cost per stock unit') }}</h4><div v-for="(line, index) in draft.items" :key="index"><span>{{ line.item_name }}</span><b>{{ showMoney((parseMoney(line.rate) || 0) * (1 + valuationTotal / subtotal)) }}</b></div></div>
-              <p v-if="!invoiceValid && draft.items.length" class="buying-error">{{ t('Check the warehouse, dates, positive quantities, unit costs and additional cost details. Valuation costs require stock items only.') }}</p>
+              <p v-if="!invoiceValid && draft.items.length" class="buying-error">{{ t('Check the warehouse, dates, serial/batch details, positive quantities, unit costs and additional costs. Valuation costs require stock items only.') }}</p>
               <button class="btn btn-primary" type="submit" :disabled="!invoiceValid || locked || session.offline">{{ t(busy ? 'Posting…' : 'Submit purchase invoice') }}</button>
               <p class="muted">{{ t('The invoice is submitted immediately. Use Pay supplier to settle it in full or in part.') }}</p>
             </aside>
@@ -223,13 +224,18 @@ const supplierDrafts = new Map()
 const showMoney = (value) => money(value, options.value.currency || session.currency)
 const documentUrl = (doctype, name) => `/app/${doctype}/${encodeURIComponent(name)}`
 const positive = (value) => parseMoney(value) !== null && parseMoney(value) > 0
+const validSerialLine = line => {
+  if (!line.has_serial_no) return true
+  const serials = String(line.serial_no || '').split(/\r?\n/).map(value => value.trim()).filter(Boolean)
+  return serials.length === parseMoney(line.qty) && new Set(serials).size === serials.length
+}
 const lineAmount = (line) => (parseMoney(line.qty) || 0) * (parseMoney(line.rate) || 0)
 const subtotal = computed(() => draft.value.items.reduce((sum, line) => sum + lineAmount(line), 0))
 const additionalTotal = computed(() => draft.value.costs.reduce((sum, cost) => sum + (parseMoney(cost.amount) || 0), 0))
 const valuationTotal = computed(() => draft.value.costs.filter(cost => cost.kind !== 'tax').reduce((sum, cost) => sum + (parseMoney(cost.amount) || 0), 0))
 const invoiceValid = computed(() => Boolean(supplier.value && options.value.can_create_invoice && draft.value.items.length && draft.value.warehouse &&
   draft.value.postingDate && draft.value.dueDate >= draft.value.postingDate &&
-  draft.value.items.every((line) => positive(line.qty) && positive(line.rate) && (!valuationTotal.value || line.is_stock_item) && (!line.has_batch_no || (line.batch_no?.trim() && (!line.has_expiry_date || line.expiry_date)))) &&
+  draft.value.items.every((line) => positive(line.qty) && positive(line.rate) && validSerialLine(line) && (!valuationTotal.value || line.is_stock_item) && (!line.has_batch_no || (line.batch_no?.trim() && (!line.has_expiry_date || line.expiry_date)))) &&
   draft.value.costs.every((cost) => cost.description.trim() && cost.account && positive(cost.amount))))
 const payableInvoices = computed(() => (account.value?.open_invoices || []).filter((row) => row.currency === options.value.currency))
 const payableSelection = computed(() => payableInvoices.value.filter((row) => selectedInvoices.value.includes(row.name)))
@@ -353,7 +359,7 @@ async function createInvoice() {
   if (!invoiceValid.value) return
   await mutate('invoice', 'create_invoice', { supplier: supplier.value.name, warehouse: draft.value.warehouse,
     bill_no: draft.value.billNo, bill_date: draft.value.billDate || null, posting_date: draft.value.postingDate, due_date: draft.value.dueDate,
-    items: draft.value.items.map((line) => ({ item_code: line.item_code, qty: parseMoney(line.qty), rate: parseMoney(line.rate), batch_no: line.batch_no, expiry_date: line.expiry_date, manufacturing_date: line.manufacturing_date })),
+    items: draft.value.items.map((line) => ({ item_code: line.item_code, qty: parseMoney(line.qty), rate: parseMoney(line.rate), serial_no: line.serial_no, batch_no: line.batch_no, expiry_date: line.expiry_date, manufacturing_date: line.manufacturing_date })),
     costs: draft.value.costs.map((cost) => ({ description: cost.description, account: cost.account, amount: parseMoney(cost.amount), ...(cost.kind === 'tax' ? { kind: 'tax' } : {}) })) }, async (result) => {
     resetDraft(); tab.value = 'account'; historyStart.value = 0; await loadAccount()
     selectedInvoices.value = [result.name]
@@ -384,9 +390,9 @@ function searchItems() {
 }
 function addItem(item) {
   const line = draft.value.items.find((row) => row.item_code === item.name)
-  if (line && !item.has_batch_no) line.qty = String((parseMoney(line.qty) || 0) + 1)
-  else draft.value.items.push({ item_code: item.name, item_name: item.item_name, uom: item.stock_uom,
-    has_batch_no: item.has_batch_no, has_expiry_date: item.has_expiry_date, batch_no: '', expiry_date: '', manufacturing_date: '', is_stock_item: item.is_stock_item, qty: '1', rate: item.last_purchase_rate > 0 ? String(item.last_purchase_rate) : '' })
+  if (line && !item.has_batch_no && !item.has_serial_no) line.qty = String((parseMoney(line.qty) || 0) + 1)
+  else draft.value.items.push({ id: newId(), item_code: item.name, item_name: item.item_name, uom: item.stock_uom,
+    has_serial_no: item.has_serial_no, serial_no: '', has_batch_no: item.has_batch_no, has_expiry_date: item.has_expiry_date, batch_no: '', expiry_date: '', manufacturing_date: '', is_stock_item: item.is_stock_item, qty: '1', rate: item.last_purchase_rate > 0 ? String(item.last_purchase_rate) : '' })
   ++itemVersion; clearTimeout(itemTimer); itemQuery.value = ''; itemResults.value = []; itemSearched.value = false; itemLoading.value = false
 }
 function openEmergencyItem() {

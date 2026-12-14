@@ -198,6 +198,14 @@ class BuyingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.invoice()
 
+    def test_serial_purchase_receives_exact_unique_units(self):
+        self.item.has_serial_no = 1
+        self.invoice(items=[{"item_code": "RICE", "qty": 2, "rate": 100, "serial_no": "SN-1\nSN-2"}])
+        self.assertEqual(self.created[-1].items[0]["serial_no"], "SN-1\nSN-2")
+        for value in ("SN-1", "SN-1\nSN-1"):
+            with self.assertRaises(ValueError):
+                self.invoice(items=[{"item_code": "RICE", "qty": 2, "rate": 100, "serial_no": value}])
+
     def test_batch_purchase_prepares_dates_and_native_tracking(self):
         self.item.has_batch_no = 1
         self.invoice(items=[{"item_code": "RICE", "qty": 10, "rate": 100,

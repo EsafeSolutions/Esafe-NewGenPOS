@@ -21,6 +21,7 @@
       <nav ref="tabBar" class="b2b-tabs" role="tablist" :aria-label="t('B2B sections')" @keydown="tabKeys"><button v-for="tab in tabs" :key="tab.id" role="tab" :aria-selected="activeTab === tab.id" :tabindex="activeTab === tab.id ? 0 : -1" :class="{ active: activeTab === tab.id }" @click="setTab(tab.id)"><Icon :name="tab.icon" :size="18" /><span>{{ t(tab.label) }}</span></button></nav>
       <B2BHowTo v-if="activeTab !== 'payments'" :context="activeTab" />
 
+      <WarrantyWorkspace v-if="activeTab === 'warranties' && session.permissions.warranties" :profile="profile" :customer="customer?.name" :initial-query="String(route.query.invoice || '')" :disabled="session.posProfile !== profile" @dirty="dirty = $event" @busy="busy = $event" />
       <section v-if="activeTab === 'overview'" class="b2b-overview">
         <header class="b2b-section-heading"><div><h2>{{ t('Sales process') }}</h2><p class="muted">{{ processAnchor ? `${t(processAnchor.doctype)} ${processAnchor.name}` : t('Open a document to follow its connected sales process.') }}</p></div><span v-if="process" class="b2b-progress-total">{{ process.percent }}% {{ t(process.complete ? 'Complete' : 'complete') }}</span></header>
         <div class="b2b-process" :aria-label="t('Sales process progress')"><div class="b2b-process-track" :style="{ '--progress': `${process?.percent || 0}%` }" /><button v-for="(stage,index) in processStages" :key="stage.doctype" class="b2b-process-step" :class="{ complete:stage.state === 'Complete', current:['In progress','Draft'].includes(stage.state), skipped:stage.state === 'Skipped' }" @click="setTab(kindTab[stage.doctype] || 'payments')"><span class="b2b-process-icon"><Icon :name="stage.state === 'Complete' ? 'check' : stageIcons[index]" :size="23" /></span><b>{{ t(stage.doctype === 'Payment' ? 'Payment' : stage.doctype) }}</b><small>{{ t(stage.state) }}</small></button></div>
@@ -77,6 +78,7 @@ import B2BDocumentEditor from '../components/B2BDocumentEditor.vue'
 import B2BSettlementPanel from '../components/B2BSettlementPanel.vue'
 import CustomerModal from '../components/CustomerModal.vue'
 import B2BShareDialog from '../components/B2BShareDialog.vue'
+import WarrantyWorkspace from '../components/WarrantyWorkspace.vue'
 import B2BHowTo from '../components/B2BHowTo.vue'
 import Icon from '../components/Icon.vue'
 import { call } from '../api'
@@ -99,8 +101,8 @@ const tabBar = ref(null)
 const kindTab = { Quotation: 'quotations', 'Sales Order': 'orders', 'Delivery Note': 'deliveries', 'Sales Invoice': 'invoices' }
 const stageIcons = ['report','bookmark','bike','ticket','cash']
 const actionLabels = { deposit: 'Deposit cheque', clear: 'Clear cheque', bounce: 'Mark bounced', return: 'Return cheque', cancel: 'Cancel cheque' }
-const allTabs = [{id:'overview',label:'Overview',icon:'grid'}, {id:'quotations',label:'Quotations',icon:'report',kind:'Quotation'}, {id:'orders',label:'Sales Orders',icon:'bookmark',kind:'Sales Order'}, {id:'deliveries',label:'Delivery Notes',icon:'bike',kind:'Delivery Note'}, {id:'invoices',label:'Invoices',icon:'ticket',kind:'Sales Invoice'}, {id:'payments',label:'Payments',icon:'cash'}, {id:'cheques',label:'Cheques',icon:'clock'}, {id:'summary',label:'Customer Summary',icon:'person'}]
-const tabs = computed(() => allTabs.filter(tab => tab.kind ? options.value?.kinds[tab.kind]?.read : tab.id === 'cheques' ? options.value?.can_cheque : true))
+const allTabs = [{id:'overview',label:'Overview',icon:'grid'}, {id:'quotations',label:'Quotations',icon:'report',kind:'Quotation'}, {id:'orders',label:'Sales Orders',icon:'bookmark',kind:'Sales Order'}, {id:'deliveries',label:'Delivery Notes',icon:'bike',kind:'Delivery Note'}, {id:'invoices',label:'Invoices',icon:'ticket',kind:'Sales Invoice'}, {id:'payments',label:'Payments',icon:'cash'}, {id:'cheques',label:'Cheques',icon:'clock'}, {id:'summary',label:'Customer Summary',icon:'person'}, {id:'warranties',label:'Warranties',icon:'shield'}]
+const tabs = computed(() => allTabs.filter(tab => tab.kind ? options.value?.kinds[tab.kind]?.read : tab.id === 'cheques' ? options.value?.can_cheque : tab.id === 'warranties' ? session.permissions.warranties : true))
 const activeTab = computed(() => tabs.value.some(tab => tab.id === route.query.tab) ? route.query.tab : 'overview')
 const currentKind = computed(() => allTabs.find(tab => tab.id === activeTab.value)?.kind)
 const offline = computed(() => session.offline)
@@ -130,6 +132,7 @@ async function initialize() {
     statementTo.value=options.value.today; statementFrom.value=options.value.today.slice(0,8)+'01'
     if (route.query.customer && !customer.value) await selectCustomer({name:route.query.customer})
     else await loadActive()
+    if (route.query.name && route.query.doctype === 'Sales Invoice') await openDocument({doctype:'Sales Invoice', name:String(route.query.name)})
   } catch(err){error.value=err.message} finally{loading.value=false}
 }
 async function refreshCustomer() {
@@ -209,6 +212,7 @@ async function printDocument(kind,name){try{await printB2BDocument(kind,name)}ca
 async function refresh(){if(dirty.value||busy.value)return;error.value='';if(customer.value)await refreshCustomer();await loadActive()}
 async function switchOutlet(){if(!canLeave())return;customerLoad++;listRequest++;profile.value=session.posProfile;dirty.value=false;editor.value=null;customer.value=null;account.value=null;options.value=null;process.value=null;processAnchor.value=null;await initialize()}
 function beforeUnload(event){if(dirty.value||busy.value){event.preventDefault();event.returnValue=''}}
+watch(() => [route.query.name, route.query.doctype, activeTab.value], ([name, kind, tab]) => { if (options.value && name && kind === 'Sales Invoice' && tab === 'invoices' && editor.value?.name !== name && !dirty.value && !busy.value && !loading.value) openDocument({doctype:kind,name:String(name)}) })
 watch(activeTab,()=>{page.value=0;listRequest++;loading.value=false;loadActive()})
 function scrollActiveTab(){const nav=tabBar.value,current=nav?.querySelector('[aria-selected="true"]');if(current&&nav.scrollWidth>nav.clientWidth)current.scrollIntoView({block:'nearest',inline:'center',behavior:'instant'})}
 watch([activeTab,options],async()=>{await nextTick();scrollActiveTab()})

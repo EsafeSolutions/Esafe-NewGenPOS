@@ -12,6 +12,7 @@ import Icon from './Icon.vue'
 import { t } from '../i18n'
 const props = defineProps({ context: String, expanded: Boolean })
 const guides = {
+  warranties: { title: 'How to manage a warranty claim', steps: ['Find the exact serial or invoice for the selected customer, check the recorded coverage, and receive the claim with its fault details.', 'Record assessment notes, service stages and the supplier claim reference. Closing or cancelling requires resolution notes.', 'For a replacement or refund, submit the ordinary return and replacement documents first, then link their numbers and serials on the claim. A replacement gets a new full warranty from its sale date.'], note: 'Claim progress does not move stock or pay money. Use the normal stock, credit-note and payment workflows for those actions.' },
   setup: { title: 'B2B setup guide', steps: [
     'Administrator: deploy the app update, run the site migration and restart/clear the site cache so the B2B posting guards are active.',
     'Settings → Modules & Features: enable B2B, Customer balances and Customer payments. Enable quotations, orders, delivery notes and cheque tracking when used.',

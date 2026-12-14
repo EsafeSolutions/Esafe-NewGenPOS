@@ -2669,6 +2669,7 @@ const capabilityOptions = [
   'Print labels',
   'Use the stock app',
   'Manage buying and suppliers',
+  'Manage warranty claims',
   'Permanently delete sales',
 ]
 

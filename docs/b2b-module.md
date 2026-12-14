@@ -369,3 +369,8 @@ Screenshots: [invoice desktop](screenshots/b2b/invoice-desktop.png),
 [cheques](screenshots/b2b/cheques-desktop.png),
 [sales process](screenshots/b2b/process-desktop.png),
 [process phone](screenshots/b2b/process-mobile.png).
+
+
+## Warranty service
+
+Use **B2B → Warranties** for the selected customer, or **Warranty service** on a submitted invoice. The shared POS/B2B workspace looks up exact serials/invoices, records native Warranty Claims, tracks repairs and supplier references, and links submitted returns and replacement sales. Item warranty setup is available in Items & stock. Replacements receive a new full warranty from the replacement sale date. Native stock, credit-note and payment workflows remain separate from claim progress. See [setup, permissions, replacement rules and verification](warranties.md).

@@ -160,6 +160,7 @@
           </button>
         </fieldset>
         </form>
+        <ItemWarrantySettings v-if="section === 'details' && session.permissions.warranties && !opening" :key="'warranty-' + draft.item_code" :item-code="draft.item_code" :disabled="saving || Boolean(dirty)" @busy="saving = $event" @saved="openItem(draft.item_code, selectedPriceList)" />
         <ItemWarehouseStock v-if="options.can_view_stock && draft.is_stock_item && !draft.has_variants && !opening" v-show="section === 'inventory'" :key="draft.item_code" :item-code="draft.item_code" :active="section === 'inventory'" :disabled="saving" @busy="saving = $event" @updated="stockUpdated" />
         <p v-else-if="section === 'inventory'" class="muted">{{ t('Select a stock item or an individual variant to view inventory.') }}</p>
       </div>
@@ -176,6 +177,7 @@ import Icon from '../components/Icon.vue'
 import SearchSelect from '../components/SearchSelect.vue'
 import ItemCreateForm from '../components/ItemCreateForm.vue'
 import ItemIdentifierField from '../components/ItemIdentifierField.vue'
+import ItemWarrantySettings from '../components/ItemWarrantySettings.vue'
 import ItemWarehouseStock from '../components/ItemWarehouseStock.vue'
 import { money } from '../format'
 import { t } from '../i18n'

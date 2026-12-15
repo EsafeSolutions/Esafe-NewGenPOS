@@ -12,7 +12,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { call, OfflineError } from '../api'
+import { call, OfflineError, serverConnection } from '../api'
 import { useSessionStore } from '../stores/session'
 import { t } from '../i18n'
 import CacheStatus from './CacheStatus.vue'
@@ -26,6 +26,8 @@ const label = computed(() => {
   if (!browserOnline.value) return t('Offline')
   if (checking.value) return t('Checking connection…')
   if (signInNeeded.value) return t('Check sign-in')
+  if (serverConnection.reason === 'busy') return t('Server busy')
+  if (serverConnection.reason === 'slow') return t('Server slow')
   if (available.value === true && session.offline) return t('Reconnect needed')
   if (available.value === false || session.offline) return t('ERPNext unavailable')
   if (available.value === null) return t('Connection not checked')
@@ -36,6 +38,8 @@ const detail = computed(() => {
   if (!browserOnline.value) return t('No network connection')
   if (checking.value) return t('Contacting ERPNext')
   if (signInNeeded.value) return t('ERPNext could not confirm your session')
+  if (serverConnection.reason === 'busy') return t('ERPNext asked this till to wait. Saved sales will retry automatically.')
+  if (serverConnection.reason === 'slow') return t('ERPNext took too long to respond. Checking again automatically.')
   if (available.value === true && session.offline) return t('ERPNext responded. Recheck connection to reconnect this till.')
   if (available.value === false || session.offline) return t('Online-only sales features may be unavailable')
   if (available.value === true) return t('Connected to CLOUD · {ms} ms', { ms: latency.value })

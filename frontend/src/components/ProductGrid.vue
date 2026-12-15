@@ -85,10 +85,13 @@ function loadNearEnd(event) {
 </script>
 
 <style scoped>
-.grid-wrap { flex: 1; overflow-y: auto; margin-top: 6px; }
-.grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }
+.grid-wrap { flex: 1; overflow-y: auto; margin-top: 6px; padding: 3px 4px 12px; }
+.grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }
 .grid.list, .grid.detail { grid-template-columns: minmax(0, 1fr); }
 .tile { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover { border-color: var(--brand-soft); }
+}
 .tile-main { display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; padding: 0; text-align: start; background: transparent; color: inherit; border: 0; }
 .tile-main:hover strong { color: var(--brand-dark); }
 .tile-main:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
@@ -113,12 +116,12 @@ function loadNearEnd(event) {
 .tile-stock { display: block; color: var(--catalog-stock); }
 .tile-stock--empty { color: var(--catalog-stock-empty); }
 .tile-add {
-  color: #fff;
-  background: #b5242a;
-  background: color-mix(in srgb, var(--red) 73%, black);
+  color: var(--card-bg);
+  background: var(--brand-dark);
+  box-shadow: var(--shadow-brand);
 }
-.tile-add:hover { background: color-mix(in srgb, var(--red) 65%, black); }
-.tile-add:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.tile-add:hover { background: color-mix(in srgb, var(--brand-dark) 90%, black); }
+.tile-add:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .list .tile, .detail .tile { flex-direction: row; }
 .list .tile-foot, .detail .tile-foot { gap: 12px; }
 .detail .tile-main { display: grid; grid-template-columns: minmax(60px, 23%) minmax(0, 1fr); align-items: start; }

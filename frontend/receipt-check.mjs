@@ -63,6 +63,11 @@ if (offlineAuto || slowPrint) {
 if (slowPrint) {
   if (slowPrint === 'browser') receipt.receipt_settings.receipt_logo = '/slow-logo.svg'
   cashDrawer.beforeReceipt = async () => {
+    if (slowPrint === 'drawer-failed') {
+      window.printStage = 'drawer-failed'
+      const {OfflineError}=await import('/src/api.js')
+      throw new OfflineError()
+    }
     if (slowPrint === 'drawer') {
       window.printStage = 'drawer'
       await new Promise(resolve => { window.releasePrint = resolve })
@@ -122,7 +127,7 @@ try {
   })
   const errors = []
   page.on('pageerror', (error) => { errors.push(error.message); console.error(error.message) })
-  for (const mode of ['drawer', 'native', 'render', 'network', 'unknown', 'browser']) {
+  for (const mode of ['drawer', 'drawer-failed', 'native', 'render', 'network', 'unknown', 'browser']) {
     const slowPage = await browser.newPage({ viewport: mode === 'drawer' ? { width: 390, height: 844 } : { width: 1440, height: 1000 } })
     await slowPage.route('https://fonts.googleapis.com/**', route => route.abort())
     let releaseRender
@@ -142,7 +147,15 @@ try {
     if (mode === 'browser') await slowPage.locator('#receipt-print-frame').waitFor({ state: 'attached' })
     else if (mode === 'render') { while (!releaseRender) await new Promise(resolve => setTimeout(resolve, 20)) }
     else if (mode === 'network') await slowPage.waitForFunction(() => window.printCalls === 1)
-    else await slowPage.waitForFunction(stage => window.printStage === stage, mode === 'drawer' ? 'drawer' : mode === 'native' ? 'dispatch' : 'settled')
+    else await slowPage.waitForFunction(stage => window.printStage === stage, mode === 'drawer-failed' ? 'drawer-failed' : mode === 'drawer' ? 'drawer' : mode === 'native' ? 'dispatch' : 'settled')
+    if (mode === 'drawer-failed') {
+      await slowPage.waitForFunction(async()=>!(await import('/src/processing.js')).processingOperations.length)
+      assert.equal(await slowPage.evaluate(()=>window.printCalls),0,'Drawer network failure must not trigger automatic browser fallback')
+      assert.equal(await slowPage.evaluate(()=>window.printStage),'drawer-failed','Automatic native dispatch remains paused')
+      slowPage.once('dialog',dialog=>dialog.accept())
+      await slowPage.getByRole('button',{name:'Print receipt',exact:true}).click()
+      await slowPage.waitForFunction(()=>window.printStage==='settled')
+    }
     const finish = slowPage.getByRole('button', { name: 'Thank customer', exact: true })
     assert.equal(await finish.isEnabled(), true, `${mode}: finishing must never wait for printing`)
     if (mode === 'drawer' || mode === 'native') {
@@ -163,7 +176,7 @@ try {
       return processingOperations.length === 0
     })
     assert.equal(await slowPage.evaluate(() => window.printCalls), mode === 'network' ? 1 : 0, 'No delayed browser dialog or uncertain-job duplicate')
-    if (mode === 'drawer' || mode === 'render') assert.equal(await slowPage.evaluate(() => window.printStage === 'settled'), false, 'Do not start native output after moving on')
+    if (mode === 'drawer' || mode === 'render') assert.equal(await slowPage.evaluate(() => window.printStage === 'settled'), true, 'An automatic native receipt already being prepared continues for its completed sale')
     console.log(`PASS ${mode}: next sale remains available and delayed output is guarded`)
     await slowPage.close()
   }

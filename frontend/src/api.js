@@ -5,6 +5,10 @@ import { locale } from './i18n'
 import { plainText } from './format'
 import { workstationId } from './workstation'
 import { requestProgressLabel, withOperation } from './processing.js'
+import { reactive } from 'vue'
+
+export const serverConnection = reactive({ reason: '', retryAt: 0 })
+export function serverRetryDelay() { return Math.max(0, throttledUntil - Date.now()) }
 
 export class ApiError extends Error {}
 
@@ -16,8 +20,10 @@ let throttledUntil = 0
 // from the server rejecting the request. Callers use this to switch the POS
 // into offline mode.
 export class OfflineError extends Error {
-  constructor() {
-    super('No connection to the server')
+  constructor(reason = 'unreachable') {
+    super(reason === 'busy' ? 'Server busy; saved work will retry later' : reason === 'slow' ? 'Server response timed out' : 'No connection to the server')
+    this.reason = reason
+    serverConnection.reason = reason
   }
 }
 
@@ -61,8 +67,10 @@ export async function call(method, args = {}, options = {}) {
 }
 
 async function request(method, args = {}, options = {}) {
-  if (navigator.onLine === false || Date.now() < throttledUntil) throw new OfflineError()
+  if (navigator.onLine === false) throw new OfflineError('network')
+  if (Date.now() < throttledUntil) throw new OfflineError('busy')
   let res
+  let data = {}
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), options.timeout || deadlineFor(method))
   try {
@@ -82,10 +90,12 @@ async function request(method, args = {}, options = {}) {
       body: JSON.stringify({ ...args, _lang: options.lang || locale.value }),
       signal: controller.signal,
     })
+    try { data = (await res.json()) || {} }
+    catch (error) { if (controller.signal.aborted) throw error /* non-JSON gateway page */ }
   } catch {
     // A refused connection and a request that ran out of time mean the same
     // thing to the till: the server is not reachable right now.
-    throw new OfflineError()
+    throw new OfflineError(controller.signal.aborted ? 'slow' : 'unreachable')
   } finally {
     clearTimeout(timer)
   }
@@ -94,14 +104,9 @@ async function request(method, args = {}, options = {}) {
     const seconds = retry && Number(retry)
     const delay = Number.isFinite(seconds) && seconds > 0
       ? seconds * 1000 : Date.parse(retry) - Date.now()
-    throttledUntil = Date.now() + Math.max(60000, Number.isFinite(delay) ? delay : 300000)
-    throw new OfflineError()
-  }
-  let data = {}
-  try {
-    data = (await res.json()) || {}
-  } catch {
-    /* non-JSON error page */
+    throttledUntil = Date.now() + Math.max(1000, Number.isFinite(delay) ? delay : 60000)
+    serverConnection.retryAt = throttledUntil
+    throw new OfflineError('busy')
   }
   if (!res.ok && data && data.exc_type === 'CSRFTokenError' && !options._retried) {
     if (await refreshCsrfToken()) {
@@ -115,6 +120,10 @@ async function request(method, args = {}, options = {}) {
       throw new OfflineError()
     }
     throw new ApiError(extractMessage(data) || `Request failed (${res.status})`)
+  }
+  if (!serverRetryDelay()) {
+    serverConnection.reason = ''
+    serverConnection.retryAt = 0
   }
   return data.message
 }

@@ -227,4 +227,21 @@ async function prepare(h){await h.journal.saveSetting('approved',true);await h.j
   assert.equal(processingOperations.length, 0, 'progress clears even when the print lock fails synchronously')
 }
 assert.equal(processingOperations.length, 0, 'all completed/failed print operations clear their progress')
+{
+  const h=harness({report:async()=>{throw Error('Audit unavailable')}});await prepare(h)
+  const record=await h.service.dispatch(request)
+  for(let i=0;i<10;i++)await new Promise(resolve=>setTimeout(resolve,0))
+  assert.equal((await h.journal.get(record.key)).reportPending,true)
+  let uploaded=0
+  const recovered=harness({journal:h.journal,client:h.client,report:async()=>{uploaded++}})
+  await recovered.service.refreshJobs()
+  for(let i=0;i<20&&(await h.journal.get(record.key)).reportPending;i++)await new Promise(resolve=>setTimeout(resolve,0))
+  assert.equal((await h.journal.get(record.key)).reportPending,false,'Pending audit survives reload and clears after upload')
+  await recovered.service.refreshJobs()
+  for(let i=0;i<20&&(await h.journal.get(record.key)).reportPending;i++)await new Promise(resolve=>setTimeout(resolve,0))
+  assert.equal((await h.journal.get(record.key)).reportPending,false,'Repeated unchanged observations do not leave a pending flag')
+  assert.equal(uploaded,1,'Unchanged history is not repeatedly uploaded')
+  assert.equal(h.client.calls.length,1,'Recovering audit metadata never resends the print')
+  console.log('PASS durable audit recovery after reload without duplicate upload or print replay')
+}
 console.log('All Esafe printing orchestration checks passed')

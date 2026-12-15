@@ -1,8 +1,21 @@
 {
-  "current_version": "0.70.0",
+  "current_version": "8.0.0",
   "tracking_started": "0.70.0",
   "previous_version": "0.69.5",
   "releases": [
+    {
+      "number": 2,
+      "version": "8.0.0",
+      "date": "2026-12-15",
+      "title": "Faster recovery, receipt printing and refreshed POS surfaces",
+      "changes": [
+        { "id": "X-002", "type": "fix", "title": "Faster connection recovery", "text": "Short outages recover with early retries and shared connection checks. Server timeouts and busy responses have distinct messages, and retries respect the server's waiting period." },
+        { "id": "I-003", "type": "improvement", "title": "Receipt preparation alongside drawer opening", "text": "Automatic receipts prepare while the authorized drawer pulse is being submitted. Drawer-first confirmation no longer waits for server status uploads; uncertain openings still stop automatic receipt dispatch." },
+        { "id": "X-003", "type": "fix", "title": "Printing continues when the next sale starts", "text": "An automatic native receipt already in preparation continues for its completed sale. Failed status uploads are retained for recovery, without automatically replaying a receipt or drawer pulse." },
+        { "id": "I-004", "type": "improvement", "title": "Print Manager recovery and receipt image reuse", "text": "Disconnected managers are checked again after the initial retry burst and when the till regains focus. Short-lived logo caching reduces repeated downloads, and image fetches have a deadline." },
+        { "id": "I-005", "type": "improvement", "title": "Refined surfaces and quiet print feedback", "text": "Cards, controls and dialogs use coordinated shadows in light and dark themes. Receipt sending uses a small status indicator with reduced-motion support and no artificial waiting time." }
+      ]
+    },
     {
       "number": 1,
       "version": "0.70.0",

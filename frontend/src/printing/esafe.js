@@ -28,6 +28,8 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
   const busyKeys = new Map()
   const reports = new Map(), reported = new Map(), capabilityTimes = new Map()
   let printerScanAt = null, scanning
+  let maintenance
+  const pendingReports = new Map()
   function invalidatePrinters() { printerScanAt = null; capabilityTimes.clear() }
   const bindingKey = (profile) => `binding:${profile}`
   async function binding(profile) {
@@ -53,6 +55,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
     if (connecting) return connecting
     const repair = explicit && state.connection === 'approval-required'
     if (client.isConnected && client.isPaired && !repair) {
+      if (!explicit && printerScanAt !== null && now() - printerScanAt < PRINTER_CACHE_MS) return state.printers
       try { return await refreshPrinters() }
       catch (error) { if (!explicit || !REFRESH_ERRORS.has(error.code)) throw error }
     }
@@ -81,7 +84,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
           await client.pair(await scopes(), { timeoutMs: 120000 })
           state.connection = 'connected'; await refreshPrinters()
         }
-        await refreshJobs()
+        refreshJobs().catch((error) => { state.error = recoveryMessage(error) })
       } catch (error) {
         state.error = recoveryMessage(error); state.connection = REFRESH_ERRORS.has(error.code) ? 'approval-required' : 'disconnected'
         if (REFRESH_ERRORS.has(error.code)) await journal.saveSetting('approved', false)
@@ -159,16 +162,25 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
     finally { pairing = false; state.busy = false }
   }
   function queueReport(record) {
+    pendingReports.set(record.intentId, record)
     const signature = JSON.stringify([record.state, record.agentJobId, record.certainty, record.error])
     const task = (reports.get(record.intentId) || Promise.resolve()).catch(() => {}).then(async () => {
-      if (reported.get(record.intentId) === signature) return
-      await report(record)
+      if (reported.get(record.intentId) !== signature) await report(record)
+      await lock(`esafepos-print-state:${record.key}`, async () => {
+        const current = await journal.get(record.key)
+        if (current && JSON.stringify([current.state, current.agentJobId, current.certainty, current.error]) === signature) {
+          await journal.put({ ...current, reportPending: false })
+        }
+      })
       reported.delete(record.intentId); reported.set(record.intentId, signature)
       if (reported.size > 1000) reported.delete(reported.keys().next().value)
     })
     reports.set(record.intentId, task)
     const clear = () => { if (reports.get(record.intentId) === task) reports.delete(record.intentId) }
-    task.then(clear, clear) // Reporting errors must not turn native acceptance into uncertainty.
+    task.then(() => {
+      if (pendingReports.get(record.intentId) === record) pendingReports.delete(record.intentId)
+      clear()
+    }, clear)
     return task
   }
   async function observe(record, job) {
@@ -176,7 +188,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       const current = await journal.get(record.key) || record
       // Late queued responses/events must not erase a confirmed submission.
       const stale = current.agentJobId && (TERMINAL.has(current.state) || (PROGRESS.indexOf(current.state) >= 0 && PROGRESS.indexOf(job.state) >= 0 && PROGRESS.indexOf(current.state) > PROGRESS.indexOf(job.state)))
-      const updated = stale ? current : { ...current, state: job.state, agentJobId: job.id, certainty: job.certainty, error: job.error || '', updatedAt: now() }
+      const updated = stale ? current : { ...current, state: job.state, agentJobId: job.id, certainty: job.certainty, error: job.error || '', reportPending: true, updatedAt: now() }
       // A known native job is recovered/reprinted by ID. Retain bytes only until acceptance
       // is resolved; keep the metadata tombstone to prevent another original dispatch.
       if (job.id || TERMINAL.has(job.state)) delete updated.request
@@ -188,6 +200,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
   }
   async function refreshJobs() {
     const local = await journal.list()
+    for (const record of local) if (record.reportPending) queueReport(record)
     state.jobs = local.sort((a, b) => b.createdAt - a.createdAt).slice(0, 100)
     if (!client.isConnected || !client.isPaired) return state.jobs
     const jobs = await client.jobs.list()
@@ -265,10 +278,10 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       // No alternate output, no implicit retry: the native queue may have accepted.
       const rejected = REFRESH_ERRORS.has(error.code) || ['PRINTER_NOT_FOUND', 'UNSUPPORTED_OPTION', 'PAYLOAD_LIMIT', 'IDEMPOTENCY_CONFLICT', 'INVALID_PARAMS'].includes(error.code)
       invalidatePrinters()
-      const updated = { ...sending, state: rejected ? 'failed' : 'unknown', error: recoveryMessage(error), updatedAt: now() }
+      const updated = { ...sending, state: rejected ? 'failed' : 'unknown', error: recoveryMessage(error), reportPending: true, updatedAt: now() }
       await journal.put(updated)
       if (REFRESH_ERRORS.has(error.code)) { state.connection = 'approval-required'; await journal.saveSetting('approved', false) }
-      try { await report(updated) } catch { /* Reconcile later. */ }
+      queueReport(updated)
       await refreshJobs().catch(() => {})
       return await journal.get(updated.key)
     }
@@ -325,6 +338,26 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
   async function resume() {
     if (!initialized) {
       initialized = true
+      // A bounded reconnect burst is followed by low-frequency recovery. Wake,
+      // focus and network restoration also recover without replaying print jobs.
+      if (typeof window !== 'undefined') {
+        const recover = () => {
+          if (stopped || pairing || connecting) return
+          for (const record of pendingReports.values()) queueReport(record)
+          if (!client.isConnected && state.connection !== 'approval-required') reconnect().catch(() => {})
+        }
+        maintenance = setInterval(recover, 30000)
+        const visible = () => { if (!document.hidden) recover() }
+        window.addEventListener('focus', recover)
+        window.addEventListener('online', recover)
+        document.addEventListener('visibilitychange', visible)
+        off.push(() => {
+          clearInterval(maintenance)
+          window.removeEventListener('focus', recover)
+          window.removeEventListener('online', recover)
+          document.removeEventListener('visibilitychange', visible)
+        })
+      }
       off.push(client.on('job.changed', (job) => { (async () => {
         const rows = await journal.list()
         const found = rows.find((r) => r.agentJobId === job.id) || rows.find((r) => !r.agentJobId && !r.nativeReprint && r.title === job.title && r.printerId === job.printerId)
@@ -380,7 +413,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       return validated
     })
   }
-  async function waitSubmitted(record, timeoutMs = 20000) {
+  async function waitSubmitted(record, timeoutMs = 20000, { audit = true } = {}) {
     record = await journal.get(record?.key) || record
     if (record?.workstation && record.workstation !== await device()) throw new Error('This print confirmation belongs to another device.')
     const drawer = record?.role === 'drawer'
@@ -389,7 +422,10 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
     async function confirmed(value) {
       // Record the confirmed job before continuing the payment output sequence.
       // Retry only the audit update, never the print or drawer pulse.
-      try { await queueReport(value) } catch { await queueReport(value) }
+      // Legacy receipt-first pulses need the server receipt link updated before
+      // authorization. Drawer-first output has no such link and need not wait.
+      if (audit) { try { await queueReport(value) } catch { await queueReport(value) } }
+      else queueReport(value)
       return value
     }
     if (['submitted', 'completed'].includes(record.state)) return confirmed(record)

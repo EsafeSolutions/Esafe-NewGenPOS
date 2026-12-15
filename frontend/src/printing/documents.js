@@ -1,13 +1,27 @@
 import { createReceiptPrintFrame } from '../receiptPrint'
 
 const PROPERTIES = ['display','position','box-sizing','width','max-width','min-width','height','font-size','font-weight','font-style','font-variant-numeric','text-transform','text-decoration','line-height','text-align','white-space','word-break','overflow-wrap','letter-spacing','direction','color','background-color','padding','margin','border-top','border-right','border-bottom','border-left','border-collapse','border-spacing','border-radius','table-layout','vertical-align','flex','flex-direction','flex-wrap','justify-content','align-items','gap','grid-template-columns','grid-column','break-inside','page-break-inside','object-fit','opacity']
-async function embeddedImage(url) {
+const images = new Map()
+function embeddedImage(url) {
   if (url.startsWith('data:')) return url
+  const cached = images.get(url)
+  if (cached && Date.now() - cached.at < 300000) return cached.promise
+  const promise = loadImage(url).catch((error) => { if (images.get(url)?.promise === promise) images.delete(url); throw error })
+  images.delete(url)
+  images.set(url, { at: Date.now(), promise })
+  if (images.size > 16) images.delete(images.keys().next().value)
+  return promise
+}
+async function loadImage(url) {
   const target = new URL(url, location.href)
   if (!['https:', 'http:'].includes(target.protocol)) throw new Error('The print image URL is not supported.')
-  const response = await fetch(target.href, { credentials: target.origin === location.origin ? 'same-origin' : 'omit' })
-  if (!response.ok) throw new Error('A print image could not be embedded. Check the logo or custom image.')
-  const blob = await response.blob()
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 5000)
+  let blob
+  try {
+    const response = await fetch(target.href, { credentials: target.origin === location.origin ? 'same-origin' : 'omit', signal: controller.signal })
+    if (!response.ok) throw new Error('A print image could not be embedded. Check the logo or custom image.')
+    blob = await response.blob()
+  } finally { clearTimeout(timer) }
   if (blob.size > 5 * 1024 * 1024 || !/^image\/(png|jpeg|webp|svg\+xml)$/.test(blob.type)) throw new Error('Use a supported image smaller than 5 MiB.')
   return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(blob) })
 }
@@ -26,7 +40,10 @@ export async function selfContainedHtml(source, { width = 80, height, receipt = 
       // its computed family, including monospace item details and barcode text.
       copy.style.fontFamily = receipt ? style.fontFamily : 'Arial, "Nirmala UI", "Iskoola Pota", Tahoma, sans-serif'
       for (const attr of [...copy.attributes]) if (/^on/i.test(attr.name)) copy.removeAttribute(attr.name)
-      if (copy.tagName === 'IMG') { copy.src = await embeddedImage(original.currentSrc || original.src); copy.removeAttribute('srcset') }
+      if (copy.tagName === 'IMG') {
+        if (style.display === 'none') copy.remove()
+        else { copy.src = await embeddedImage(original.currentSrc || original.src); copy.removeAttribute('srcset') }
+      }
       if (['SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'LINK'].includes(copy.tagName)) copy.remove()
       if (copy.tagName === 'A') copy.removeAttribute('href')
       if (copy.tagName === 'INPUT') copy.setAttribute('value', original.value)

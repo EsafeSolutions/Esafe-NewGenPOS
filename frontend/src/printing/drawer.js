@@ -36,7 +36,7 @@ export function createDrawerController(service, eligible) {
     // Sale submission/eligibility is authoritative. Do not wait for a receipt
     // that has not been dispatched yet; confirm the separate pulse first.
     const result = await afterSale({ ...sale, receiptJob: undefined })
-    return result ? service.waitSubmitted(result) : null
+    return result ? service.waitSubmitted(result, 20000, { audit: false }) : null
   }
   return { open, afterSale, beforeReceipt }
 }

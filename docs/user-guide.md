@@ -1,6 +1,6 @@
 # ESAFE POS User Guide
 
-*Applies to EsafePOS v0.70.0. This document is updated with every feature change.*
+*Applies to EsafePOS v8.0.0. This document is updated with every feature change.*
 
 > **Note on this document.** Sections 1 to 17 below were written up to v0.17 and are
 > being brought forward release by release; the **changelog in section 18 is
@@ -1963,6 +1963,7 @@ The earlier entries below cover the shared release history inherited from the or
 ### EsafePOS releases
 | Version | Highlights |
 |---|---|
+| 8.0.0 | Faster connection recovery with separate Server slow/busy messages, receipt preparation alongside drawer opening, background print-status reporting and continued automatic native output after finishing a sale. Coordinated light/dark shadows, a quieter cart surface, teal add buttons and a compact receipt-sending indicator. Existing output settings and authorization remain in force. [Speed and printing guide](pos-performance-and-printing.md). |
 | 0.70.0 | **Register control, customer bank details and update history.** Full per-register sales/returns/account/reward summaries, register switching, cash adjustments and reviewed sequential closing. Configurable customer bank accounts, logo/QR uploads and automatic payment display. Header version badge and Updates & versions with permanent change IDs and automatic counts. Update #1 records 6 features, 2 improvements and 1 fix; checks never restart a till. [Release guide](updates-and-versions.md). |
 | 0.69.0 | **Stock count from the till.** A Stock count screen in the till counts a warehouse with the barcode scanner: alone (a Stock Reconciliation draft with only the differences, then submit) or as one more device of a shared count with the EsafePOS Stock phones (send, merge, close). Same shelf rule as the app: not saved or merged while sales of an open shift hold its items. Shown only with Count from EsafePOS on (a new switch, on by default), the Use the stock app permission and ERPNext's right to create a Stock Reconciliation, and checked again on the server. The EsafePOS Stock app section of Settings now has the download links for phones and handheld scanners. In all thirteen languages. |
 | 0.68.1 | **A stock count waits for the close of an open shift.** Found by the EsafePOS Stock app's own test against EsafePOS: ERPNext drops a count row equal to the stock it holds, and while a shift is open that stock still includes its sales, so a difference vanished from a merged count. Now a count holding items that sales of an open shift hold is not saved or merged from the app until the shift is closed (counting goes on). Deleting a merged draft gives its shared count back instead of being refused by the link, and says so on the shared count. A phone can read back its own lines of a shared count (count_session_device, as in the Lumen Connector 0.10.0), so a phone joining a reopened count keeps what it sent. |

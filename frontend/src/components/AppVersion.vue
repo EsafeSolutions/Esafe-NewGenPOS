@@ -3,7 +3,7 @@
     :aria-label="`${t('POS version')} ${release}. ${t('View version details')}`" @click="dialog.showModal()">
     <Icon name="tag" :size="12" /><bdi>v{{ release }}</bdi>
   </button>
-  <dialog ref="dialog" class="version-dialog" aria-labelledby="pos-version-title" @click.self="dialog.close()">
+  <dialog ref="dialog" class="version-dialog" aria-labelledby="pos-version-title" @click.self="dialog.close()" @keydown.esc.stop>
     <section class="version-content">
       <header><h2 id="pos-version-title"><Icon name="tag" /> {{ t('POS version') }}</h2><button type="button" class="btn btn-outline" :aria-label="t('Close version details')" @click="dialog.close()"><Icon name="close" /></button></header>
       <UpdatesPanel @navigate="dialog.close()" />

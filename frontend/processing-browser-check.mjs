@@ -108,7 +108,7 @@ try {
   await finish('esafepos.api.fixture.csrf')
   await page.waitForFunction(() => window.test.processingOperations.length === 0)
   await start('esafepos.api.fixture.slow_request', { timeout: 800 })
-  await page.waitForFunction(() => window.test.processingOperations.length === 0 && window.requestResult.includes('No connection'))
+  await page.waitForFunction(() => window.test.processingOperations.length === 0 && window.requestResult.includes('timed out'))
   await page.evaluate(async () => {
     try { await window.test.withOperation('Preparing print job…', async()=>{throw new Error('Preparation failed')}) } catch {}
     if(window.test.processingOperations.length) throw new Error('Progress was not cleared after print failure')

@@ -1,7 +1,7 @@
 # ESAFE POS Project Logbook and Component Reference
 
 **Project:** ESAFE POS (Frappe app package `esafepos`)
-**Snapshot:** v0.70.0, repository and product guide updated 2026-12-02<br>
+**Snapshot:** v8.0.0, repository and product guide updated 2026-12-15<br>
 **Purpose:** engineering overview of the product, its features, modules, data model, release history, problems and fixes.
 **Audience:** maintainers, integrators, reviewers, and technical stakeholders.
 
@@ -25,6 +25,10 @@ EsafePOS is a browser-based point-of-sale application for ERPNext and Frappe. It
 | License | AGPL-3.0-only; product name and logo are trademarks (see `license.txt` and `TRADEMARKS.md`) |
 
 ## 2. Product features
+
+### v8.0.0 — Recovery, printing and UI surfaces
+
+Adaptive, authenticated connection recovery distinguishes server slowness/throttling from network failure. Automatic native receipt preparation overlaps drawer submission and continues after the cashier moves on; pending print audit updates recover in the background. Coordinated light/dark elevation, a quieter cart, teal product actions and compact receipt feedback refresh the existing POS. Existing printer/output settings and duplicate/permission protections remain authoritative. See [POS speed and printing](pos-performance-and-printing.md) and [desktop/mobile previews](screenshots/v8-ui/).
 
 ### Unreleased
 
@@ -586,6 +590,12 @@ B2B adds native-document request/save hashes, origin/outlet and discount-approva
 
 ## 8. Project logbook / release milestones
 
+### v8.0.0 — 2026-12-15
+
+Synchronized the Python app, frontend package/lockfile and release catalogue at user-requested major version 8.0.0 (Update #2), retaining the original numbered history. API deadlines include body reads, 429 honors Retry-After, and reactive reason messages distinguish slow/busy states while existing offline queuing remains safe. Session recovery uses serialized 2/5/10/30/60-second retries, identity-checked ping, a 12-second bootstrap and focus/visibility recovery. The printing service caches connected discovery, recovers on lifecycle events/periodic maintenance, and persists pending audit flags in its existing IndexedDB intent records; no server DocType/schema migration was added. Receipt preparation overlaps drawer submission, drawer-first confirmation skips the audit-upload gate, legacy receipt-linked pulses retain it, and an automatic native receipt already in preparation survives the next-sale transition. Image embedding has bounded caching/deadlines. Shared elevation tokens, cart/product surfaces and compact receipt status support light/dark themes and reduced motion. Affected modules: API/session, ConnectionMenu/ConnectivityStatus, printing service/controller/document preparation, ReceiptModal, ProductGrid/CartPanel and shared styles. Native manager source is absent: durable acknowledgements, lightweight pulse scheduling and native stage timing remain separately documented recommendations. Existing raw ESC/POS is opt-in after printer/language qualification. Verification: printing/drawer unit-style orchestration, real-browser network recovery/connectivity/receipt/processing and responsive UI checks; release checks and production build are recorded below after completion. Python executable and physical printer/live ERP runtime are unavailable in this workspace.
+
+Verification for v8.0.0: `node esafe-check.mjs`, `node drawer-check.mjs`, `node network-recovery-check.mjs`, `node connectivity-browser-check.mjs`, `node processing-browser-check.mjs`, `node receipt-check.mjs`, `node receipt-silent-check.mjs --alternate-only`, `node versions-browser-check.mjs` and `node v8-ui-browser-check.mjs` passed. `npm run build` rebuilt the POS and both dashboards; Vite retains its existing large-chunk advisory. `git diff --check` passed. Browser checks use synthetic ERP/native responses, cover failed-drawer pause/manual continuation, late native output, durable audit recovery without replay, retry-loop ownership and Escape handling inside the tools menu. Screenshots include desktop/mobile light/dark Sell/cart, version history and compact receipt progress. `python scripts/test_esafe_printing.py` could not run because Python is not installed; physical hardware and live ERP latency remain unverified. No native manager binary was changed. The new [performance guide](pos-performance-and-printing.md) separates shipped POS behavior from native-manager recommendations.
+
 Entries are reconciled against the [user guide changelog](user-guide.md#19-changelog), package-version changes, committed source and the existing dated engineering records. Historical verification statements describe checks recorded at the time; they do not mean those checks were rerun for this documentation update. Changes without an assigned release remain Unreleased even when committed.
 
 ### Unreleased
@@ -609,6 +619,7 @@ Entries are reconciled against the [user guide changelog](user-guide.md#19-chang
 
 | Release | Milestone |
 |---|---|
+| 8.0.0 | Faster authenticated recovery, parallel receipt preparation/drawer submission, background audit recovery, continued automatic native output and coordinated light/dark UI elevation. Update #2 records 3 improvements and 2 fixes. |
 | 0.70.0 | Added full register summaries, switching/adjustment, reviewed multi-register closing, customer bank details/configuration, and Updates & versions. Numbered tracking starts with Update #1: 6 features, 2 improvements and 1 fix. |
 | 0.69.0 | Added stock count from the till, including standalone reconciliation drafts and shared count integration with stock-app devices; open-shift stock holds guard saves and merges. |
 | 0.68.x | Delivered the EsafePOS Stock app workflows for shared counts, stock documents, approvals and barcode linking; fixed open-shift holding behavior and count recovery. |

@@ -145,4 +145,18 @@ function cloneRequest(r){return {...r,data:[...r.data]}}
   assert.equal(h.calls.length,1,'Unknown drawer acceptance must pause printing and never replay the pulse')
   console.log('PASS uncertain drawer opening pauses receipt printing without automatic pulse retry')
 }
+{
+  let release
+  const gate=new Promise(resolve=>{release=resolve})
+  const h=harness({}, {report:()=>gate});await setup(h)
+  const print=h.client.print
+  h.client.print=async request=>({...await print(request),state:'submitted'})
+  try {
+    const result=await Promise.race([h.drawer.beforeReceipt(sale),new Promise((_,reject)=>setTimeout(()=>reject(Error('Drawer blocked on ERP audit')),500))])
+    assert.equal(result.state,'submitted');assert.equal(h.calls.length,1)
+    assert.equal((await h.journal.list())[0].reportPending,true)
+    assert.equal(h.authorized[0].drawer.receiptIntent,'')
+  } finally {release()}
+  console.log('PASS drawer-first confirmation does not wait for ERP reporting; durable audit remains pending')
+}
 console.log('All cash drawer software checks passed; no hardware was opened')

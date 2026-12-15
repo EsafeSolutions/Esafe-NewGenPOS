@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // "EsafePOS" is a trademark of Esafe (PVT) LTD. See TRADEMARKS.md.
 import { defineStore } from 'pinia'
-import { call, OfflineError } from '../api'
+import { call, OfflineError, serverRetryDelay, serverConnection } from '../api'
 import { setCurrency, skewFrom, siteNowFrom } from '../format'
 import {
   kvSet,
@@ -30,6 +30,8 @@ import { initializeDeviceSettings, restoreDeviceSettings } from '../deviceSettin
 import { selectDisplayProfile } from '../customerDisplay'
 import { setOffered, t } from '../i18n'
 import { useCatalogStore } from './catalog'
+
+let reconnectTask
 
 export const useSessionStore = defineStore('session', {
   state: () => ({
@@ -177,6 +179,7 @@ export const useSessionStore = defineStore('session', {
     offlinePrices: {},
     syncing: false,
     _heartbeat: null,
+    _heartbeatGeneration: 0,
     toast: null,
   }),
 
@@ -333,7 +336,7 @@ export const useSessionStore = defineStore('session', {
         const asked = Date.now()
         const data = await call('esafepos.api.session.get_bootstrap', {
           pos_profile: target,
-        }, { timeout: saved ? 4000 : 12000 })
+        }, { timeout: 12000 })
         this._applyBootstrap(data)
         this._setSiteClock(data.server_now, (asked + Date.now()) / 2)
         const display = await restoreDeviceSettings(this.posProfile)
@@ -458,7 +461,11 @@ export const useSessionStore = defineStore('session', {
       // Promotions edited on another terminal/tab show up when this till
       // regains focus, no reload needed.
       window.addEventListener('focus', () => {
+        if (this.offline) this.reconnect()
         this.refreshPromotions().catch(() => {})
+      })
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && this.offline) this.reconnect()
       })
       // The service worker sent the queue in the background (sw.js): take its
       // stock figures and counts, and say so, as for the till's own upload.
@@ -481,48 +488,52 @@ export const useSessionStore = defineStore('session', {
     markOffline() {
       if (!this.offline) {
         this.offline = true
-        this.notify('Connection lost, sales will be queued')
+        this.notify(serverConnection.reason === 'busy' ? 'Server busy, sales will be queued' : serverConnection.reason === 'slow' ? 'Server slow, sales will be queued' : 'Connection lost, sales will be queued')
       }
       this.startHeartbeat()
     },
 
-    // Probe once a minute while offline to avoid spending compute on retries.
-    // The browser's `online` event only knows about the network interface, and
-    // waiting for the next sale to fail is why a cashier ends up reloading the
-    // page to get the till trading again.
+    // Quick initial recovery, then back off. One probe at a time, respecting 429.
     startHeartbeat() {
       if (this._heartbeat) return
-      this._heartbeat = setInterval(async () => {
-        if (!this.offline) {
-          this.stopHeartbeat()
-          return
+      const generation = ++this._heartbeatGeneration
+      let attempt = 0
+      const schedule = () => {
+        if (!this.offline || generation !== this._heartbeatGeneration) return
+        this._heartbeat = setTimeout(probe, Math.max([2000, 5000, 10000, 30000, 60000][Math.min(attempt++, 4)], serverRetryDelay()))
+      }
+      const probe = async () => {
+        try { await this.reconnect() }
+        finally {
+          if (generation === this._heartbeatGeneration) { this._heartbeat = null; schedule() }
         }
-        try {
-          await call('esafepos.api.session.ping', {}, { timeout: 4000 })
-        } catch {
-          return // still down, try again on the next tick
-        }
-        this.reconnect()
-      }, 60000)
+      }
+      schedule()
     },
 
     stopHeartbeat() {
-      if (this._heartbeat) clearInterval(this._heartbeat)
+      this._heartbeatGeneration++
+      if (this._heartbeat) clearTimeout(this._heartbeat)
       this._heartbeat = null
     },
 
     async reconnect() {
-      try {
-        await this.flushQueue()
-        await this.bootstrap(this.posProfile)
-        if (!this.offline) {
-          this.stopHeartbeat()
-          this.notify('Back online')
-          this.refreshStockAfterOutage()
-        }
-      } catch {
-        /* still offline, the heartbeat keeps trying */
-      }
+      if (reconnectTask) return reconnectTask
+      if (navigator.onLine === false || serverRetryDelay()) return
+      reconnectTask = (async () => {
+        try {
+          const result = await call('esafepos.api.session.ping', {}, { timeout: 4000, progress: false })
+          if (!result?.ok || !result.user || result.user === 'Guest' || (this.user && result.user !== this.user)) return
+          await this.bootstrap(this.posProfile)
+          if (!this.offline) {
+            this.stopHeartbeat()
+            this.notify('Back online')
+            await this.flushQueue()
+            this.refreshStockAfterOutage()
+          }
+        } catch { /* The heartbeat retries without replaying an uncertain sale. */ }
+      })().finally(() => { reconnectTask = null })
+      return reconnectTask
     },
 
     // Every till takes a fresh copy of the whole catalogue as soon as it is

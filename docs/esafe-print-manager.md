@@ -8,6 +8,8 @@ The active private SDK is now **0.2.0**, supplied with the **manager 0.2.1 cash-
 
 ## What connects
 
+For v8.0.0 recovery/latency changes, raw-output setup and the separate native-manager improvement list, see [POS speed and printing](pos-performance-and-printing.md).
+
 The POS browser uses the actual private `@esafe/printer-manager` **0.2.0** SDK to connect to Esafe Printer Manager on that workstation. The SDK discovers **`wss://localhost:17651` through `17660`**, authenticates the browser identity and signs requests. The manager handles Windows queues, including installed USB, shared and IP-backed queues. Add/configure network printers in Windows or the native manager; this integration does not invent a browser IP discovery protocol.
 
 The ERP server authorizes source documents, renders PDFs/raw receipts and stores print metadata. It never connects to its own loopback address to find cashier printers. Existing explicit server-network ESC/POS printing remains available with silent printing disabled.
@@ -48,9 +50,9 @@ Editing business defaults and workstation roles requires the existing Settings a
 7. Use **Preview test**, then **Silent test receipt**. Setup, preview, connection and test printing do not open the drawer or create a sale. Check actual width, length, cut behavior, Unicode, barcode readability and the correct queue.
 8. Enable **Use Esafe silent printing for this outlet**. Enable **Automatically print the receipt after a successful sale** only after the test is satisfactory. Save defaults. Every workstation serving that outlet needs its own approved local assignments.
 
-Assignments are IndexedDB records scoped by ERP origin, browser profile/workstation identity and POS Profile, backed up to the server's device profile after migration. A different browser, origin or Windows user starts with separate choices unless a manager explicitly recovers the saved profile. Previously approved browsers resume connection; after disconnection there are at most three backoff attempts (1, 2.5 and 5 seconds), with no print replay. Use current Chrome/Edge with secure-context IndexedDB, WebCrypto and Web Locks support.
+Assignments are IndexedDB records scoped by ERP origin, browser profile/workstation identity and POS Profile, backed up to the server's device profile after migration. A different browser, origin or Windows user starts with separate choices unless a manager explicitly recovers the saved profile. Previously approved browsers resume connection; after disconnection there are three initial backoff attempts (1, 2.5 and 5 seconds), followed by maintenance/focus recovery, with no print replay. Explicit disconnect and missing approval stop automatic recovery. Use current Chrome/Edge with secure-context IndexedDB, WebCrypto and Web Locks support.
 
-Sharing a login or open shift does not share printer/drawer assignments. The current device ID and scope are shown in Saved device settings; copied/foreign workstation bindings and restore responses are rejected. Every dispatch needs a local exact-printer grant. Recovery transfers preferences and creates a new print-workstation identity, requiring local printer approval and drawer setup again. For a successful cash sale with automatic opening enabled, [the drawer pulse is confirmed before receipt preparation/printing](cash-drawer-controls.md); a failed/uncertain pulse pauses automatic output without replay.
+Sharing a login or open shift does not share printer/drawer assignments. The current device ID and scope are shown in Saved device settings; copied/foreign workstation bindings and restore responses are rejected. Every dispatch needs a local exact-printer grant. Recovery transfers preferences and creates a new print-workstation identity, requiring local printer approval and drawer setup again. For a successful cash sale with automatic opening enabled, [receipt preparation overlaps drawer submission, and the pulse is confirmed before receipt dispatch](cash-drawer-controls.md); a failed/uncertain pulse pauses automatic output without replay.
 
 ## Existing printing paths
 

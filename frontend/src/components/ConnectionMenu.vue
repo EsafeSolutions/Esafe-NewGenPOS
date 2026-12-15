@@ -2,7 +2,7 @@
   <details ref="root" class="connection-menu" @keydown.esc.stop.prevent="close(true)">
     <summary ref="trigger" :class="[status.tone, { disconnected: session.offline }]" :title="status.label" :aria-label="t('Connection, cache & sync')">
       <span class="status-dot" aria-hidden="true" />
-      <span>{{ t(session.offline ? 'Offline' : 'Connection') }}</span>
+      <span>{{ t(session.offline ? serverConnection.reason === 'busy' ? 'Server busy' : serverConnection.reason === 'slow' ? 'Server slow' : 'Offline' : 'Connection') }}</span>
       <b v-if="session.queuedCount" class="queue-count">{{ session.queuedCount > 99 ? '99+' : session.queuedCount }}</b>
       <Icon v-if="updates?.revision?.value" name="refresh" :size="12" :title="t('POS update available')" />
     </summary>
@@ -26,6 +26,7 @@ import { t } from '../i18n'
 import Icon from './Icon.vue'
 import ConnectivityStatus from './ConnectivityStatus.vue'
 import FullSyncButton from './FullSyncButton.vue'
+import { serverConnection } from '../api'
 const emit = defineEmits(['show-queue'])
 const session = useSessionStore(), root = ref(null), trigger = ref(null)
 const status = ref({ tone: 'checking', label: t('Connection not checked') })

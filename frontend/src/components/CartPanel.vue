@@ -530,7 +530,8 @@ function discard() {
   min-width: 0;
   margin-block: 10px;
   margin-inline-end: 10px;
-  background: color-mix(in srgb, var(--card-bg) 85%, var(--brand));
+  background: color-mix(in srgb, var(--card-bg) 96%, var(--brand));
+  box-shadow: var(--shadow-md);
   border-color: color-mix(in srgb, var(--border) 74%, var(--brand));
   display: flex;
   flex-direction: column;

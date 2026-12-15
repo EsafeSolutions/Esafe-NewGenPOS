@@ -125,7 +125,7 @@
           :aria-expanded="shareOpen" :title="t(session.offline ? 'Reconnect to share this receipt' : 'Share receipt via WhatsApp')" @click="openWhatsAppShare">
           <Icon name="whatsapp" :size="19" /> {{ t('WhatsApp') }}
         </button>
-        <ProcessingProgress v-if="printing" class="receipt-progress" :label="t('Preparing receipt output…')" :detail="t('You can finish this sale while printing continues. Check the print dialog or print queue before requesting another copy.')" />
+        <p v-if="printing" class="receipt-progress muted small" role="status"><Icon name="refresh" /> {{ t('Sending receipt…') }}</p>
         <button v-if="!isReprint || mayReprint" class="btn btn-outline" data-tour="receipt-print" :disabled="printing" @click="print()">
           {{ printing ? t('Printing…') : t('Print receipt') }}
         </button>
@@ -152,7 +152,6 @@
 </template>
 
 <script setup>
-import ProcessingProgress from './ProcessingProgress.vue'
 import Icon from './Icon.vue'
 import CustomerMessageComposer from './CustomerMessageComposer.vue'
 import { useRouter } from 'vue-router'
@@ -345,16 +344,12 @@ async function connectManager() {
 onMounted(async () => {
   if (canThankCustomer.value) finishButton.value?.focus()
   if (props.autoPrint && !props.reprint) {
-    printing.value = true
-    try {
-      await openAfterPayment()
-    } catch (error) {
-      session.notify(t('Cash drawer opening was not confirmed. Automatic receipt printing is paused. Check the drawer before printing manually.'), true)
-      return
-    } finally { printing.value = false }
     if (outputActive && !greetingOpen.value && !deleteSaleOpen.value && !printedOnce.value && nativeConfig.value.automatic_receipt && (useSilent.value || offlinePrinting())) {
       await nextTick()
       await print(false, true)
+    } else {
+      try { await openAfterPayment() }
+      catch { session.notify(t('Cash drawer opening was not confirmed. Check the drawer before opening it manually.'), true) }
     }
   }
 })
@@ -374,9 +369,12 @@ async function print(forceBrowser = false, automatic = false) {
     session.notify(t('You are not allowed to reprint a receipt'), true)
     return
   }
-  if (props.autoPrint && !again) {
+  // Start the pulse now; native receipt rendering can run while it is submitted.
+  const drawerReady = props.autoPrint && !again ? openAfterPayment() : Promise.resolve()
+  drawerReady.catch(() => {}) // The native path awaits it after rendering.
+  if (props.autoPrint && !again && (forceBrowser || !useSilent.value)) {
     printing.value = true
-    try { await openAfterPayment() }
+    try { await drawerReady }
     catch (error) {
       session.notify(error.message, true)
       if (automatic || !window.confirm(t('Drawer opening was not confirmed. Print the receipt without retrying the drawer?'))) return
@@ -388,7 +386,22 @@ async function print(forceBrowser = false, automatic = false) {
     try {
       await nextTick()
       if (!canOutput()) return
-      const result = await nativeReceipt(props.receipt, document.getElementById('receipt-print'), { reprint: again, automatic, shouldPrint: canOutput })
+      const result = await nativeReceipt(props.receipt, document.getElementById('receipt-print'), {
+        reprint: again, automatic,
+        // Once automatic rendering starts it owns a snapshot. Finishing the
+        // sale must not cancel its output while the cashier starts another sale.
+        shouldPrint: automatic ? () => true : canOutput,
+        beforeDispatch: async () => {
+          try { await drawerReady }
+          catch (error) {
+            if (automatic || !window.confirm(t('Drawer opening was not confirmed. Print the receipt without retrying the drawer?'))) {
+              // A drawer authorization/network failure must pause automatic
+              // output, not accidentally trigger the browser fallback below.
+              throw new Error(error.message)
+            }
+          }
+        },
+      })
       if (result) {
         printedOnce.value = !!result.agentJobId || result.state === 'unknown'
         session.notify(t(printStatusMessage(result)), ['failed', 'unknown'].includes(result.state))
@@ -519,7 +532,10 @@ async function print(forceBrowser = false, automatic = false) {
   margin-bottom: 14px;
 }
 .modal-footer { flex-wrap: wrap; }
-.receipt-progress { flex: 0 0 100%; }
+.receipt-progress { flex: 0 0 100%; display: flex; align-items: center; gap: 6px; margin: 0; }
+.receipt-progress .icon { animation: receipt-sending 1.4s linear infinite; }
+@keyframes receipt-sending { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .receipt-progress .icon { animation: none; } }
 .share-heading {
   display: flex;
   align-items: flex-start;

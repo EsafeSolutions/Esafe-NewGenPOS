@@ -12,6 +12,7 @@ const html=`<!doctype html><html><head><meta name="viewport" content="width=devi
 import {createApp,h,ref,nextTick} from 'vue';import {createPinia} from 'pinia';import {createRouter,createMemoryHistory} from 'vue-router';import PrintingView from '/src/views/PrintingView.vue';import ReceiptModal from '/src/components/ReceiptModal.vue';import {useSessionStore} from '/src/stores/session.js';import {printManager,nativeDocument} from '/src/printing/index.js';import '/src/styles.css';
 const pinia=createPinia(),session=useSessionStore(pinia),stage=ref('printing'),generation=ref(0);session.user='cashier';session.company='ESAFE Retail';session.posProfile='Till A';session.availableProfiles=['Till A','Till B'];session.permissions={settings:true,is_manager:true,print_labels:true,can_reprint:true};session.settings={enable_labels:true,esafe_printing:{silent:false,automatic_receipt:false,receipt_output:'html',copies:1,document_paper:'A4'}};session.notify=(text)=>{window.notices ||= [];window.notices.push(text)};
 const receipt={name:'INV-ESAFE-1',doctype:'POS Invoice',pos_profile:'Till A',company:'ESAFE Retail',currency:'LKR',posting_date:'2026-11-22',posting_time:'12:00:00',customer_name:'Walk-in',grand_total:450,items:[{item_name:'සිංහල தமிழ் Rice',qty:1,rate:450,amount:450}],payments:[{mode_of_payment:'Cash',amount:450}],receipt_settings:{receipt_paper_width:'80mm'}};
+session.paymentModes=[{mode_of_payment:'Cash',type:'Cash'}];session.registerSession={name:'SHIFT-1',status:'Open'};
 const router=createRouter({history:createMemoryHistory(),routes:[{path:'/printing',component:PrintingView}]});await router.push('/printing?section=printers');await router.isReady();
 createApp({render:()=>stage.value==='printing' ? h(PrintingView) : h(ReceiptModal,{key:generation.value,receipt,autoPrint:true})}).use(pinia).use(router).mount('#app');window.esafeTest={session,printManager,receipt,printDocument:nativeDocument,showReceipt:async()=>{stage.value='receipt';generation.value++;await nextTick()},showSetup:async()=>{stage.value='printing';await router.replace('/printing?section=printers');await nextTick()}};window.ready=true;
 </script></body></html>`
@@ -32,7 +33,7 @@ await page.route('**/api/method/**',async(route)=>{
   else if(method.endsWith('.save_esafe_defaults')){config=args.values;message=config}
   else if(method.endsWith('.authorize_workstation_setup'))message={allowed:true}
   else if(method.endsWith('.register_intent'))message={name:args.request_id}
-  else if(method.endsWith('.record_event'))message={ok:true}
+  else if(method.endsWith('.record_event')||method.endsWith('.sync_local_event'))message={ok:true}
   else if(method.endsWith('.save_setup'))message={...args.values,printerId:args.printer_id}
   else if(method.endsWith('.payment_eligibility'))message={eligible:true}
   else if(method.endsWith('.document_pdf')){
@@ -148,7 +149,7 @@ try{
   assert.equal(await page.evaluate(()=>testBridge.prints.length),2,'Repeated completed-sale callback must reuse the original intent')
   await page.getByRole('button',{name:'Print receipt',exact:true}).click()
   await page.waitForFunction(()=>testBridge.prints.length===3)
-  assert.ok(apiCalls.some((c)=>c.method.endsWith('.register_intent')&&c.args.reference.reprint===1))
+  assert.ok(await page.evaluate(()=>esafeTest.printManager.state.jobs.some(job=>job.role==='receipt'&&job.reference.reprint===1&&job.localAuthorization)))
   assert.equal(new Set(await page.evaluate(()=>testBridge.prints.map((p)=>p.idempotencyKey))).size,3)
   await page.evaluate(()=>{esafeTest.receipt.name='INV-ESAFE-58';esafeTest.receipt.receipt_settings.receipt_paper_width='58mm';return esafeTest.showReceipt()})
   await page.waitForFunction(()=>testBridge.prints.length===4)
@@ -221,14 +222,13 @@ try{
   await page.waitForFunction((n)=>testBridge.prints.length===n+3,beforePulse)
   assert.equal(await page.evaluate(()=>testBridge.prints.at(-1).format),'pdf')
   assert.equal(await page.evaluate(()=>testBridge.prints.at(-1).options.copies),3)
-  assert.ok(apiCalls.some((c)=>c.method.endsWith('.register_intent')&&c.args.role==='drawer'&&c.args.drawer.mode==='payment'))
+  assert.ok(await page.evaluate(()=>esafeTest.printManager.state.jobs.some(job=>job.role==='drawer'&&job.drawer.mode==='payment'&&job.localAuthorization)))
   await page.evaluate(()=>esafeTest.showReceipt());await page.waitForTimeout(300)
   assert.equal(await page.evaluate(()=>testBridge.prints.length),beforePulse+3,'Duplicate checkout callback must not pulse twice')
   await page.evaluate(()=>esafeTest.printManager.refreshJobs())
   assert.equal(await page.evaluate(()=>testBridge.prints.length),beforePulse+3,'Refreshing jobs must not pulse')
-  const drawerAuthorization=apiCalls.findIndex(c=>c.method.endsWith('.register_intent')&&c.args.role==='drawer'&&c.args.drawer.mode==='payment')
-  const receiptAuthorization=apiCalls.findIndex(c=>c.method.endsWith('.register_intent')&&c.args.role==='receipt'&&c.args.reference?.name==='INV-AUTO-DRAWER')
-  assert.ok(drawerAuthorization>=0 && receiptAuthorization>drawerAuthorization,'The drawer is authorized before receipt output')
+  const localOrder=await page.evaluate(()=>({drawer:esafeTest.printManager.state.jobs.find(job=>job.role==='drawer'&&job.reference.name==='INV-AUTO-DRAWER'),receipt:esafeTest.printManager.state.jobs.find(job=>job.role==='receipt'&&job.reference.name==='INV-AUTO-DRAWER')}))
+  assert.ok(localOrder.drawer.createdAt<=localOrder.receipt.createdAt,'The local drawer intent precedes receipt dispatch')
   assert.ok(await page.evaluate(()=>esafeTest.printManager.state.jobs.some(job=>job.role==='drawer'&&job.automatic&&['submitted','completed'].includes(job.state))),'Drawer submission is confirmed locally before receipt output; background ERP audit may follow')
   await page.evaluate(()=>{
     esafeTest.session.permissions.can_cash_out=true
@@ -237,7 +237,7 @@ try{
   })
   await page.getByRole('button',{name:'Open cash drawer',exact:true}).click()
   await page.waitForFunction((n)=>testBridge.prints.length===n+4,beforePulse)
-  assert.ok(apiCalls.some(c=>c.method.endsWith('.register_intent')&&c.args.role==='drawer'&&c.args.drawer.mode==='manual'&&c.args.drawer.reason===''))
+  assert.ok(await page.evaluate(()=>esafeTest.printManager.state.jobs.some(job=>job.role==='drawer'&&job.drawer.mode==='manual'&&job.drawer.reason===''&&job.localAuthorization)))
   await page.screenshot({path:path.join(out,'manual-drawer-desktop.png')})
   await page.setViewportSize({width:390,height:900})
   await page.getByRole('button',{name:'Open cash drawer',exact:true}).scrollIntoViewIfNeeded()

@@ -863,7 +863,11 @@ async function submitOffline() {
   emit('done', {
     offline: true,
     is_return: 1,
-    name: `QUEUED-${now.toISOString().replace(/\D/g, '').slice(0, 14)}`,
+    name: `QUEUED-${returnKey}`,
+    idempotency_key: returnKey,
+    doctype: record.doctype || session.invoiceMode || 'POS Invoice',
+    pos_profile: session.posProfile,
+    printing_defaults: JSON.parse(JSON.stringify(session.settings.esafe_printing || {})),
     return_against: record.name || null,
     company: session.company,
     customer_name: record.customer_name,

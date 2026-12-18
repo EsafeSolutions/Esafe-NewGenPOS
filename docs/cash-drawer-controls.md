@@ -11,13 +11,13 @@ Implemented with the supplied **SDK 0.2.0** from **Esafe-POS-Cash-Drawer-Kit-0.2
 5. Click **Test / open cash drawer** and confirm the physical action. This uses a separate, journaled five-byte raw intent with exactly one copy. It sends no initialization, receipt, cut or feed command. Ordinary printer tests, preview, connection and pairing remain pulse-free.
 6. Optionally enable **Open after a successful cash payment**, default **off**, and save. Qualify the real drawer/printer first. Disable Windows driver/native automatic drawer triggers that could duplicate the POS pulse.
 
-The controls require an online connection, migrated fields, an approved/matching queue and setup permission. Missing queues or grants disable opening. No USB, HID, serial, socket or file permission is requested; the drawer must connect to a compatible receipt printer's drawer port.
+Setup changes require an online connection, migrated fields and setup permission. Once prepared, manual openings and eligible cash-sale pulses can run locally while ERP is stopped, using the saved cashier/register/drawer policy and exact native grant. Missing queues or grants disable opening. No USB, HID, serial, socket or file permission is requested; the drawer must connect to a compatible receipt printer's drawer port.
 
 ## Cashier opening and automatic policy
 
 An enabled workstation shows **Open cash drawer** in its open Register and receipt screen to users with the existing **Cash out** capability. Clicking it opens the drawer without asking for a reason. An open authorized session, session write access and the existing owner-or-manager check still apply. The server records **Manual cash drawer opening** automatically; older clients may still supply an optional note up to 140 characters. This physical action records an intent; it does not create a cash movement. Record actual cash in/out through the usual Register workflow, including its separate reason/approval policy.
 
-Automatic opening uses only the successful new-sale receipt boundary. The server reloads the invoice and its real tender rows and verifies:
+Automatic local opening uses the successful posted or durably queued new-sale receipt boundary, cached payment-mode types and saved cashier/register policy. Queued offline-origin sales are eligible; historical/reprint/return receipts do not open automatically. See [current local policy and deferred audit](server-independent-pos-printing.md). The following server checks remain for legacy clients that request advance ERP authorization:
 
 - Authenticated sale owner and allowed outlet/current open register; submitted POS Invoice or POS-mode Sales Invoice.
 - Positive total and at least one positive Mode of Payment of ERP type **Cash**. Fully paid cash/card splits are supported.

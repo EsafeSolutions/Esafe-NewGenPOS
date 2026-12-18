@@ -107,12 +107,14 @@ try {
       if (cached) cart._quoteCache = { signature: JSON.stringify(cart._basePayload()), at: Date.now(), promise: Promise.resolve(answer) }
       startCheckout()
     }, { cached, answer: quote(), staleSettings })
+    await page.locator('.payment-options-trigger').click()
     if (error) await page.getByRole('alert').waitFor()
     else await page.locator('.oa-btn').waitFor({ state: reason ? 'hidden' : 'visible' })
     await page.waitForFunction(() => document.querySelector('.due-value')?.textContent.includes('195.00'))
   }
   await openCheckout()
   await page.getByRole('button', { name: /Put.*195.00.*on account/ }).click()
+  await page.getByRole('button', { name: /Back to payment/ }).click()
   assert.equal(await page.locator('.complete').isEnabled(), true)
   await page.locator('.complete').click()
   await page.locator('.receipt').waitFor()
@@ -131,8 +133,10 @@ try {
   console.log('PASS full on-account checkout and full-price receipt without false savings')
   await page.setViewportSize({ width: 1440, height: 1000 })
   await openCheckout()
+  await page.getByRole('button', { name: /Back to payment/ }).click()
   await page.locator('.tender-input').fill('50')
   await page.getByRole('button', { name: 'Cash', exact: true }).click()
+  await page.locator('.payment-options-trigger').click()
   await page.getByRole('button', { name: /Put.*145.00.*on account/ }).click()
   if (output) {
     await page.screenshot({ path: path.join(output, 'checkout-desktop.png') })
@@ -140,6 +144,7 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     await page.screenshot({ path: path.join(output, 'checkout-mobile.png') })
   }
+  await page.getByRole('button', { name: /Back to payment/ }).click()
   await page.locator('.complete').click()
   await page.locator('.receipt').waitFor()
   assert.deepEqual(submitted.payments.map((p) => [p.mode_of_payment, p.amount]), [['Cash', 50], ['Credit Sale', 145]])
@@ -187,6 +192,7 @@ try {
   await openCheckout()
   await page.getByRole('button', { name: /Put.*195.00.*on account/ }).click()
   offlineSubmit = true
+  await page.getByRole('button', { name: /Back to payment/ }).click()
   await page.locator('.complete').click()
   await page.waitForFunction(() => notices.includes('A sale on account needs a connection.'))
   assert.equal(await page.evaluate(() => cart.lines.length), 1)

@@ -1255,7 +1255,7 @@ export const useCartStore = defineStore('cart', {
       useCatalogStore().applyStockDelta(payload.items)
 
       // Client-side receipt stand-in; the real invoice posts when the queue
-      // syncs. Totals here exclude server-side taxes. A sale in another
+      // syncs. Cached tax rules are shown on the local receipt. A sale in another
       // currency is shown in it, with its local value and the rate.
       const paid = payments.reduce((sum, p) => sum + p.amount, 0)
       const inSale = sale.foreign ? this.inSale : (amount) => amount
@@ -1305,7 +1305,8 @@ export const useCartStore = defineStore('cart', {
         discount_amount: 0, // All discounts are already allocated to the lines.
         gross_total: inSale(this.subtotal),
         total_savings: inSale(this.promoSavings + this.bundleSavings + this.manualDiscountTotal + this.orderDiscountTotal),
-        taxes: this.taxBreakdown.exclusive.map(tax => ({ description: tax.description, tax_amount: inSale(tax.amount) })),
+        taxes: [...this.taxBreakdown.exclusive, ...(this.serviceCharge > 0 ? [{ description: 'Service charge', amount: this.serviceCharge }] : [])]
+          .map(tax => ({ description: tax.description, tax_amount: inSale(tax.amount) })),
         grand_total: saleTotal,
         rounded_total: saleTotal,
         paid_amount: paid,

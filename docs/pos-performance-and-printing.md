@@ -11,11 +11,11 @@
 - Receipt image embedding reuses up to 16 images for five minutes and gives each download a five-second deadline. Hidden images are omitted. Designer receipts retain their current PDF geometry and language rendering.
 - Receipt progress is a small non-blocking status with reduced-motion support. Shadows distinguish cards, controls, cart and dialogs in light/dark themes without new entrance animations, blur filters or artificial waits.
 
-## Enable the existing faster thermal output
+## Current checkout output
 
-In **Printing → Printers → Receipt output**, test **ESC/POS raw** on the exact assigned thermal queue, then save the outlet defaults. It avoids browser image/PDF rendering, but still requires server receipt rendering and authorization. Keep one copy unless additional copies are required.
+**Printing → Printers → Receipt output** now identifies the local receipt PDF route. It avoids ERP receipt rendering and authorization waits; keep one copy unless additional copies are required.
 
-Raw encoding, logos, barcode commands, cutter support and Sinhala/Tamil must be checked on the actual printer. Retain the designer safe-PDF route where those scripts/layouts need it. This release does not silently change existing outlet output settings or switch printers/formats after uncertain acceptance. Offline native printing remains disabled; offline receipts use the established explicit/browser route.
+The December 18 continuity update supersedes checkout's ERP/raw dependency: checkout receipts now always use the local designer PDF, including with legacy saved raw/PDF settings. Native printing and eligible drawer pulses work from cached authority without ERP; evidence uploads later. Qualify physical output and scripts on the actual printer. Other ERP document routes keep their server requirements. See [server-independent POS printing](server-independent-pos-printing.md).
 
 ## Separate Esafe Print Manager improvements
 

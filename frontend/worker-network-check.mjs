@@ -12,7 +12,7 @@ const sandbox = vm.createContext({ URL, Response, Headers, AbortController,
   setTimeout: (fn, ms) => setTimeout(fn, ms >= 8000 ? 20 : ms), clearTimeout,
   fetch: (...args) => network(...args), self: { location: { href: 'https://pos.test/sw.js?v=test', origin: 'https://pos.test' }, addEventListener() {} },
 })
-vm.runInContext(source + '\nglobalThis.test = { post, csrfToken, cachedImage }', sandbox)
+vm.runInContext(source + '\nglobalThis.test = { post, csrfToken, cachedImage, cachedPage }', sandbox)
 const post = () => sandbox.test.post('esafepos.api.sales.submit_sale', {}, 'token', 'en', 'till')
 assert.equal((await post()).data.message.name, 'INV-TEST')
 network = async () => new Response('<html>Interrupted proxy response</html>', { status: 200 })
@@ -33,3 +33,9 @@ assert.equal(await (await sandbox.test.cachedImage('https://pos.test/files/produ
 assert.equal((await sandbox.test.cachedImage('https://pos.test/files/missing.png')).status, 503)
 console.log('PASS worker requests release stalled uploads, bound token fetches and reject incomplete success responses')
 console.log('PASS optional images survive offline access within a 200-entry cache and missing images fail independently')
+let shellRequests=0
+images.set('/pos',new Response('<html>cached working till</html>'))
+network=async()=>{shellRequests++;throw new Error('ERP compute stopped')}
+assert.match(await (await sandbox.test.cachedPage({url:'https://pos.test/pos?v=test'})).text(),/cached working till/)
+assert.equal(shellRequests,0,'A prepared till reloads its cached shell without contacting a stopped ERP')
+console.log('PASS cached POS shell reload requires zero ERP requests during a complete server outage')

@@ -84,7 +84,7 @@ Receipts, labels, reports and payment receipts expose explicit browser fallback.
 
 The POS limits each payload to 10 MiB, outstanding payloads to 1,000 intents and 64 MiB of base64 data, labels to 500 output pages per dispatch. Split larger jobs. Exact request bytes are removed once a native job ID is known; metadata tombstones remain to prevent another original. The UI shows at most 100 recent rows and 30 invoice/quotation fallback references. Local metadata is retained for deduplication; it is not synchronized as a complete cross-workstation job viewer. Use managed browser profiles and normal workstation data-retention controls. Clearing it can destroy recovery evidence. The server stores hashes, references, owner/workstation IDs and client-reported job outcomes, never full receipt bytes, credentials or browser private keys. Browser-reported print outcomes are separate from ERP transaction state.
 
-Offline sales/receipts retain their existing browser path. Native printing is disabled while offline; the bridge does not make ERP rendering, permissions, label preparation or accounting available offline.
+Prepared tills now generate checkout receipt PDFs locally and print through the approved native manager while ERP is offline, throttled or slow. Cached cashier/drawer policy gates local actions; print metadata uploads after recovery without replay. Browser printing remains available when silent printing is disabled. Other server-rendered documents, label preparation and accounting still need their server data. See [server-independent cached till operation](server-independent-pos-printing.md).
 
 ## Connection policy and troubleshooting
 

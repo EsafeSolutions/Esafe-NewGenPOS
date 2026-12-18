@@ -34,6 +34,7 @@ import HistoryView from '/src/views/HistoryView.vue'
 import { createReceiptPrintFrame } from '/src/receiptPrint.js'
 import { useSessionStore } from '/src/stores/session.js'
 import { cashDrawer, printManager } from '/src/printing/index.js'
+import { processingOperations } from '/src/processing.js'
 import '/src/styles.css'
 const receipt = reactive({ name: 'ACC-PSINV-2026-00004', company: 'Weerakoon Agro',
   posting_date: '2026-11-07', posting_time: '04:28:56', customer_name: 'Walk-in customer',
@@ -43,12 +44,16 @@ const receipt = reactive({ name: 'ACC-PSINV-2026-00004', company: 'Weerakoon Agr
 const pinia = createPinia()
 const view = new URLSearchParams(location.search).get('view')
 const session = useSessionStore(pinia)
+session.user = 'fixture'
+window.notices = []
+session.notify = message => window.notices.push(message)
 session.settings = { receipt_template: 'Retail', receipt_show_payments: 1, receipt_show_unit_price: 1 }
 const offlineAuto = new URLSearchParams(location.search).get('offlineAuto')
 const slowPrint = new URLSearchParams(location.search).get('slowPrint')
 const visible = reactive({ receipt: true })
 if (offlineAuto || slowPrint) {
   session.settings.esafe_printing = { silent: true, automatic_receipt: true, receipt_output: 'raw' }
+  if (offlineAuto || slowPrint === 'browser') session.settings.esafe_printing.silent = false
   session.printFormat = 'Server-only format'
   receipt.offline = offlineAuto === 'receipt'
   window.printCalls = 0
@@ -61,6 +66,13 @@ if (offlineAuto || slowPrint) {
   if (offlineAuto === 'navigator') Object.defineProperty(navigator, 'onLine', { get: () => false })
 }
 if (slowPrint) {
+  if (slowPrint === 'render') {
+    const binding = printManager.binding
+    printManager.binding = async (...args) => {
+      if (processingOperations.some(operation => operation.label === 'Preparing receipt…')) await new Promise(resolve => { window.releaseRender = resolve })
+      return binding(...args)
+    }
+  }
   if (slowPrint === 'browser') receipt.receipt_settings.receipt_logo = '/slow-logo.svg'
   cashDrawer.beforeReceipt = async () => {
     if (slowPrint === 'drawer-failed') {
@@ -130,7 +142,6 @@ try {
   for (const mode of ['drawer', 'drawer-failed', 'native', 'render', 'network', 'unknown', 'browser']) {
     const slowPage = await browser.newPage({ viewport: mode === 'drawer' ? { width: 390, height: 844 } : { width: 1440, height: 1000 } })
     await slowPage.route('https://fonts.googleapis.com/**', route => route.abort())
-    let releaseRender
     let logoReleased = false
     const logos = []
     await slowPage.route('**/slow-logo.svg', async route => {
@@ -139,14 +150,13 @@ try {
     })
     await slowPage.route('**/api/method/**', async route => {
       if (mode === 'network') return route.abort()
-      if (mode === 'render') await new Promise(resolve => { releaseRender = resolve })
       await route.fulfill({ json: { message: { data: 'AA==' } } })
     })
     await slowPage.goto(`http://127.0.0.1:${server.httpServer.address().port}/receipt-check.html?slowPrint=${mode}`, { waitUntil: 'domcontentloaded' })
     await slowPage.waitForFunction(() => window.ready)
     if (mode === 'browser') await slowPage.locator('#receipt-print-frame').waitFor({ state: 'attached' })
-    else if (mode === 'render') { while (!releaseRender) await new Promise(resolve => setTimeout(resolve, 20)) }
-    else if (mode === 'network') await slowPage.waitForFunction(() => window.printCalls === 1)
+    else if (mode === 'render') await slowPage.waitForFunction(() => typeof window.releaseRender === 'function')
+    else if (mode === 'network') await slowPage.waitForFunction(() => window.printStage === 'settled')
     else await slowPage.waitForFunction(stage => window.printStage === stage, mode === 'drawer-failed' ? 'drawer-failed' : mode === 'drawer' ? 'drawer' : mode === 'native' ? 'dispatch' : 'settled')
     if (mode === 'drawer-failed') {
       await slowPage.waitForFunction(async()=>!(await import('/src/processing.js')).processingOperations.length)
@@ -167,7 +177,7 @@ try {
     await finish.click()
     await slowPage.getByRole('button', { name: 'New Sale', exact: true }).click()
     await slowPage.locator('#next-sale').waitFor()
-    if (mode === 'render') releaseRender()
+    if (mode === 'render') await slowPage.evaluate(() => window.releaseRender())
     if (mode === 'browser') { logoReleased = true; logos.forEach(resolve => resolve()) }
     if (mode === 'drawer' || mode === 'native') await slowPage.evaluate(() => window.releasePrint())
     if (mode === 'native') await slowPage.waitForFunction(() => window.printStage === 'settled')
@@ -175,8 +185,9 @@ try {
       const { processingOperations } = await import('/src/processing.js')
       return processingOperations.length === 0
     })
-    assert.equal(await slowPage.evaluate(() => window.printCalls), mode === 'network' ? 1 : 0, 'No delayed browser dialog or uncertain-job duplicate')
-    if (mode === 'drawer' || mode === 'render') assert.equal(await slowPage.evaluate(() => window.printStage === 'settled'), true, 'An automatic native receipt already being prepared continues for its completed sale')
+    if (mode === 'render') await slowPage.waitForFunction(() => window.printStage === 'settled' || window.notices.length > 0)
+    assert.equal(await slowPage.evaluate(() => window.printCalls), 0, 'No delayed browser dialog or uncertain-job duplicate; native receipts do not depend on ERP')
+    if (mode === 'drawer' || mode === 'render') assert.equal(await slowPage.evaluate(() => window.printStage === 'settled'), true, 'An automatic native receipt already being prepared continues for its completed sale: '+JSON.stringify(await slowPage.evaluate(()=>window.notices)))
     console.log(`PASS ${mode}: next sale remains available and delayed output is guarded`)
     await slowPage.close()
   }
@@ -189,7 +200,7 @@ try {
     await offlinePage.waitForFunction(() => window.printCalls === 1)
     assert.equal(await offlinePage.locator('#receipt-print-frame').count(), 1, `${mode}: prepare a local receipt`)
     assert.deepEqual(requests, [], `${mode}: offline printing must not request server output or authorization`)
-    console.log(`PASS ${mode}: automatic offline receipt uses browser printing without server requests`)
+    console.log(`PASS ${mode}: offline receipt uses browser printing when silent printing is disabled`)
     await offlinePage.close()
   }
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/receipt-check.html`, { waitUntil: 'domcontentloaded', timeout:60000 })

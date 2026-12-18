@@ -21,13 +21,15 @@ await page.route('**/api/method/**',async route=>{
   calls++
   if(mode==='timeout') return // Leave pending until the actual API deadline aborts it.
   if(mode==='down') return route.abort()
+  if(mode==='csrf') return route.fulfill({status:403,json:{exc_type:'CSRFTokenError'}})
   if(mode==='busy') return route.fulfill({status:429,headers:{'Retry-After':'2'},json:{}})
   return route.fulfill({json:{message:{ok:true,user:mode==='guest'?'Guest':'cashier'}}})
 })
+await page.route('**/pos',route=>{if(mode==='csrf')return;return route.fulfill({contentType:'text/html',body:'<script>csrf_token="fresh"</script>'})})
 try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/recovery.html`)
   await page.waitForFunction(()=>window.test)
-  for(const [response,reason] of [['timeout','slow'],['down','unreachable'],['busy','busy']]) {
+  for(const [response,reason] of [['timeout','slow'],['csrf','slow'],['down','unreachable'],['busy','busy']]) {
     mode=response
     assert.equal(await page.evaluate(async()=>{
       try {await test.call('fixture',{}, {timeout:80,progress:false})}

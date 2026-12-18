@@ -47,9 +47,10 @@ function deadlineFor(method) {
 // The page can come back from the device's own copy (a reload while the shop
 // was offline), and the token baked into it may be one the server has since
 // rotated. Fetch a fresh one rather than making the cashier reload.
-async function refreshCsrfToken() {
+async function refreshCsrfToken(timeout = 4000) {
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), timeout)
   try {
-    const html = await fetch('/pos', { cache: 'reload', credentials: 'same-origin' }).then((r) =>
+    const html = await fetch('/pos', { cache: 'reload', credentials: 'same-origin', signal: controller.signal }).then((r) =>
       r.text()
     )
     const found = html.match(/csrf_token\s*=\s*"([^"]+)"/)
@@ -57,8 +58,8 @@ async function refreshCsrfToken() {
     window.csrf_token = found[1]
     return true
   } catch {
-    return false
-  }
+    throw new OfflineError(controller.signal.aborted ? 'slow' : 'unreachable')
+  } finally { clearTimeout(timer) }
 }
 
 export async function call(method, args = {}, options = {}) {
@@ -71,8 +72,10 @@ async function request(method, args = {}, options = {}) {
   if (Date.now() < throttledUntil) throw new OfflineError('busy')
   let res
   let data = {}
+  const deadline = options._deadline || Date.now() + (options.timeout || deadlineFor(method))
+  if (Date.now() >= deadline) throw new OfflineError('slow')
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), options.timeout || deadlineFor(method))
+  const timer = setTimeout(() => controller.abort(), Math.max(1, deadline - Date.now()))
   try {
     res = await fetch(`/api/method/${method}`, {
       method: 'POST',
@@ -109,8 +112,8 @@ async function request(method, args = {}, options = {}) {
     throw new OfflineError('busy')
   }
   if (!res.ok && data && data.exc_type === 'CSRFTokenError' && !options._retried) {
-    if (await refreshCsrfToken()) {
-      return request(method, args, { ...options, _retried: true })
+    if (await refreshCsrfToken(Math.max(1, Math.min(4000, deadline - Date.now())))) {
+      return request(method, args, { ...options, _retried: true, _deadline: deadline })
     }
   }
   if (!res.ok) {

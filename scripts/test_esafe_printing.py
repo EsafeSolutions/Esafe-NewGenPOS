@@ -193,6 +193,60 @@ class EsafePrintingTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             api.record_event(ID, "completed")
 
+    def local_event(self, **values):
+        payload = dict(pos_profile="Till", request_id=ID, workstation=DEVICE,
+                       payload_hash=base64.b64encode(b"x" * 32).decode(), reference={"doctype": "POS Invoice", "name": "INV-1"},
+                       role="receipt", output="pdf", printer_id="Receipt queue", state="completed", job_id="native-1")
+        payload.update(values)
+        return api.sync_local_event(**payload)
+
+    def test_local_output_import_is_metadata_only_and_idempotent(self):
+        before = dict(self.invoice)
+        self.local_event()
+        self.local_event()
+        self.assertEqual(len(STORE), 1)
+        self.assertEqual(dict(self.invoice), before)
+        self.assertEqual(STORE[ID].state, "completed")
+        self.assertIn("Local workstation evidence", STORE[ID].result_detail)
+        self.assertNotIn("data", STORE[ID])
+        with self.assertRaises(PermissionError):
+            self.local_event(payload_hash=base64.b64encode(b"z" * 32).decode())
+        fake.session.user = "other"
+        with self.assertRaises(PermissionError):
+            self.local_event()
+
+    def test_unposted_local_sale_defers_audit_without_creating_invoice(self):
+        sales._find_by_idempotency_key = Mock(return_value=None)
+        result = self.local_event(reference={"doctype": "POS Invoice", "name": "QUEUED-sale-key"}, sale_key="sale-key")
+        self.assertEqual(result, {"awaiting_sale": True})
+        self.assertEqual(STORE, {})
+
+    def test_local_drawer_evidence_keeps_validated_pulse_and_owner(self):
+        self.invoice["owner"] = "cashier"
+        drawer = dict(enabled=True, automatic=True, mode="payment", pin=0, onMs=100, offMs=500)
+        self.local_event(role="drawer", output="raw", drawer=drawer)
+        self.assertEqual(STORE[ID].drawer_pin, 0)
+        self.assertEqual(STORE[ID].drawer_on_ms, 100)
+        self.assertIn("deferred audit", STORE[ID].drawer_reason)
+        with self.assertRaises(ValueError):
+            self.local_event(role="drawer", output="raw", drawer=dict(drawer, onMs=3))
+
+    def test_posted_local_sale_resolves_by_idempotency_key(self):
+        sales._find_by_idempotency_key = Mock(return_value="INV-1")
+        self.local_event(reference={"doctype": "POS Invoice", "name": "QUEUED-sale-key"}, sale_key="sale-key")
+        self.assertEqual(STORE[ID].reference_name, "INV-1")
+        self.assertEqual(STORE[ID].reference_doctype, "POS Invoice")
+
+    def test_local_output_rejects_guest_foreign_outlet_and_wrong_format(self):
+        with self.assertRaises(ValueError):
+            self.local_event(output="raw")
+        self.invoice["pos_profile"] = "Other"
+        with self.assertRaises(PermissionError):
+            self.local_event()
+        fake.session.user = "Guest"
+        with self.assertRaises(PermissionError):
+            self.local_event()
+
 
 if __name__ == "__main__":
     unittest.main()

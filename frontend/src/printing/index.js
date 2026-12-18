@@ -10,6 +10,7 @@ import { saveDevicePreference, deviceToken } from '../deviceSettings'
 import { withOperation } from '../processing.js'
 import { printJournal } from './journal.js'
 import { receiptAuthority, assertLocalPrint } from './localPolicy.js'
+import { localPrintImage } from './assets.js'
 
 export async function rememberLocalReceipt(receipt, { newSale = false } = {}) {
   const authority = receiptAuthority(receipt, useSessionStore(), newSale)
@@ -74,10 +75,27 @@ export function nativeReceipt(receipt, source, options = {}) {
 async function prepareReceipt(receipt, source, { reprint = false, automatic = false, shouldPrint = () => true, beforeDispatch } = {}) {
   const session = useSessionStore(), config = receipt.printing_defaults || session.settings.esafe_printing || {}, profile = receipt.pos_profile || session.posProfile
   if (!config.silent) return null
-  const authority = await rememberLocalReceipt(receipt)
+  if (!source) throw new Error('The receipt snapshot is not ready.')
+  // Keep an attached, immutable render source even if the cashier starts the
+  // next sale while IndexedDB or the native connection is being prepared.
+  const snapshot = source.cloneNode(true), originals = [...source.querySelectorAll('img')], images = [...snapshot.querySelectorAll('img')]
+  for (const image of images) { image.removeAttribute('src'); image.removeAttribute('srcset') }
+  snapshot.id = 'local-receipt-snapshot-' + crypto.randomUUID()
+  snapshot.setAttribute('aria-hidden', 'true')
+  snapshot.style.cssText += `;position:fixed;left:-10000px;top:0;width:${source.getBoundingClientRect().width || 300}px;pointer-events:none`
+  let authority, dimensions
+  try {
+    authority = await rememberLocalReceipt(receipt)
+    for (const [index, image] of images.entries()) {
+      const data = await localPrintImage(originals[index])
+      if (data) image.src = data
+      else image.remove()
+    }
+    source.ownerDocument.body.appendChild(snapshot)
+    const binding = await printManager.binding(profile)
+    dimensions = await receiptPdf(snapshot, { ...receiptLayoutFor(snapshot, binding), local: true, company: receipt.company })
+  } finally { snapshot.remove() }
   const key = reprint ? crypto.randomUUID() : `receipt:${authority.key}:original`
-  const binding = await printManager.binding(profile)
-  const dimensions = await receiptPdf(source, { ...receiptLayoutFor(source, binding), local: true, company: receipt.company })
   const format = 'pdf', data = dimensions.data
   if (!shouldPrint()) return null
   if (beforeDispatch) await beforeDispatch()

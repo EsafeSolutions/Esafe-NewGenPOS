@@ -229,7 +229,7 @@ try{
   const drawerAuthorization=apiCalls.findIndex(c=>c.method.endsWith('.register_intent')&&c.args.role==='drawer'&&c.args.drawer.mode==='payment')
   const receiptAuthorization=apiCalls.findIndex(c=>c.method.endsWith('.register_intent')&&c.args.role==='receipt'&&c.args.reference?.name==='INV-AUTO-DRAWER')
   assert.ok(drawerAuthorization>=0 && receiptAuthorization>drawerAuthorization,'The drawer is authorized before receipt output')
-  assert.ok(apiCalls.slice(drawerAuthorization,receiptAuthorization).some(c=>c.method.endsWith('.record_event')&&c.args.request_id===apiCalls[drawerAuthorization].args.request_id&&['submitted','completed'].includes(c.args.state)),'Drawer submission is recorded before receipt authorization')
+  assert.ok(await page.evaluate(()=>esafeTest.printManager.state.jobs.some(job=>job.role==='drawer'&&job.automatic&&['submitted','completed'].includes(job.state))),'Drawer submission is confirmed locally before receipt output; background ERP audit may follow')
   await page.evaluate(()=>{
     esafeTest.session.permissions.can_cash_out=true
     esafeTest.session.registerSession={name:'SHIFT-1',status:'Open'}
@@ -247,7 +247,7 @@ try{
   await page.waitForFunction(n=>testBridge.prints.length===n+1,beforeFailure)
   assert.equal(await page.evaluate(()=>testBridge.prints.at(-1).format),'raw')
   await page.evaluate(()=>{const job=testBridge.jobs.at(-1);job.state='failed';for(const socket of testBridge.sockets)if(socket.readyState===1)socket.message({event:'job.changed',data:job})})
-  await page.waitForFunction(()=>window.notices.some(text=>text.includes('Automatic receipt printing is paused')))
+  await page.waitForFunction(()=>window.notices.some(text=>/drawer.*not confirmed/i.test(text)))
   assert.equal(await page.evaluate(()=>testBridge.prints.length),beforeFailure+1,'Failed drawer must not dispatch an automatic receipt')
   page.once('dialog',dialog=>dialog.accept())
   await page.getByRole('button',{name:'Print receipt',exact:true}).click()
@@ -260,7 +260,8 @@ try{
   await page.evaluate(()=>esafeTest.showSetup())
   await page.evaluate(()=>{const job=testBridge.jobs.at(-1);job.state='submitted';for(const socket of testBridge.sockets)if(socket.readyState===1)socket.message({event:'job.changed',data:job})})
   await page.waitForFunction(()=>esafeTest.printManager.state.jobs.some(job=>job.reference?.name==='INV-DRAWER-CLOSED'&&job.state==='submitted'))
-  assert.equal(await page.evaluate(()=>testBridge.prints.length),beforeClose+1,'Leaving a waiting receipt cannot print against a later screen')
+  await page.waitForFunction(n=>testBridge.prints.length===n+2,beforeClose)
+  assert.equal(await page.evaluate(()=>testBridge.prints.at(-1).format),'pdf','An automatic receipt snapshot continues after leaving the completed sale')
   await page.evaluate(()=>esafeTest.showSetup())
   await page.setViewportSize({width:1440,height:1100})
   await page.getByLabel('Use calibrated measurements (advanced)',{exact:true}).uncheck()

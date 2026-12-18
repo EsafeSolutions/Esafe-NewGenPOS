@@ -844,7 +844,7 @@ async function loadQuote() {
   // Eligibility must not disappear because a pricing quote omitted credit facts
   // or the page bootstrapped before account selling was enabled elsewhere.
   const creditRequest = creditContext.value
-    ? call('esafepos.api.credit.checkout_credit', { pos_profile: session.posProfile, customer: cart.customer.name })
+    ? call('esafepos.api.credit.checkout_credit', { pos_profile: session.posProfile, customer: cart.customer.name }, { timeout: 2500 })
       .then((facts) => ({ facts }), (error) => ({ error }))
     : Promise.resolve({ facts: null })
   const q = await cart.quote({ fresh: creditContext.value || Boolean(session.settings?.credit_sales_enabled) })

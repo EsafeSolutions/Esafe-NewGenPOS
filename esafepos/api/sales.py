@@ -2562,6 +2562,7 @@ def get_receipt(invoice: str):
     return {
         "name": doc.name,
         "doctype": doc.doctype,  # so the client prints the right doc via a Print Format
+        "idempotency_key": doc.get("esafepos_idempotency_key") or "",
         "pos_profile": doc.get("pos_profile"),
         "printing_defaults": print_defaults(
             frappe.get_cached_doc("POS Profile", doc.pos_profile) if doc.get("pos_profile") else {}),

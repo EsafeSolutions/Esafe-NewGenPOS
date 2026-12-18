@@ -17,7 +17,7 @@ function harness(shared={},options={}) {
     connect:async()=>({paired:true,port:17651}),disconnect:()=>{},pair:async()=>{},preview:async()=>({dataBase64:'',pageCount:1}),
     on:(name,fn)=>{const set=events.get(name)||new Set();set.add(fn);events.set(name,set);return()=>set.delete(fn)}}
   const lock=(key,fn)=>{const task=(locks.get(key)||Promise.resolve()).then(fn);locks.set(key,task.catch(()=>{}));return task}
-  const authorized=[],service=createEsafeService({client,journal,lock,device:async()=>'device',report:options.report,authorize:async(r)=>{if(options.authorize)await options.authorize(r);authorized.push(clone(r))}})
+  const authorized=[],service=createEsafeService({client,journal,lock,device:async()=>'device',reportIntervalMs:0,report:options.report,authorize:async(r)=>{if(options.authorize)await options.authorize(r);authorized.push(clone(r))}})
   service.state.printGrants=['receipt']
   const drawer=createDrawerController(service,async()=>({eligible:true}))
   return {service,drawer,journal,client,calls,jobs,events,authorized,shared:{settings,rows,locks}}

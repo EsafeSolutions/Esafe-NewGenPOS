@@ -1059,6 +1059,8 @@ export const useCartStore = defineStore('cart', {
     // answer is kept against the exact basket that produced it, and only for a
     // minute, because a promotion can start or end in between.
     async quote({ fresh = false } = {}) {
+      const session = useSessionStore()
+      if (session.offline || navigator.onLine === false) return null
       const payload = this._basePayload()
       const signature = JSON.stringify(payload)
       const cached = this._quoteCache
@@ -1066,13 +1068,14 @@ export const useCartStore = defineStore('cart', {
         return cached.promise
       }
       this.quoteError = ''
-      const promise = call('esafepos.api.sales.quote_sale', { payload }).then((result) => {
+      const promise = call('esafepos.api.sales.quote_sale', { payload }, { timeout: 2500 }).then((result) => {
         if (result && JSON.stringify(this._basePayload()) === signature) {
           this.serverQuote = result
           this.serverQuoteSignature = signature
         }
         return result
       }).catch((error) => {
+        if (error instanceof OfflineError) session.markOffline()
         if (JSON.stringify(this._basePayload()) === signature) this.quoteError = error.message
         return null
       })
@@ -1168,8 +1171,9 @@ export const useCartStore = defineStore('cart', {
       try {
         const session = useSessionStore()
         if (session.offline || navigator.onLine === false) return await this._queueOffline(payload, payments)
-        const receipt = await call('esafepos.api.sales.submit_sale', { payload })
+        const receipt = await call('esafepos.api.sales.submit_sale', { payload }, { timeout: 2500 })
         if (!receipt?.name) throw new OfflineError()
+        receipt.idempotency_key = payload.idempotency_key
         useCatalogStore().applyStock(receipt?.stock_after)
         this._keepShiftSale(payload.idempotency_key, receipt)
         this.clear()
@@ -1273,7 +1277,11 @@ export const useCartStore = defineStore('cart', {
       }).catch(() => {})
       const receipt = {
         offline: true,
-        name: `QUEUED-${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}`,
+        name: `QUEUED-${payload.idempotency_key}`,
+        idempotency_key: payload.idempotency_key,
+        doctype: session.invoiceMode || 'POS Invoice',
+        pos_profile: session.posProfile,
+        printing_defaults: JSON.parse(JSON.stringify(session.settings.esafe_printing || {})),
         company: session.company,
         customer_name: this.customer?.customer_name || payload.receipt_contact || session.defaultCustomerName || 'Walk-in',
         receipt_contact: payload.receipt_contact || '',
@@ -1297,7 +1305,7 @@ export const useCartStore = defineStore('cart', {
         discount_amount: 0, // All discounts are already allocated to the lines.
         gross_total: inSale(this.subtotal),
         total_savings: inSale(this.promoSavings + this.bundleSavings + this.manualDiscountTotal + this.orderDiscountTotal),
-        taxes: [],
+        taxes: this.taxBreakdown.exclusive.map(tax => ({ description: tax.description, tax_amount: inSale(tax.amount) })),
         grand_total: saleTotal,
         rounded_total: saleTotal,
         paid_amount: paid,

@@ -21,7 +21,8 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
   onBindingSaved = async () => {}, lock = (key, action) => {
     if (!navigator.locks) throw new Error('Silent printing requires Web Locks. Use current Chrome or Edge.')
     return navigator.locks.request(key, action)
-  }, authorize = async () => {}, report = async () => {}, now = () => Date.now(), wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  }, authorize = async () => {}, report = async () => {}, canReport = () => true, reportIntervalMs = 1000,
+  now = () => Date.now(), wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const state = reactive({ connection: 'disconnected', error: '', printers: [], printGrants: [], bindingRevision: 0, defaultPrinter: null, capabilities: {}, jobs: [], documents: [], port: null, busy: false })
   let connecting, reconnecting = false, stopped = false, pairing = false, initialized = false
   const off = []
@@ -30,6 +31,9 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
   let printerScanAt = null, scanning
   let maintenance
   const pendingReports = new Map()
+  const reportSignatures = new Map()
+  let lastReportAt = -Infinity, reportBackoffUntil = 0
+  const reportSignature = record => JSON.stringify([record.state, record.agentJobId, record.certainty, record.error])
   function invalidatePrinters() { printerScanAt = null; capabilityTimes.clear() }
   const bindingKey = (profile) => `binding:${profile}`
   async function binding(profile) {
@@ -161,22 +165,50 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
     }
     finally { pairing = false; state.busy = false }
   }
-  function queueReport(record) {
+  function queueReport(record, { force = false } = {}) {
+    const signature = reportSignature(record)
+    if (reports.has(record.intentId) && reportSignatures.get(record.intentId) === signature) return reports.get(record.intentId)
     pendingReports.set(record.intentId, record)
-    const signature = JSON.stringify([record.state, record.agentJobId, record.certainty, record.error])
-    const task = (reports.get(record.intentId) || Promise.resolve()).catch(() => {}).then(async () => {
-      if (reported.get(record.intentId) !== signature) await report(record)
+    const task = (reports.get(record.intentId) || Promise.resolve()).catch(() => {}).then(() => lock('esafepos-print-report', async () => {
+      const live = await journal.get(record.key) || record
+      // Coalesce status bursts to the latest durable state. Acknowledgements
+      // survive reloads and are shared by tabs through the browser journal.
+      if (reportSignature(live) !== signature) return
+      if (live.reportedSignature !== signature && reported.get(record.intentId) !== signature) {
+        if (!canReport(live) || (!force && now() < Math.max(live.reportRetryAt || 0, reportBackoffUntil))) {
+          throw new Error('Print status upload is deferred; the local job is retained.')
+        }
+        // One writer across this origin's tabs; pace backlog uploads without
+        // holding any print/pulse state lock while the server responds.
+        const previous = await journal.setting('last-report-at')
+        const delay = Math.min(reportIntervalMs, Math.max(0, reportIntervalMs - (now() - Math.max(Number(previous) || 0, lastReportAt))))
+        if (delay) await wait(delay)
+        lastReportAt = now()
+        await journal.saveSetting('last-report-at', lastReportAt)
+        try { await report(live); reportBackoffUntil = 0 }
+        catch (error) {
+          reportBackoffUntil = now() + 30000
+          await lock(`esafepos-print-state:${record.key}`, async () => {
+            const current = await journal.get(record.key)
+            if (current) await journal.put({ ...current, reportPending: true, reportRetryAt: reportBackoffUntil })
+          })
+          throw error
+        }
+      }
       await lock(`esafepos-print-state:${record.key}`, async () => {
         const current = await journal.get(record.key)
-        if (current && JSON.stringify([current.state, current.agentJobId, current.certainty, current.error]) === signature) {
-          await journal.put({ ...current, reportPending: false })
+        if (current && reportSignature(current) === signature) {
+          await journal.put({ ...current, reportPending: false, reportedSignature: signature, reportRetryAt: 0 })
         }
       })
       reported.delete(record.intentId); reported.set(record.intentId, signature)
       if (reported.size > 1000) reported.delete(reported.keys().next().value)
-    })
+    }))
     reports.set(record.intentId, task)
-    const clear = () => { if (reports.get(record.intentId) === task) reports.delete(record.intentId) }
+    reportSignatures.set(record.intentId, signature)
+    const clear = () => {
+      if (reports.get(record.intentId) === task) { reports.delete(record.intentId); reportSignatures.delete(record.intentId) }
+    }
     task.then(() => {
       if (pendingReports.get(record.intentId) === record) pendingReports.delete(record.intentId)
       clear()
@@ -200,7 +232,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
   }
   async function refreshJobs() {
     const local = await journal.list()
-    for (const record of local) if (record.reportPending) queueReport(record)
+    for (const record of local.filter(row => row.reportPending && canReport(row)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 10)) queueReport(record)
     state.jobs = local.sort((a, b) => b.createdAt - a.createdAt).slice(0, 100)
     if (!client.isConnected || !client.isPaired) return state.jobs
     const jobs = await client.jobs.list()
@@ -221,7 +253,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
     state.jobs = (await journal.list()).sort((a, b) => b.createdAt - a.createdAt).slice(0, 100)
     return state.jobs
   }
-  async function dispatch({ key, profile, role, format, data, options = {}, title, reference, user, reprintOf = '', automatic = false, drawer, beforeAuthorize }) {
+  async function dispatch({ key, profile, role, format, data, options = {}, title, reference, user, reprintOf = '', automatic = false, drawer, beforeAuthorize, localAuthorization = false, localKey = '', saleKey = '' }) {
     if (busyKeys.has(key)) return busyKeys.get(key)
     const finishProgress = beginOperation(role === 'drawer' ? 'Opening cash drawer…' : 'Sending print job…')
     const pending = Promise.resolve().then(() => lock(`esafepos-print:${key}`, async () => {
@@ -256,7 +288,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       const intentId = crypto.randomUUID(), jobTitle = `${String(title || reference?.name || 'POS print').slice(0, 190)} [POS:${intentId}]`
       const request = { printerId, format, options: format === 'raw' ? { copies } : options, title: jobTitle, idempotencyKey: intentId, dataBase64: toBase64(bytes) }
       const digest = toBase64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(request)))))
-      const record = { key, intentId, title: jobTitle, profile, role, printerId, format, reference, user, reprintOf, automatic, drawer, workstation: await device(), payloadHash: digest, request, state: 'prepared', createdAt: now(), updatedAt: now() }
+      const record = { key, intentId, title: jobTitle, profile, role, printerId, format, reference, user, reprintOf, automatic, drawer, localAuthorization, localKey, saleKey, workstation: await device(), payloadHash: digest, request, state: 'prepared', createdAt: now(), updatedAt: now() }
       await journal.put(record) // Durable request and key BEFORE calling the bridge.
       try { if (beforeAuthorize) await beforeAuthorize(); await authorize(record) }
       catch (error) { await journal.put({ ...record, state: 'failed', error: error.message }); await refreshJobs().catch(() => {}); throw error }
@@ -343,7 +375,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       if (typeof window !== 'undefined') {
         const recover = () => {
           if (stopped || pairing || connecting) return
-          for (const record of pendingReports.values()) queueReport(record)
+          for (const record of [...pendingReports.values()].filter(canReport).slice(0, 10)) queueReport(record)
           if (!client.isConnected && state.connection !== 'approval-required') reconnect().catch(() => {})
         }
         maintenance = setInterval(recover, 30000)
@@ -424,7 +456,7 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       // Retry only the audit update, never the print or drawer pulse.
       // Legacy receipt-first pulses need the server receipt link updated before
       // authorization. Drawer-first output has no such link and need not wait.
-      if (audit) { try { await queueReport(value) } catch { await queueReport(value) } }
+      if (audit) { try { await queueReport(value, { force: true }) } catch { await queueReport(value, { force: true }) } }
       else queueReport(value)
       return value
     }

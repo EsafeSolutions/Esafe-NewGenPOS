@@ -333,7 +333,7 @@ const isReprint = computed(() => props.reprint || printedOnce.value)
 const mayReprint = computed(() => session.permissions?.can_reprint !== false)
 const nativeConfig = computed(() => props.receipt.printing_defaults || session.settings.esafe_printing || {})
 const offlinePrinting = () => session.offline || props.receipt.offline || navigator.onLine === false
-const useSilent = computed(() => !!nativeConfig.value.silent && !offlinePrinting())
+const useSilent = computed(() => !!nativeConfig.value.silent)
 
 async function connectManager() {
   printing.value = true

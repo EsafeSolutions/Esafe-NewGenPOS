@@ -520,7 +520,7 @@ onMounted(async () => {
     catalogSync = startCatalogSync({
       scope: () => session.posProfile,
       canSync: () => Boolean(session.loaded && !session.offline && !session.locked && !session.reportsOnly &&
-        !cart.submitting && ['/', '/items', '/invoices', '/b2b'].includes(route.path) &&
+        !cart.submitting && !catalog.loading && ['/', '/items', '/invoices', '/b2b'].includes(route.path) &&
         ![...document.querySelectorAll('.pay-overlay, .modal-backdrop, [role="dialog"]')].some(el => el.checkVisibility())),
       readRevision: () => call('esafepos.api.catalog_sync.revision', { pos_profile: session.posProfile }),
       refresh: async () => {

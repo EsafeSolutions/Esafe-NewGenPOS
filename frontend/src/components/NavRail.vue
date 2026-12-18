@@ -93,6 +93,7 @@ import { call } from '../api'
 import { t } from '../i18n'
 import PosBrandMark from './PosBrandMark.vue'
 import { hasInsights } from '../insightsAccess'
+import { backgroundPoll } from '../backgroundPoll'
 
 defineProps({ mobileOpen: Boolean })
 const emit = defineEmits(['navigate', 'toggle'])
@@ -116,37 +117,39 @@ const approvalsOpen = ref(false)
 const pendingCount = ref(0)
 let timer = null
 let accessTimer = null
-function refreshAccess() {
-  if (document.visibilityState !== 'hidden') session.refreshReportAccess().catch(() => {})
-}
+const foreground = () => session.loaded && !session.offline && !session.locked && document.visibilityState !== 'hidden'
+const accessPoll = backgroundPoll({ run: () => session.refreshReportAccess(), canRun: foreground,
+  scope: () => session.user, intervalMs: 300000 })
+function refreshAccess() { return accessPoll() }
 
-async function refreshPending() {
+const pendingPoll = backgroundPoll({ canRun: () => foreground() && session.canApprove,
+  scope: () => session.user, intervalMs: 30000,
+  run: async () => {
+    const user = session.user
+    const rows = await call('esafepos.api.approval_requests.pending_requests', {}, { progress: false })
+    if (session.user === user && session.canApprove) pendingCount.value = rows.length
+  },
+})
+function refreshPending(force = false) {
   if (!session.canApprove || session.offline) {
     pendingCount.value = 0
     return
   }
-  try {
-    // No profile scoping, an approver sees every open-shift request they can
-    // act on, even when their till is on a different POS profile than the cashier.
-    const rows = await call('esafepos.api.approval_requests.pending_requests', {})
-    pendingCount.value = rows.length
-  } catch {
-    /* ignore, the badge is best-effort */
-  }
+  // The badge remains unscoped: approvers see all authorized open-shift requests.
+  return pendingPoll(force === true)
 }
 
 function onApprovalsClose() {
   approvalsOpen.value = false
-  refreshPending()
+  refreshPending(true)
 }
 
 onMounted(() => {
   refreshAccess()
-  accessTimer = setInterval(refreshAccess, 30000)
+  accessTimer = setInterval(refreshAccess, 300000)
   window.addEventListener('focus', refreshAccess)
-  if (!session.canApprove) return
   refreshPending()
-  timer = setInterval(refreshPending, 10000)
+  timer = setInterval(refreshPending, 30000)
   window.addEventListener('focus', refreshPending)
 })
 onUnmounted(() => {

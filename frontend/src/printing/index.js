@@ -8,34 +8,77 @@ import { receiptLayoutFor, receiptHtmlOptions } from '../receiptLayout.js'
 import { receiptPdf } from './receiptPdf.js'
 import { saveDevicePreference, deviceToken } from '../deviceSettings'
 import { withOperation } from '../processing.js'
+import { printJournal } from './journal.js'
+import { receiptAuthority, assertLocalPrint } from './localPolicy.js'
+
+export async function rememberLocalReceipt(receipt, { newSale = false } = {}) {
+  const authority = receiptAuthority(receipt, useSessionStore(), newSale)
+  authority.localKey = `${authority.key}:${receipt.name}`
+  const key = 'receipt-authority:' + authority.localKey
+  if (!navigator.locks) throw new Error('Local printing requires Web Locks. Use current Chrome or Edge.')
+  return navigator.locks.request(key, async () => {
+    const previous = (await printJournal.setting(key))?.receiptAuthority
+    if (previous?.user === authority.user && previous?.newSale) {
+      authority.newSale = true; authority.cashEligible = previous.cashEligible
+    }
+    await printJournal.saveSetting(key, { receiptAuthority: authority })
+    return authority
+  })
+}
 
 export const printManager = createEsafeService({
+  canReport: record => {
+    const session = useSessionStore()
+    return record.user === session.user && !session.offline
+  },
   onBindingSaved: (profile, value) => saveDevicePreference(profile, 'printers', value),
-  authorize: (record) => call('esafepos.api.esafe_printing.register_intent', {
+  authorize: async (record) => {
+    if (record.localAuthorization) {
+      const binding = await printManager.binding(record.profile)
+      const authority = record.localKey ? (await printJournal.setting('receipt-authority:' + record.localKey))?.receiptAuthority : null
+      return assertLocalPrint(record, useSessionStore(), binding, authority)
+    }
+    return call('esafepos.api.esafe_printing.register_intent', {
     pos_profile: record.profile, request_id: record.intentId, workstation: record.workstation,
     payload_hash: record.payloadHash, reference: record.reference, role: record.role, output: record.format,
     reprint_of: record.reprintOf || '', automatic: record.automatic ? 1 : 0,
     printer_id: record.printerId, drawer: record.drawer || null,
     device_token: deviceToken(),
-  }),
-  report: (record) => call('esafepos.api.esafe_printing.record_event', {
+    })
+  },
+  report: async (record) => {
+    if (record.localAuthorization) {
+      const result = await call('esafepos.api.esafe_printing.sync_local_event', {
+        pos_profile: record.profile, request_id: record.intentId, workstation: record.workstation,
+        payload_hash: record.payloadHash, reference: record.reference, role: record.role, output: record.format,
+        printer_id: record.printerId, reprint_of: record.reprintOf || '', drawer: record.drawer || null,
+        sale_key: record.saleKey || '', state: record.state, job_id: record.agentJobId || '',
+        certainty: record.certainty || '', detail: record.error || '', device_token: deviceToken(),
+      }, { progress: false })
+      if (result?.awaiting_sale) throw new Error('The sale is still queued; print evidence is retained locally.')
+      return result
+    }
+    return call('esafepos.api.esafe_printing.record_event', {
     request_id: record.intentId, state: record.state, job_id: record.agentJobId || '',
     certainty: record.certainty || '', detail: record.error || '',
-  }),
+    })
+  },
 })
 export const cashDrawer = createDrawerController(printManager, (profile, doctype, name) =>
-  call('esafepos.api.cash_drawer.payment_eligibility', { pos_profile: profile, doctype, name }))
+  call('esafepos.api.cash_drawer.payment_eligibility', { pos_profile: profile, doctype, name }),
+  { localAuthority: receipt => rememberLocalReceipt(receipt, { newSale: true }) })
 export function silentPrinting(session = useSessionStore()) { return !!session.settings?.esafe_printing?.silent && !session.offline }
 export function nativeReceipt(receipt, source, options = {}) {
   return withOperation('Preparing receipt…', () => prepareReceipt(receipt, source, options))
 }
 async function prepareReceipt(receipt, source, { reprint = false, automatic = false, shouldPrint = () => true, beforeDispatch } = {}) {
   const session = useSessionStore(), config = receipt.printing_defaults || session.settings.esafe_printing || {}, profile = receipt.pos_profile || session.posProfile
-  if (!config.silent || session.offline || receipt.offline || navigator.onLine === false) return null
-  const key = reprint ? crypto.randomUUID() : `receipt:${receipt.doctype || session.invoiceMode}:${receipt.name}:original`
-  let format = config.receipt_output || 'html', data, dimensions
-  if (format === 'html') { const binding = await printManager.binding(profile); dimensions = await receiptPdf(source, receiptLayoutFor(source, binding)); data = dimensions.data; format = 'pdf' }
-  else { const rendered = await call('esafepos.api.esafe_printing.receipt_output', { invoice: receipt.name, output: format, reprint: reprint ? 1 : 0 }, {timeout:60000}); data = fromBase64(rendered.data) }
+  if (!config.silent) return null
+  const authority = await rememberLocalReceipt(receipt)
+  const key = reprint ? crypto.randomUUID() : `receipt:${authority.key}:original`
+  const binding = await printManager.binding(profile)
+  const dimensions = await receiptPdf(source, { ...receiptLayoutFor(source, binding), local: true, company: receipt.company })
+  const format = 'pdf', data = dimensions.data
   if (!shouldPrint()) return null
   if (beforeDispatch) await beforeDispatch()
   if (!shouldPrint()) return null
@@ -43,7 +86,8 @@ async function prepareReceipt(receipt, source, { reprint = false, automatic = fa
   return printManager.dispatch({ key, profile, role: 'receipt', format, data,
     options: dimensions ? { ...receiptHtmlOptions(dimensions, config.copies || 1), duplex: 'none', color: false } : { copies: config.copies || 1 },
     title: `Receipt ${receipt.name}`, reference: { doctype: receipt.doctype || session.invoiceMode || 'POS Invoice', name: receipt.name, reprint: reprint ? 1 : 0 },
-    reprintOf: reprint ? previous?.intentId || '' : '', user: session.user, automatic })
+    reprintOf: reprint ? previous?.intentId || '' : '', user: session.user, automatic,
+    localAuthorization: true, localKey: authority.localKey, saleKey: authority.saleKey })
 }
 export function nativeDocument(doctype, name, options = {}) {
   return withOperation('Preparing document for printing…', () => prepareDocument(doctype, name, options))

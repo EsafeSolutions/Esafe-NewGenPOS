@@ -225,6 +225,102 @@ def record_event(request_id, state, job_id="", certainty="", detail=""):
     return {"ok": True}
 
 
+@frappe.whitelist(methods=["POST"])
+def sync_local_event(pos_profile, request_id, workstation, payload_hash, reference, role, output,
+                     printer_id, state, job_id="", certainty="", detail="", sale_key="",
+                     reprint_of="", drawer=None, device_token=""):
+    """Import client-reported local output evidence; never prints or opens a drawer.
+
+    Local cashier/native approval allowed the action during the outage. This
+    endpoint records that history after source posting, rather than pretending
+    the server authorized the physical action in advance.
+    """
+    from esafepos.api import permissions
+
+    if frappe.session.user == "Guest":
+        frappe.throw(_("Sign in before syncing print evidence."), frappe.PermissionError)
+    permissions.assert_outlet(pos_profile)
+    if device_token:
+        from esafepos.api.device_settings import assert_print_workstation
+        assert_print_workstation(device_token, workstation)
+    if (not re.match(r"^[a-f0-9-]{36}$", str(request_id)) or not re.match(r"^[a-f0-9-]{36}$", str(workstation))
+            or not re.match(r"^[A-Za-z0-9+/]{43}=$", str(payload_hash))):
+        frappe.throw(_("Invalid local print identity or hash."))
+    if role not in ("receipt", "drawer") or state not in STATES or output != ("raw" if role == "drawer" else "pdf"):
+        frappe.throw(_("Invalid local print purpose or state."))
+    if not isinstance(printer_id, str) or not printer_id.strip() or len(printer_id) > 500:
+        frappe.throw(_("An exact local printer is required."))
+    reference = json.loads(reference) if isinstance(reference, str) else reference
+    if not isinstance(reference, dict):
+        frappe.throw(_("Invalid local print reference."))
+    reference = dict(reference)
+    if str(reference.get("name") or "").startswith("QUEUED-"):
+        from esafepos.api.sales import _find_by_idempotency_key, _doctype_of
+        if not sale_key or len(str(sale_key)) > 140:
+            frappe.throw(_("A queued receipt requires its saved sale key."))
+        posted = _find_by_idempotency_key(str(sale_key))
+        if not posted:
+            return {"awaiting_sale": True}
+        reference.update(doctype=_doctype_of(posted), name=posted)
+    source = _source(pos_profile, reference, role=role)
+    allowed = ("POS Invoice", "Sales Invoice")
+    if source.doctype not in allowed + (("POS Register Session",) if role == "drawer" else ()):
+        frappe.throw(_("This source cannot produce a local receipt or drawer audit."), frappe.PermissionError)
+    if source.get("pos_profile") and source.get("pos_profile") != pos_profile:
+        frappe.throw(_("This print evidence belongs to another outlet."), frappe.PermissionError)
+    drawer_fields = {}
+    if role == "drawer":
+        from esafepos.drawer_config import validate
+        drawer = json.loads(drawer) if isinstance(drawer, str) else drawer
+        if not isinstance(drawer, dict) or drawer.get("mode") not in ("payment", "manual") or reprint_of:
+            frappe.throw(_("Invalid local drawer evidence."))
+        try:
+            pulse = validate(drawer)
+        except ValueError as error:
+            frappe.throw(_(str(error)))
+        if drawer["mode"] == "manual":
+            if source.doctype != "POS Register Session" or not permissions.can_cash_out():
+                frappe.throw(_("Manual drawer audit requires cash-out access."), frappe.PermissionError)
+            from esafepos.api.register import _assert_owner_or_manager
+            _assert_owner_or_manager(source)
+        elif source.doctype not in allowed or source.owner != frappe.session.user:
+            frappe.throw(_("Cash-payment evidence must belong to your sale."), frappe.PermissionError)
+        drawer_fields = {"drawer_mode": drawer["mode"], "drawer_pin": pulse["pin"],
+                         "drawer_on_ms": pulse["onMs"], "drawer_off_ms": pulse["offMs"],
+                         "drawer_reason": "Local cashier action; deferred audit"}
+    if reprint_of and not frappe.db.exists(DOCTYPE, reprint_of):
+        return {"awaiting_sale": True}
+    if reprint_of:
+        parent = frappe.get_doc(DOCTYPE, reprint_of)
+        if (parent.owner != frappe.session.user or parent.role != role or parent.workstation != workstation
+                or parent.reference_doctype != source.doctype or parent.reference_name != source.name):
+            frappe.throw(_("The local reprint must belong to this cashier and device."), frappe.PermissionError)
+    original = not reprint_of and not cint(reference.get("reprint")) and source.doctype in allowed
+    original_key = hashlib.sha256((source.doctype + ":" + source.name + ":" + role).encode("utf-8")).hexdigest() if original else None
+    existing = frappe.db.get_value(DOCTYPE, {"request_id": request_id}, "name")
+    if not existing and original_key:
+        existing = frappe.db.get_value(DOCTYPE, {"original_key": original_key}, "name")
+    if existing:
+        doc = frappe.get_doc(DOCTYPE, existing)
+        if (doc.owner != frappe.session.user or doc.workstation != workstation or doc.request_id != request_id
+                or doc.payload_hash != payload_hash or doc.role != role or doc.pos_profile != pos_profile
+                or doc.printer_id != printer_id or doc.reference_doctype != source.doctype or doc.reference_name != source.name
+                or doc.output != output or (doc.get("reprint_of") or "") != (reprint_of or "")
+                or any(doc.get(key) != value for key, value in drawer_fields.items())):
+            frappe.throw(_("Another original print already exists. Inspect its evidence before another copy."), frappe.PermissionError)
+    else:
+        doc = frappe.get_doc({"doctype": DOCTYPE, "request_id": request_id, "original_key": original_key,
+                              "workstation": workstation, "payload_hash": payload_hash, "pos_profile": pos_profile,
+                              "company": source.get("company") or frappe.get_cached_value("POS Profile", pos_profile, "company"),
+                              "reference_doctype": source.doctype, "reference_name": source.name, "role": role,
+                              "output": output, "state": "prepared", "printer_id": printer_id,
+                              "reprint_of": reprint_of or None, **drawer_fields})
+        doc.insert(ignore_permissions=True)
+    doc.db_set({"state": state, "agent_job_id": str(job_id or "")[:140], "certainty": str(certainty or "")[:140],
+                "result_detail": ("Local workstation evidence; deferred audit. " + str(detail or ""))[:500]})
+    return {"ok": True, "reference": source.name}
+
+
 @frappe.whitelist()
 def environment():
     from esafepos.api.printing_settings import _require_manager

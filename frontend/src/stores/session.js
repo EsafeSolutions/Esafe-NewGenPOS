@@ -30,6 +30,7 @@ import { initializeDeviceSettings, restoreDeviceSettings } from '../deviceSettin
 import { selectDisplayProfile } from '../customerDisplay'
 import { setOffered, t } from '../i18n'
 import { useCatalogStore } from './catalog'
+import { cachePrintImage } from '../printing/assets.js'
 
 let reconnectTask
 
@@ -336,7 +337,7 @@ export const useSessionStore = defineStore('session', {
         const asked = Date.now()
         const data = await call('esafepos.api.session.get_bootstrap', {
           pos_profile: target,
-        }, { timeout: 12000 })
+        }, { timeout: saved ? 2500 : 12000 })
         this._applyBootstrap(data)
         this._setSiteClock(data.server_now, (asked + Date.now()) / 2)
         const display = await restoreDeviceSettings(this.posProfile)
@@ -345,6 +346,7 @@ export const useSessionStore = defineStore('session', {
         // copy's server_now is as old as the copy): read at the middle of
         // the round trip, and kept for a start without a connection.
         this.offline = false
+        cachePrintImage(this.settings?.receipt_logo)
         await kvSet('bootstrap', data)
       } catch (e) {
         if (e instanceof OfflineError) {

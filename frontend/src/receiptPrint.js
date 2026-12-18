@@ -4,6 +4,7 @@ import receiptStyles from './styles/receipt.css?inline'
 import { receiptRollWidth, validateReceiptLayout, AUTOMATIC_RECEIPT_SPACING } from './receiptLayout.js'
 import { fitReceiptContent } from './receiptFit.js'
 import { withOperation } from './processing.js'
+import { localPrintImage } from './printing/assets.js'
 
 // Print only the receipt. Hiding the rest of the POS with visibility:hidden
 // still leaves its viewport, scroll containers and modal offsets on paper.
@@ -102,12 +103,17 @@ export async function createReceiptPrintFrame(source, layout = {}) {
     }
     // Resolve relative logo/custom-field image URLs against the POS document.
     const originalImages = source.querySelectorAll('img')
-    receipt.querySelectorAll('img').forEach((img, index) => {
+    for (const [index, img] of [...receipt.querySelectorAll('img')].entries()) {
       const original = originalImages[index]
-      img.src = original.currentSrc || original.src
+      const url = layout.local ? await localPrintImage(original) : original.currentSrc || original.src
+      if (!url) { img.remove(); continue }
+      img.src = url
       img.removeAttribute('srcset')
       img.loading = 'eager'
-    })
+    }
+    if (layout.local && layout.company && !receipt.querySelector('.receipt-company') && !receipt.querySelector('.receipt-logo')) {
+      const name = doc.createElement('div'); name.className = 'receipt-company'; name.textContent = layout.company; receipt.prepend(name)
+    }
     doc.body.appendChild(receipt)
     await doc.fonts?.ready
     await Promise.all(Array.from(receipt.querySelectorAll('img')).map((img) => new Promise((resolve) => {

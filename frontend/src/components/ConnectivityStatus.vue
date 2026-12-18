@@ -82,12 +82,12 @@ function online() { browserOnline.value = true; check() }
 function refresh() {
   // The session's existing offline heartbeat handles automatic recovery.
   // Avoid a second retry loop or background progress popups while offline.
-  if (document.visibilityState !== 'hidden' && !session.offline) check()
+  if (document.visibilityState !== 'hidden' && !session.offline && (!checkedAt.value || Date.now() - checkedAt.value >= 60000)) check()
 }
 watch(() => session.offline, value => { if (value) available.value = false; else refresh() })
 onMounted(() => {
   check()
-  timer = setInterval(refresh, 30000)
+  timer = setInterval(refresh, 60000)
   window.addEventListener('online', online)
   window.addEventListener('offline', offline)
   document.addEventListener('visibilitychange', refresh)

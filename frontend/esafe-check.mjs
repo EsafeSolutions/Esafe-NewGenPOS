@@ -23,7 +23,7 @@ class Client {
 function harness(options={}){
   const journal=options.journal || memoryJournal(),client=options.client || new Client(),locks=new Map(),authorizations=[]
   const lock=(key,fn)=>{const run=(locks.get(key)||Promise.resolve()).then(fn);locks.set(key,run.catch(()=>{}));return run}
-  const service=createEsafeService({journal,client,lock,device:async()=>'workstation',authorize:async(r)=>authorizations.push(structuredClone(r)),report:async()=>{},wait:async()=>{},...options})
+  const service=createEsafeService({journal,client,lock,device:async()=>'workstation',authorize:async(r)=>authorizations.push(structuredClone(r)),report:async()=>{},wait:async()=>{},reportIntervalMs:0,...options})
   return {journal,client,service,authorizations,lock}
 }
 const request={key:'sale-1',profile:'Till',role:'receipt',format:'html',data:'<p>සිංහල தமிழ்</p>',options:{copies:1},title:'Receipt INV-1',reference:{doctype:'POS Invoice',name:'INV-1'},user:'cashier'}
@@ -233,6 +233,7 @@ assert.equal(processingOperations.length, 0, 'all completed/failed print operati
   for(let i=0;i<10;i++)await new Promise(resolve=>setTimeout(resolve,0))
   assert.equal((await h.journal.get(record.key)).reportPending,true)
   let uploaded=0
+  const pending=await h.journal.get(record.key);await h.journal.put({...pending,reportRetryAt:0})
   const recovered=harness({journal:h.journal,client:h.client,report:async()=>{uploaded++}})
   await recovered.service.refreshJobs()
   for(let i=0;i<20&&(await h.journal.get(record.key)).reportPending;i++)await new Promise(resolve=>setTimeout(resolve,0))
@@ -243,5 +244,44 @@ assert.equal(processingOperations.length, 0, 'all completed/failed print operati
   assert.equal(uploaded,1,'Unchanged history is not repeatedly uploaded')
   assert.equal(h.client.calls.length,1,'Recovering audit metadata never resends the print')
   console.log('PASS durable audit recovery after reload without duplicate upload or print replay')
+}
+{
+  let clock=100000,uploads=0,fail=true
+  const report=async()=>{uploads++;if(fail)throw Error('ERP unavailable')}
+  const h=harness({now:()=>clock,report});await prepare(h);await h.service.resume()
+  const record=await h.service.dispatch(request)
+  const tick=()=>new Promise(resolve=>setTimeout(resolve,0))
+  await tick()
+  for(let i=0;i<500;i++)for(const fn of h.client.events.get('job.changed'))fn(h.client.accepted[0])
+  for(let i=0;i<10;i++)await tick()
+  assert.equal(uploads,1,'Repeated native status events cannot retry a failed upload in a tight loop')
+  const tab=harness({journal:h.journal,client:h.client,lock:h.lock,now:()=>clock,report})
+  await tab.service.refreshJobs();await tick()
+  assert.equal(uploads,1,'A second tab/reload respects the durable failure cooldown')
+  clock+=30000;fail=false
+  await tab.service.refreshJobs()
+  for(let i=0;i<10&&(await h.journal.get(record.key)).reportPending;i++)await tick()
+  assert.equal(uploads,2)
+  const reloaded=harness({journal:h.journal,client:h.client,lock:h.lock,now:()=>clock,report})
+  await reloaded.service.refreshJobs();await tick()
+  assert.equal(uploads,2,'A durable acknowledgement prevents uploading unchanged history after another reload')
+  assert.equal(h.client.calls.length,1)
+  h.service.dispose()
+  console.log('PASS 500 duplicate native events, persistent failure backoff and cross-tab/reload acknowledgement without print replay')
+}
+{
+  let clock=100000,uploads=0
+  const delays=[],options={now:()=>clock,report:async()=>{uploads++},reportIntervalMs:1000,
+    wait:async ms=>{delays.push(ms);clock+=ms}}
+  const h=harness(options);await prepare(h)
+  await h.service.dispatch(request)
+  await h.service.dispatch({...request,key:'paced-2'})
+  const next=harness({...options,journal:h.journal,client:h.client,lock:h.lock})
+  await prepare(next)
+  await next.service.dispatch({...request,key:'paced-3'})
+  for(let i=0;i<10&&uploads<3;i++)await new Promise(resolve=>setTimeout(resolve,0))
+  assert.equal(uploads,3)
+  assert.deepEqual(delays,[1000,1000],'The shared browser journal paces backlog uploads across service instances')
+  console.log('PASS print audit backlog is paced across tabs without delaying native acceptance')
 }
 console.log('All Esafe printing orchestration checks passed')

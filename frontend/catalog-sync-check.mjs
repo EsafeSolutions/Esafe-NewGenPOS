@@ -60,7 +60,7 @@ function fixture(overrides = {}) {
 {
   let permitted = false
   const f = fixture({ refresh: async () => permitted })
-  await f.sync.check(); assert.equal([...f.timers.values()][0].delay, 300, 'busy catalog is retried without acknowledging its marker')
+  await f.sync.check(); assert.equal([...f.timers.values()][0].delay, 30000, 'deferred catalog waits for the normal interval without acknowledging its marker')
   permitted = true; await f.sync.check(); assert.equal([...f.timers.values()][0].delay, 30000)
   f.sync.stop()
 }
@@ -74,4 +74,17 @@ function fixture(overrides = {}) {
   assert.equal([...f.timers.values()][0].delay, 100)
   f.sync.stop(); f.browser.dispatchEvent(new Event('focus')); assert.equal(f.timers.size, 0)
 }
-console.log('Catalog sync checks passed: commit markers, forced/fallback refresh, visibility/offline gating, outlet races, no overlap, backoff, deferred refresh, cross-tab notification and cleanup.')
+{
+  const f = fixture()
+  await f.sync.check()
+  for (let i = 0; i < 20; i++) f.browser.dispatchEvent(new Event('focus'))
+  assert.equal(f.timers.size, 1)
+  assert.ok([...f.timers.values()][0].delay >= 29000, 'Focus bursts retain the normal request interval')
+  await f.sync.check()
+  assert.equal(f.refreshes(), 1, 'Focus does not force an unchanged catalog reload')
+  notifyCatalogChanged(f.browser)
+  assert.equal([...f.timers.values()][0].delay, 100, 'Known catalog changes still refresh promptly')
+  await f.sync.check(); assert.equal(f.refreshes(), 2)
+  f.sync.stop()
+}
+console.log('Catalog sync checks passed: commit markers, forced/fallback refresh, visibility/offline gating, outlet races, no overlap, backoff, deferred refresh, focus budget, cross-tab notification and cleanup.')

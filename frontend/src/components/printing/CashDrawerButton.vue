@@ -8,7 +8,7 @@ import { t } from '../../i18n'
 import { printManager as manager, cashDrawer } from '../../printing/index.js'
 import Icon from '../Icon.vue'
 const session = useSessionStore(), enabled = ref(false), busy = ref(false), printerId = ref('')
-const visible = computed(() => enabled.value && session.permissions.can_cash_out && session.registerSession?.name && !session.offline)
+const visible = computed(() => enabled.value && session.permissions.can_cash_out && session.registerSession?.name)
 const ready = computed(() => manager.state.connection === 'connected' && manager.state.printGrants.includes(printerId.value) && manager.state.printers.some((p) => p.id === printerId.value))
 async function load() { const binding = await manager.binding(session.posProfile); printerId.value = binding.receipt; enabled.value = !!binding.drawer?.enabled && binding.drawer.printerId === binding.receipt }
 async function open() {

@@ -7,7 +7,7 @@ import { normalizePresentation, presentationKey, storePresentation } from './dis
 
 const IDENTITY = 'esafepos-device-identity'
 const validId = value => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value || '')
-const api = (method, args) => call('esafepos.api.device_settings.' + method, args, { timeout: 4000 })
+const api = (method, args, options = {}) => call('esafepos.api.device_settings.' + method, args, { timeout: 4000, ...options })
 export const deviceSettingsState = reactive({ ready: false, deviceId: '', printWorkstation: '', label: '', error: '', pending: false, hasRecoveryCode: false })
 let token, initializing
 export function deviceToken() { return deviceSettingsState.ready ? token || '' : '' }
@@ -59,7 +59,7 @@ export async function initializeDeviceSettings() {
       const shift = cachedShift || workstationId()
       setWorkstationId(shift)
       const print = await printJournal.setting('workstation') || crypto.randomUUID()
-      await applyIdentity(await api('resolve', { device_token: token, workstation: shift, print_workstation: print }))
+      await applyIdentity(await api('resolve', { device_token: token, workstation: shift, print_workstation: print }, { timeout: 1500 }))
       await kvSet('device-shift-workstation', workstationId()).catch(() => {})
       return true
     } catch (error) {

@@ -9,7 +9,7 @@
         <button class="btn-ghost" @click="$emit('close')"><Icon name="close" /></button>
       </div>
       <div class="modal-body">
-        <ProcessingProgress v-if="loading && !requests.length" class="muted center pad" :label="t('Loading…')" />
+        <ProcessingProgress v-if="loading && !requests.length" class="muted center pad" :label="t('')" />
         <div v-else-if="!requests.length" class="muted center pad">
           {{ t('No pending requests') }}
         </div>

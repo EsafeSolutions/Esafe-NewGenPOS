@@ -28,7 +28,7 @@
           <button v-if="uncertain" class="btn btn-outline" type="button" :disabled="session.offline" @click="$emit('find', draft.item_code)">{{ t('Find saved item') }}</button>
         </div>
       </div>
-      <footer class="modal-footer"><button class="btn btn-outline" type="button" :disabled="saving" @click="close">{{ t('Cancel') }}</button><button class="btn btn-primary" type="submit" :disabled="!valid || saving || session.offline || uncertain || generatingCode">{{ t(saving ? 'Saving…' : 'Create and add item') }}</button></footer>
+      <footer class="modal-footer"><button class="btn btn-outline" type="button" :disabled="saving" @click="close">{{ t('Cancel') }}</button><button class="btn btn-primary" type="submit" :disabled="!valid || saving || session.offline || uncertain || generatingCode">{{ t('Create and add item') }}</button></footer>
     </form>
   </dialog>
 </template>

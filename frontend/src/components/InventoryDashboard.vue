@@ -17,7 +17,7 @@
       <p>{{ t('Find positive stock with zero valuation; use last buying rate or estimate from selling price.') }}</p>
     </div>
     <section class="iv-panel iv-master-check">
-      <div class="iv-heading"><div><h2>{{ t('Missing Item valuation rates') }}</h2><p>{{ t('Warehouse filters only inspect existing warehouse balances. This check reads Item records directly, including items with no warehouse record or no positive stock.') }}</p></div><button type="button" class="iv-button" :disabled="busy || masterBusy || !profile" @click="loadMissingItemRates(0)">{{ masterBusy ? t('Checking…') : t('Find missing Item valuation rates') }}</button></div>
+      <div class="iv-heading"><div><h2>{{ t('Missing Item valuation rates') }}</h2><p>{{ t('Warehouse filters only inspect existing warehouse balances. This check reads Item records directly, including items with no warehouse record or no positive stock.') }}</p></div><button type="button" class="iv-button" :disabled="busy || masterBusy || !profile" @click="loadMissingItemRates(0)">{{ t('Find missing Item valuation rates') }}</button></div>
       <p class="iv-caption">{{ t('Uses the selected register and item search. Warehouse, stock and warehouse-valuation filters do not apply to Item master defaults. Results are for items you can access; this does not validate historical shift posting.') }}</p>
       <p v-if="masterError" class="iv-notice iv-error" role="alert">{{ masterError }}</p>
       <template v-if="masterData">
@@ -151,7 +151,7 @@ watch(() => props.posProfile, value => { if (value && value !== profile.value) {
 function selectPage(checked) { selected.value = checked ? eligible.value.map(key) : [] }
 async function load(start = 0) {
   if (busy.value || !profile.value) return
-  busy.value = true; busyLabel.value = t('Loading inventory…'); error.value = ''; clearResults()
+  busy.value = true; busyLabel.value = t(''); error.value = ''; clearResults()
   try {
     data.value = await inventoryCall('inventory', { pos_profile: profile.value, ...filters.value, start })
     warehouses.value = data.value.warehouses; offset.value = start; activeFilters.value = { ...filters.value }
@@ -200,7 +200,7 @@ async function showMovements(row) {
 }
 async function loadMovements(start) {
   if (busy.value || !movementItem.value) return
-  busy.value = true; busyLabel.value = t('Loading item movements…'); error.value = ''; movement.value = { rows: [], has_more: false }
+  busy.value = true; busyLabel.value = t(''); error.value = ''; movement.value = { rows: [], has_more: false }
   try {
     movement.value = await inventoryCall('movements', { pos_profile: profile.value, item_code: movementItem.value.item_code, warehouse: movementItem.value.warehouse, ...movementDates.value, start })
     movementOffset.value = start

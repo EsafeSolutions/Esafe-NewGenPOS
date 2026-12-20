@@ -19,7 +19,7 @@
         </p>
 
         <div v-if="phase === 'waiting'" class="waiting">
-          <div class="spinner"></div>
+
           <p class="wait-text">{{ t('Waiting for a manager to approve…') }}</p>
           <p class="muted small">{{ t('Request') }} {{ requestName }}</p>
           <button class="btn btn-outline" @click="cancelRequest">{{ t('Cancel request') }}</button>
@@ -44,7 +44,7 @@
             />
             <div v-if="error" class="error">{{ error }}</div>
             <button class="btn btn-primary full" :disabled="!passcode || checking" @click="verify">
-              {{ checking ? t('Checking…') : t('Approve with passcode') }}
+              {{ t('Approve with passcode') }}
             </button>
           </div>
 
@@ -54,7 +54,7 @@
             <div class="block">
               <label class="lbl">{{ t('Send the request to a manager') }}</label>
               <button class="btn btn-outline full" :disabled="sending" @click="sendRequest">
-                {{ sending ? t('Sending…') : t('Send approval request') }}
+                {{ t('Send approval request') }}
               </button>
             </div>
           </template>

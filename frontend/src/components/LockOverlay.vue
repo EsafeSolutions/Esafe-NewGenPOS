@@ -23,7 +23,7 @@
           />
           <div v-if="error" class="lock-error">{{ error }}</div>
           <button class="btn btn-primary btn-lg lock-btn" :disabled="checking">
-            {{ checking ? t('Checking…') : t('Unlock') }}
+            {{ t('Unlock') }}
           </button>
         </form>
         <button class="lock-link" @click="startForgot">{{ t('Forgot your PIN?') }}</button>
@@ -39,7 +39,7 @@
                  :placeholder="t('Repeat PIN')" autocomplete="off" @input="error = ''" />
           <div v-if="error" class="lock-error">{{ error }}</div>
           <button class="btn btn-primary btn-lg lock-btn" :disabled="checking">
-            {{ checking ? t('Saving…') : t('Set PIN') }}
+            {{ t('Set PIN') }}
           </button>
         </form>
       </template>

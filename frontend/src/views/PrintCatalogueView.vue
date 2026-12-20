@@ -6,7 +6,7 @@
     <div class="catalogue-layout">
       <div class="catalogue-controls">
         <label class="field"><span>{{ t('Outlet') }}</span><select v-model="profile" :disabled="loading || preparing" :aria-label="t('Catalogue outlet')"><option value="">{{ t('Choose an outlet') }}</option><option v-for="name in profiles" :key="name">{{ name }}</option></select></label>
-        <ProcessingProgress v-if="loading" :label="t('Loading all items…')" :detail="String(rows.length)" />
+        <ProcessingProgress v-if="loading" :label="t('')" :detail="String(rows.length)" />
         <button v-if="loading" class="btn btn-outline" @click="cancelLoad">{{ t('Cancel loading') }}</button>
         <fieldset :disabled="!loaded || loading || preparing">
           <label class="field"><span>{{ t('Document title') }}</span><input v-model="options.title" :aria-label="t('Catalogue title')" maxlength="100" /></label>
@@ -49,7 +49,7 @@ const categories = computed(() => [...new Set(rows.value.map(row => row.category
 const brands = computed(() => [...new Set(rows.value.map(row => row.brand || 'Unbranded'))].sort())
 const selected = computed(() => rows.value.filter(row => (!category.value || (row.category || 'Uncategorised') === category.value) && (!brand.value || (row.brand || 'Unbranded') === brand.value) && (!search.value || `${row.item_name} ${row.item_code} ${row.description}`.toLocaleLowerCase().includes(search.value.toLocaleLowerCase()))))
 let generation = 0
-function cancelLoad() { generation++; loading.value = false; loaded.value = false; progress.value = ''; error.value = t('Loading cancelled. Refresh all items before preparing a document.') }
+function cancelLoad() { generation++; loading.value = false; loaded.value = false; progress.value = ''; error.value = t('') }
 async function loadAll() {
   if (!profile.value || session.offline) return
   const seq = ++generation, outlet = profile.value

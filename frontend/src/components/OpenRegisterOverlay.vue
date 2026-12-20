@@ -21,7 +21,7 @@
             :disabled="busy || session.offline"
             @click="retry"
           >
-            <Icon name="refresh" /> {{ busy ? t('Checking…') : t('Check and retry closing') }}
+            <Icon name="refresh" /> {{ t('Check and retry closing') }}
           </button>
           <p class="muted small">
             {{ t('Retries keep the saved counts and skip sales already posted.') }}
@@ -51,7 +51,7 @@
               />
             </label>
             <button class="btn btn-primary choice-btn" :disabled="busy || session.offline" @click="forceNew">
-              <Icon name="play" /> {{ busy ? t('Opening…') : t('Open a new shift') }}
+              <Icon name="play" /> {{ t('Open a new shift') }}
               <span class="choice-hint"
                 >{{ t('The previous shift keeps its own sales and closing count. A manager can finish posting it separately.') }}</span
               >
@@ -184,7 +184,7 @@
             :disabled="busy || !canOpen || oneShiftBlocked || session.offline"
             @click="open"
           >
-            {{ busy ? t('Opening…') : t('Open Register') }}
+            {{ t('Open Register') }}
           </button>
           <p v-if="!canOpen" class="muted small dead-end" style="text-align: center">
             {{ t("You don't have permission to open a register.") }}

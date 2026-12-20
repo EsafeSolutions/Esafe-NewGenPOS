@@ -4,7 +4,7 @@
       <section ref="dialog" class="b2b-dialog b2b-return-dialog" role="dialog" aria-modal="true" :aria-label="t('Return invoice items')" tabindex="-1" @keydown.tab="trapFocus">
         <header class="b2b-section-heading"><div><h2>{{ t('Return invoice items') }}</h2><p>{{ invoice.name }} · {{ invoice.customer_name }}</p></div><button class="b2b-icon-button" :disabled="busy" :aria-label="t('Close return')" @click="close"><Icon name="close" /></button></header>
         <p v-if="error" class="b2b-error" role="alert">{{ error }}</p>
-        <ProcessingProgress v-if="loading" :label="t('Loading remaining return quantities…')" />
+        <ProcessingProgress v-if="loading" :label="t('')" />
         <template v-else-if="info">
           <B2BHowTo :context="review ? 'return-review' : 'return-select'" expanded />
           <template v-if="!review">
@@ -17,7 +17,7 @@
             <p class="b2b-notice">{{ t('The credit will stay available on this customer account until allocated. No cash refund is posted.') }}</p>
             <div class="b2b-table-wrap"><table><thead><tr><th>{{ t('Item') }}</th><th>{{ t('Return quantity') }}</th><th>{{ t('Discounted rate') }}</th><th>{{ t('Credit amount') }}</th></tr></thead><tbody><tr v-for="(row,index) in review.items" :key="index"><td>{{ row.item_name }}</td><td>{{ Math.abs(row.qty) }} {{ row.uom }}</td><td>{{ money(row.rate,review.currency) }}</td><td>{{ money(Math.abs(row.amount),review.currency) }}</td></tr></tbody></table></div>
             <p class="b2b-return-total">{{ t('Credit including taxes and rounding') }} <strong>{{ money(Math.abs(review.payable_total ?? review.grand_total), review.currency) }}</strong></p>
-            <div class="b2b-inline-actions"><button class="btn btn-outline" :disabled="busy" @click="review = null">{{ t('Back to items') }}</button><button class="btn btn-primary" :disabled="busy || offline" @click="save">{{ t(busy ? 'Saving…' : 'Save credit note draft') }}</button></div>
+            <div class="b2b-inline-actions"><button class="btn btn-outline" :disabled="busy" @click="review = null">{{ t('Back to items') }}</button><button class="btn btn-primary" :disabled="busy || offline" @click="save">{{ t('Save credit note draft') }}</button></div>
           </template>
         </template>
       </section>

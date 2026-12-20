@@ -29,7 +29,6 @@
       </form>
       <div class="page-title"><h1 tabindex="-1">{{ insight ? data?.detail?.title || insightTitle : title }}</h1><button class="text-button" aria-label="Help for this page" @click="openGuide(section)"><Icon name="help" /> <span class="help-label">Help</span></button></div>
       <p v-if="updated && !loading && !error" class="updated">Updated {{ updated }} · {{ data?.currency }}<span v-if="insight && data?.detail"> · {{ data.detail.total }} records</span></p>
-      <div v-if="loading" class="notice loading-notice" role="status"><span class="loading-dot" /> Loading current insights…</div>
       <div v-if="error" role="alert" class="notice error-notice"><strong>{{ error }}</strong><a v-if="expired" href="/login?redirect-to=/dashboard">Sign in</a><button v-else class="text-button" @click="load()">Try again</button></div>
       <template v-if="data && !error">
         <template v-if="data.detail">

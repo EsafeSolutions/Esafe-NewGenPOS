@@ -278,6 +278,17 @@ class WarrantyTests(unittest.TestCase):
         self.ns["capture_supplier_warranty"](receipt)
         self.frappe.db.set_value.assert_not_called()
 
+    def test_purchase_line_supplier_warranty_override_including_zero(self):
+        self.serial.esafepos_supplier_warranty_recorded = 0
+        self.row.esafepos_supplier_warranty_override = 1
+        receipt = record(doctype="Purchase Invoice", update_stock=1, posting_date="2026-12-14", supplier="SUP-1", items=[self.row])
+        for days in (90, 0):
+            self.row.esafepos_supplier_warranty_days = days
+            self.ns["capture_supplier_warranty"](receipt)
+            values = self.frappe.db.set_value.call_args.args[2]
+            self.assertEqual(values["esafepos_supplier_warranty_days"], days)
+            self.assertEqual(values["esafepos_supplier_warranty_end"], "2027-03-14" if days else None)
+
     def test_non_stock_invoices_and_transfers_do_not_start_supplier_warranty(self):
         self.serial.esafepos_supplier_warranty_recorded = 0
         for doc in (record(doctype="Purchase Invoice", update_stock=0), record(doctype="Stock Entry", purpose="Material Transfer")):
@@ -373,7 +384,7 @@ class WarrantyTests(unittest.TestCase):
         exec(compile(ast.Module(body=[node for node in tree.body if isinstance(node, ast.FunctionDef)], type_ignores=[]), "warranty_setup.py", "exec"), ns)
         ns["setup"]()
         fields = create.call_args.args[0]
-        self.assertEqual({"Item", "Serial No", "Warranty Claim", "POS Invoice Item", "Sales Invoice Item", "Delivery Note Item"}, set(fields))
+        self.assertEqual({"Item", "Serial No", "Warranty Claim", "POS Invoice Item", "Sales Invoice Item", "Delivery Note Item", "Purchase Invoice Item"}, set(fields))
         claim_fields = {row["fieldname"]: row for row in fields["Warranty Claim"]}
         self.assertEqual(claim_fields["esafepos_request_key"]["unique"], 1)
         self.assertEqual(claim_fields["esafepos_replacement_key"]["unique"], 1)

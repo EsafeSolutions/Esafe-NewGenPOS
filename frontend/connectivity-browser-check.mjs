@@ -41,7 +41,7 @@ const region = page.getByRole('region', { name: 'POS connectivity' })
 const button = region.getByRole('button', { name: 'Recheck connection', exact: true })
 try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/connectivity-check.html`, { waitUntil: 'domcontentloaded' })
-  await region.getByText('Online', { exact: true }).waitFor()
+  await region.locator('.connectivity-copy strong').filter({hasText:'Connection'}).waitFor()
   await region.getByText('Cache: saved', { exact: true }).waitFor()
   await region.getByText('Cache: saved', { exact: true }).click()
   await region.getByText('Current user and outlet verified', { exact: false }).waitFor()
@@ -67,36 +67,46 @@ try {
   await region.getByText('Cache: needs checking', { exact: true }).waitFor()
   await page.evaluate(()=>{window.session.posProfile='Till'})
   await region.getByText('Cache: saved', { exact: true }).waitFor()
-  assert.ok(await region.getByText(/Connected to CLOUD/).count())
+  assert.equal(await region.getByText('Offline', { exact: true }).count(), 0)
   await page.screenshot({ path: path.join(out, 'online-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await page.screenshot({ path: path.join(out, 'online-mobile.png'), fullPage: true })
   mode = 'slow'
   await button.click()
-  await region.getByText('Checking connection…', { exact: true }).waitFor()
-  await region.getByText('Slow connection', { exact: true }).waitFor()
+  await page.waitForFunction(()=>document.querySelector('.connection-check')?.disabled)
+  await page.waitForFunction(()=>!document.querySelector('.connection-check')?.disabled)
   assert.equal(await page.evaluate(() => window.operations.length), 0, 'pings do not show progress popups')
   mode = 'down'
   await button.click()
-  await region.getByText('ERPNext unavailable', { exact: true }).waitFor()
+  await region.getByText('Saved sales will sync automatically.', { exact: true }).waitFor()
   assert.equal(await page.evaluate(() => window.session.offline), true)
+  assert.equal(await region.getByText('Check your internet connection', { exact: true }).count(),0,'Server failure alone does not ask the user to check internet')
   await page.screenshot({ path: path.join(out, 'unavailable-mobile.png'), fullPage: true })
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.screenshot({ path: path.join(out, 'unavailable-desktop.png'), fullPage: true })
   mode = 'ok'
   await button.click()
-  await region.getByText('Online', { exact: true }).waitFor()
+  await region.locator('.connectivity-copy strong').filter({hasText:'Connection'}).waitFor()
+  await page.waitForFunction(()=>window.reconnections===1)
   assert.equal(await page.evaluate(() => window.reconnections), 1)
+  assert.deepEqual(await page.evaluate(()=>{
+    const messages=[];window.session.notify=message=>messages.push(message)
+    window.networkUp=true;window.session._internetReminderShown=false;window.session.permissions.settings=true
+    window.session.remindInternet();const connected=messages.length
+    window.networkUp=false;window.session.remindInternet();window.session.remindInternet()
+    window.networkUp=true;window.session._internetReminderShown=false
+    return {connected,count:messages.length,message:messages[0]}
+  }),{connected:0,count:1,message:'Please check your internet connection. You can continue using this till.'},'Internet reminder is quiet, deduplicated and only shown for detected network loss')
   const beforeOffline = calls
   await page.evaluate(() => { window.networkUp=false;window.dispatchEvent(new Event('offline')) })
-  await region.getByText('Offline', { exact: true }).waitFor()
+  await region.getByText('Check your internet connection', { exact: true }).waitFor()
   await button.click()
   assert.equal(calls, beforeOffline, 'known network loss does not issue a ping')
   await page.evaluate(() => { window.networkUp=true;window.dispatchEvent(new Event('online')) })
-  await region.getByText('Reconnect needed', { exact: true }).waitFor()
+  await region.getByText('Saved sales will sync automatically.', { exact: true }).waitFor()
   await button.click()
-  await region.getByText('Online', { exact: true }).waitFor()
+  await region.locator('.connectivity-copy strong').filter({hasText:'Connection'}).waitFor()
   for (const response of ['guest','denied']) {
     mode = response
     await button.click()

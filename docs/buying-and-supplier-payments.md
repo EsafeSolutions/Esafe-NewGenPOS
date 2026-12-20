@@ -44,7 +44,7 @@ The **Charge type** control can also record a fixed **Tax only** amount against 
 
 For example, 10 units at LKR 100 plus LKR 100 freight creates LKR 1,100 payable and an estimated receipt valuation of LKR 110 per stock unit. The warehouse's resulting valuation depends on the item's ERPNext valuation method and existing stock. The POS never writes a Bin or Item valuation rate directly.
 
-Costs billed by a separate carrier or discovered after submission must be booked separately and allocated through an ERPNext **Landed Cost Voucher**. They must not also be added to the goods supplier's payable. The simple POS form does not replace jurisdiction-specific tax entry, foreign-currency purchasing, alternate purchase UOMs, linked orders/receipts, returns, or later landed-cost adjustments.
+Costs billed by a separate carrier or discovered after submission must be booked separately and allocated through an ERPNext **Landed Cost Voucher**. They must not also be added to the goods supplier's payable. The simple POS form does not replace jurisdiction-specific tax entry, foreign-currency purchasing, alternate purchase UOMs, linked orders/receipts or later landed-cost adjustments.
 
 Supplier-specific invoice drafts stay separate while the Buying page is open. Switching outlet resets the buying context and its drafts.
 
@@ -68,7 +68,7 @@ Screenshots: [desktop entry](screenshots/buying/emergency-item-desktop.png), [ph
 
 **Supplier account** shows the company-currency net ledger balance, all visible unpaid invoices, paginated purchase history, and the latest 50 submitted Payment Entries. Invoice details show actual receipt valuation rates and the additional costs, with a link to the native invoice.
 
-The net balance is supplier credits minus debits in the permitted company GL entries. A negative balance is supplier credit. It includes credits and advances; therefore it can differ from the sum of invoice outstandings. GL read permission is required to see this balance. Without that permission, the screen still shows the permitted invoices and states that ledger access is required. Credits/advances can be reconciled in ERPNext.
+The net balance is supplier credits minus debits in the permitted company GL entries. A negative balance is supplier credit. It includes credits and advances; therefore it can differ from the sum of invoice outstandings. GL read permission is required to see this balance. Without that permission, the screen still shows the permitted invoices and states that ledger access is required. Purchase-invoice supplier credits can be adjusted against unpaid and new purchases directly in POS; see the 8.0.8 workflow below. Other advances retain their native reconciliation workflow.
 
 Frappe 16 requires dictionary aggregate expressions; the compatibility helper now uses these while retaining legacy expressions on v13–v15. Both paths retain permission-aware `get_list` queries. The Buying page fills its flex parent, including large displays. Failed account loads show a retry action inside the panel while manual invoice entry stays available.
 
@@ -78,7 +78,7 @@ Select unpaid invoices and choose **Pay supplier**. Enter a full or partial amou
 - **Bank Transfer:** choose a Bank mode and enter the transfer reference and date.
 - **Cheque:** choose a Bank mode and enter the cheque number and date, including a future cheque date if applicable. Submitting records an issued cheque, not bank clearance. Clearance remains an ERPNext bank reconciliation operation.
 
-Each settlement is a submitted **Payment Entry**, with `payment_type=Pay`, `party_type=Supplier`, and native Purchase Invoice references. No parallel supplier balance ledger is introduced. Payment links open the native voucher. Native reconciliation, cancellation, and refunds remain in ERPNext.
+Each settlement is a submitted **Payment Entry**, with `payment_type=Pay`, `party_type=Supplier`, and native Purchase Invoice references. No parallel supplier balance ledger is introduced. Payment links open the native voucher. Cancellation and reconciliation of other advance types remain native ERPNext workflows; purchase-invoice supplier credits are allocated in POS. Supplier cash refunds are received directly in Buying, as described below.
 
 ## Reliability and data model
 
@@ -109,3 +109,50 @@ These tests do not execute live ERPNext stock or GL posting. After migration, va
 ERPNext references: [Purchase Invoice](https://docs.frappe.io/erpnext/purchase-invoice), [valuation and payable charge categories](https://docs.frappe.io/erpnext/difference-in-total-and-valuation-in-tax-and-charges), [Landed Cost Voucher](https://docs.frappe.io/erpnext/stock-transactions-landed-cost-voucher).
 
 Scanner/compatibility references: [Frappe database API](https://docs.frappe.io/framework/user/en/api/database), [Frappe 16 aggregate parser](https://github.com/frappe/frappe/blob/version-16/frappe/database/query.py), [Gemini document understanding](https://ai.google.dev/gemini-api/docs/document-processing), [Gemini generateContent reference](https://ai.google.dev/api/generate-content), [Gemini models](https://ai.google.dev/gemini-api/docs/models).
+
+
+## 8.0.6: Returns and stock traceability
+
+Choose a supplier, then **Supplier returns**. Open the original purchase invoice, enter positive quantities for products being returned, actual serial numbers (one per unit) and batch if tracked, then choose **Submit supplier return and credit**. The debit note removes stock from the original warehouse and reduces payable; an excess becomes credit. Quantities cannot exceed purchases less submitted returns. In 8.0.6 these actions used ERPNext; 8.0.7 adds the POS tax/freight return and cash refund workflow below. Credit reconciliation against other invoices is available in POS from 8.0.8.
+
+On receipt, enter **Supplier warranty (days from receipt)** per line. Blank uses the item default; zero means no coverage. Serialized units get a frozen supplier/start/end snapshot available in the Warranty workspace. Non-serialized lines retain their entered duration on the purchase invoice.
+
+Configure batch tracking and expiry on expiry-sensitive items before receipt; purchases then require batch number and expiry date. Expired receipts are rejected. Configure serial tracking before receipt and enter one unique serial per unit. This does not convert existing untracked stock into tracked stock. Run site migration to install the purchase warranty fields.
+
+
+Screenshots: [tracked receipt, desktop](screenshots/buying/tracked-purchase-desktop.png), [tracked receipt, mobile](screenshots/buying/tracked-purchase-mobile.png), [supplier return, desktop](screenshots/buying/supplier-return-desktop.png), [supplier return, mobile](screenshots/buying/supplier-return-mobile.png).
+
+
+## 8.0.7: Tax/freight returns and cash refunds directly in Buying
+
+1. Choose the supplier and **Supplier returns**, then open the original purchase invoice. Enter return quantities and serial/batch details.
+2. Under **Tax and freight credits**, leave fixed charges blank to credit the returned share of item value, or enter the agreed amount. Enter **0** for freight the supplier will not refund. Percentage, inclusive and compound tax rules recalculate automatically from the original invoice.
+3. Choose **Review supplier return**. Check the exact supplier credit and tax/freight amounts, then **Submit supplier return and credit**. Changing any return field requires another review. The server checks remaining quantities and charges against earlier submitted returns.
+4. The debit note creates its own supplier credit. Under **Available supplier credits**, choose **Receive cash refund**. Enter the amount actually received, the receiving cash account and date. Partial refunds are supported; remaining credit stays available.
+5. If the cash physically enters this till, select **Record this cash entering the current till drawer**. An open register, cash-in permission and a matching drawer cash account are required. Otherwise the receipt updates only the selected company cash account.
+6. Choose **Confirm cash received** only after receiving the money. The cash receipt and optional drawer entry are posted together. If the connection drops, use **Check posting result**; repeating the same request cannot create another receipt or drawer movement.
+
+A supplier credit and the original unpaid invoice remain separate documents. Net supplier balance includes both; receiving cash reduces the credit and increases company cash. Existing permissions, workflows, posting periods and native stock/accounting rules still apply. This workflow uses company-currency purchases and cash accounts. Bank/cheque refund receipts are separate workflows. Purchase-invoice credit reconciliation is available directly in POS from 8.0.8.
+
+Screenshots: [tax/freight review, desktop](screenshots/buying/tax-freight-return-desktop.png), [mobile](screenshots/buying/tax-freight-return-mobile.png), [cash refund, desktop](screenshots/buying/supplier-cash-refund-desktop.png), [mobile](screenshots/buying/supplier-cash-refund-mobile.png).
+
+
+## 8.0.8: Apply supplier credits to unpaid and future purchases
+
+### Adjust existing unpaid invoices
+
+1. Select the supplier in **Buying**. Under **Available supplier credits**, choose **Apply to unpaid invoices** on the credit to use.
+2. Enter how much credit to apply to each invoice. The form includes unpaid invoices in the same company currency and payable account; it initially fills available credit in the invoice list order (oldest first).
+3. Check **Credit to apply**, **Credit remaining** and the adjustment date, then choose **Confirm supplier credit adjustment**. Partial allocations are supported. The total cannot exceed the available credit or any selected invoice balance.
+4. The supplier's net ledger balance stays the same: the adjustment reduces invoice debt and available credit equally. Cash and stock do not move. Any unused credit remains available for another invoice or a cash refund.
+5. Use **Supplier credit adjustment history** to open the adjustment and its source credit/target invoice details within POS. A lost response can be recovered with **Check posting result** without applying the credit twice.
+
+### Use remaining credit on a new purchase
+
+On **New purchase invoice**, select **Apply available supplier credits to this purchase** in the purchase summary. Submit the purchase normally. The server applies eligible credits on that invoice's payable account oldest first, up to its fresh outstanding amount. The success message shows the credit applied; the supplier account shows the remaining debt or credit. Any excess credit remains for later purchases. Select this option again when posting the next purchase; no standing background auto-allocation is created.
+
+Purchase posting and its credit adjustments are atomic: if a required adjustment fails, the purchase, stock receipt and adjustments roll back together. Only accessible submitted purchase-invoice credits in company currency are used, with dates no later than the adjustment date. This does not allocate Payment Entry/Journal Entry advances or cross-currency/cross-account balances.
+
+**Setup:** the EsafePOS Manager role receives native journal permissions during migration; other staff require an explicit native permission grant. Run the site migration to add journal retry/supplier attribution and the purchase applied-credit field. Native Journal Entry read/write/create/submit and Account read permissions are required in addition to Buying access. Native journal workflows, mandatory accounting dimensions, posting-period restrictions and invoice permissions remain authoritative.
+
+Screenshots: [credit allocation, desktop](screenshots/buying/supplier-credit-allocation-desktop.png), [mobile](screenshots/buying/supplier-credit-allocation-mobile.png), [new purchase using credit, desktop](screenshots/buying/future-purchase-credit-desktop.png), [mobile](screenshots/buying/future-purchase-credit-mobile.png).

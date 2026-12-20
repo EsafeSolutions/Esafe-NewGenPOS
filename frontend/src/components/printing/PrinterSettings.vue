@@ -7,7 +7,7 @@
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <DeviceSettingsPanel :profile="profile" @restored="deviceRevision++" />
     <label class="field outlet"><span>{{ t('Outlet') }}</span><select v-model="profile" :aria-label="t('Outlet')" :disabled="loading || saving || session.offline" @change="loadProfile"><option v-for="name in profiles" :key="name" :value="name">{{ name }}</option></select></label>
-    <ProcessingProgress v-if="loading" :label="t('Loading printer settings…')" />
+    <ProcessingProgress v-if="loading" :label="t('')" />
     <p v-else-if="!profile" class="notice">{{ t('No outlets are available for printer setup.') }}</p>
     <template v-if="loaded">
       <EsafePrinterSetup :key="profile + ':' + deviceRevision" :profile="profile" :defaults="esafeDefaults" :can-write="canWrite" :needs-migration="esafeNeedsMigration" :offline="session.offline" @saved="esafeDefaults=$event" />
@@ -27,7 +27,7 @@
         </section>
       </fieldset>
       <p v-if="!canWrite" class="notice">{{ t('You need permission to edit this POS Profile to change its printer setup.') }}</p>
-      <div class="actions"><button class="btn btn-primary" :disabled="!editable" @click="save">{{ saving ? t('Saving…') : t('Save printer settings') }}</button><button class="btn btn-outline" :disabled="!editable || !savedHost || dirty" @click="test">{{ t('Print test receipt') }}</button><span v-if="dirty && form.host" class="hint">{{ t('Save changes before printing a test.') }}</span></div>
+      <div class="actions"><button class="btn btn-primary" :disabled="!editable" @click="save">{{ t('Save printer settings') }}</button><button class="btn btn-outline" :disabled="!editable || !savedHost || dirty" @click="test">{{ t('Print test receipt') }}</button><span v-if="dirty && form.host" class="hint">{{ t('Save changes before printing a test.') }}</span></div>
     </template>
     <section class="setup-section browser-section"><h3>{{ t('Browser and label printing') }}</h3><p>{{ t('Browser printing remains an explicit option. Match the paper size, use 100% scale and turn off browser headers and footers. Esafe silent printing uses the workstation assignments above.') }}</p><button v-if="session.settings.enable_labels && session.permissions.print_labels" class="text-btn" @click="$emit('labels')">{{ t('Open labels and calibration') }}</button></section>
   </section>

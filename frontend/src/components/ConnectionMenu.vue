@@ -2,7 +2,7 @@
   <details ref="root" class="connection-menu" @keydown.esc.stop.prevent="close(true)">
     <summary ref="trigger" :class="[status.tone, { disconnected: session.offline }]" :title="status.label" :aria-label="t('Connection, cache & sync')">
       <span class="status-dot" aria-hidden="true" />
-      <span>{{ t(session.offline ? serverConnection.reason === 'busy' ? 'Server busy' : serverConnection.reason === 'slow' ? 'Server slow' : 'Offline' : 'Connection') }}</span>
+      <span>{{ t('Connection') }}</span>
       <b v-if="session.queuedCount" class="queue-count">{{ session.queuedCount > 99 ? '99+' : session.queuedCount }}</b>
       <Icon v-if="updates?.revision?.value" name="refresh" :size="12" :title="t('POS update available')" />
     </summary>
@@ -11,9 +11,9 @@
       <ConnectivityStatus embedded @status="status = $event" />
       <div class="sync-actions">
         <FullSyncButton @show-queue="emit('show-queue')" />
-        <button v-if="!session.reportsOnly" class="btn btn-outline" @click="close(); emit('show-queue')">{{ t('Offline sales log') }} <b>{{ session.queuedCount }}</b></button>
+        <button v-if="!session.reportsOnly" class="btn btn-outline" @click="close(); emit('show-queue')">{{ t('Saved sales log') }} <b>{{ session.queuedCount }}</b></button>
       </div>
-      <p class="muted small">{{ t('Connect and run Send & sync before working offline. Saved sales upload when the server returns. Keep this browser’s site data until all sales are sent.') }}</p>
+      <p class="muted small">{{ t('Run Send & sync to keep this till prepared. Saved sales upload automatically. Keep this browser’s site data until all sales are sent.') }}</p>
       <slot />
     </section>
   </details>
@@ -26,7 +26,6 @@ import { t } from '../i18n'
 import Icon from './Icon.vue'
 import ConnectivityStatus from './ConnectivityStatus.vue'
 import FullSyncButton from './FullSyncButton.vue'
-import { serverConnection } from '../api'
 const emit = defineEmits(['show-queue'])
 const session = useSessionStore(), root = ref(null), trigger = ref(null)
 const status = ref({ tone: 'checking', label: t('Connection not checked') })

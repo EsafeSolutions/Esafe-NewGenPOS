@@ -32,15 +32,24 @@ const suppliers = [{ name: 'SUP-001', supplier_name: 'Greenfield Agri Supplies',
 const invoices = [{ name: 'PINV-0001', posting_date: '2026-11-20', due_date: '2026-12-20', bill_no: 'GF-2947', grand_total: 8500, outstanding_amount: 8500, currency: 'LKR', credit_to: 'Creditors - WA', status: 'Unpaid' }]
 const payments = []
 const posted = new Map()
+let returnNumber = 0, refundNumber = 0, loseRefundResponse = false, loseCreditResponse = false, canApplyCredit = true
+const creditAdjustments = []
+function allocateCredit(credit, allocations, postingDate) {
+  const amount = allocations.reduce((sum, row) => sum + row.amount, 0)
+  for (const row of allocations) { const target = invoices.find(invoice => invoice.name === row.name); target.outstanding_amount -= row.amount; if (!target.outstanding_amount) target.status = 'Paid' }
+  credit.outstanding_amount += amount
+  const result = { name: `CREDIT-ADJ-${creditAdjustments.length + 1}`, total_debit: amount, allocated_amount: amount, posting_date: postingDate, docstatus: 1, credit: credit.name, supplier: 'SUP-001', currency: 'LKR', allocations: allocations.map(row => ({ invoice: row.name, amount: row.amount })) }
+  creditAdjustments.unshift(result); return result
+}
 const item = { name: 'SEED-025', item_name: 'Premium vegetable seed', stock_uom: 'Packet', is_stock_item: 1, last_purchase_rate: 100 }
 await page.route('**/api/method/**', async route => {
   const method = route.request().url().split('.').pop(), args = route.request().postDataJSON()
   calls.push({ method, args })
   let message
-  if (method === 'options') message = { company: 'Weerakoon Agro', currency: 'LKR', today: '2026-11-26', warehouse: 'Main Stores - WA', warehouses: ['Main Stores - WA', 'Shop - WA'], cost_accounts: ['Freight and handling - WA'], supplier_groups: ['Agriculture'], can_create_supplier: true, can_create_invoice: true, can_create_item: canCreateItem, can_edit_prices: canEditPrices, selling_price_list: canEditPrices ? sellingPriceList : null, item_groups: ['Agriculture'], stock_uoms: ['Kg', 'Packet'], can_pay: true, payment_modes: [{ name: 'Cash', type: 'Cash', account: 'Cash - WA' }, { name: 'Bank Transfer', type: 'Bank', account: 'Commercial Bank - WA' }, { name: 'Cheque', type: 'Bank', account: 'Commercial Bank - WA' }] }
+  if (method === 'options') message = { company: 'Weerakoon Agro', currency: 'LKR', today: '2026-11-26', warehouse: 'Main Stores - WA', warehouses: ['Main Stores - WA', 'Shop - WA'], cost_accounts: ['Freight and handling - WA'], supplier_groups: ['Agriculture'], can_create_supplier: true, can_create_invoice: true, can_create_item: canCreateItem, can_edit_prices: canEditPrices, selling_price_list: canEditPrices ? sellingPriceList : null, item_groups: ['Agriculture'], stock_uoms: ['Kg', 'Packet'], can_pay: true, can_apply_credit: canApplyCredit, payment_modes: [{ name: 'Cash', type: 'Cash', account: 'Cash - WA' }, { name: 'Bank Transfer', type: 'Bank', account: 'Commercial Bank - WA' }, { name: 'Cheque', type: 'Bank', account: 'Commercial Bank - WA' }] }
   if (method === 'search_suppliers') message = suppliers.filter(row => !args.search || `${row.name} ${row.supplier_name}`.toLowerCase().includes(args.search.toLowerCase()))
   if (method === 'create_supplier') { message = { name: 'SUP-003', supplier_name: args.supplier_name, supplier_group: args.supplier_group }; if (!suppliers.some(row => row.name === message.name)) suppliers.push(message) }
-  if (method === 'supplier_account') message = { currency: 'LKR', balance: args.supplier === 'SUP-001' ? balance : 0, open_invoices: args.supplier === 'SUP-001' ? invoices.filter(row => row.outstanding_amount > 0) : [], invoices: args.supplier === 'SUP-001' ? invoices : [], payments: args.supplier === 'SUP-001' ? payments : [] }
+  if (method === 'supplier_account') message = { currency: 'LKR', balance: args.supplier === 'SUP-001' ? balance : 0, open_invoices: args.supplier === 'SUP-001' ? invoices.filter(row => row.outstanding_amount > 0) : [], invoices: args.supplier === 'SUP-001' ? invoices : [], payments: args.supplier === 'SUP-001' ? payments : [], credits: args.supplier === 'SUP-001' ? invoices.filter(row => row.outstanding_amount < 0) : [], credit_adjustments: args.supplier === 'SUP-001' ? creditAdjustments : [] }
   if (method === 'search_items') message = [item, ...createdItems].filter(row => `${row.name} ${row.item_name}`.toLowerCase().includes(args.search.toLowerCase()))
   if (method === 'generate_identifier') message = { value: '00999' }
   if (method === 'create_item') {
@@ -57,10 +66,62 @@ await page.route('**/api/method/**', async route => {
       const cost = args.costs.reduce((sum, row) => sum + row.amount, 0)
       const total = args.items.reduce((sum, row) => sum + row.qty * row.rate, 0) + cost
       const invoice = { name: `PINV-${String(++invoiceNumber).padStart(4, '0')}`, posting_date: args.posting_date, due_date: args.due_date, bill_no: args.bill_no, grand_total: total, outstanding_amount: total, currency: 'LKR', credit_to: 'Creditors - WA', status: 'Unpaid', items: args.items, costs: args.costs }
-      invoices.unshift(invoice); balance += total; posted.set(args.idempotency_key, invoice)
+      invoices.unshift(invoice); balance += total
+      if (args.apply_available_credit) {
+        invoice.credit_applied = 0
+        for (const credit of invoices.filter(row => row.outstanding_amount < 0)) {
+          const amount = Math.min(invoice.outstanding_amount, -credit.outstanding_amount)
+          if (amount > 0) { allocateCredit(credit, [{ name: invoice.name, amount }], args.posting_date); invoice.credit_applied += amount }
+        }
+      }
+      posted.set(args.idempotency_key, invoice)
     }
     message = posted.get(args.idempotency_key)
   }
+  if (method === 'return_to_supplier') {
+    const source = invoices.find(row => row.name === args.invoice)
+    const items = args.items.reduce((sum, row) => sum + row.qty * source.items[0].rate, 0)
+    const ratio = items / source.items.reduce((sum, row) => sum + row.qty * row.rate, 0)
+    const charges = (source.costs || []).map((row, index) => ({ description: row.description,
+      amount: -(args.charges?.find(charge => charge.name === `${source.name}-TAX-${index}`)?.amount ?? row.amount * ratio),
+      category: row.kind === 'tax' ? 'Total' : 'Valuation and Total' }))
+    const total = items - charges.reduce((sum, row) => sum + row.amount, 0)
+    if (args.preview) message = { grand_total: -total, net_total: -items, currency: 'LKR', charges, review_hash: `review-${total}` }
+    else {
+      if (!posted.has(args.idempotency_key)) {
+        balance -= total
+        const result = { name: `RETURN-${++returnNumber}`, grand_total: -total, is_return: 1 }
+        posted.set(args.idempotency_key, result)
+        invoices.unshift({ ...result, credit_to: 'Creditors - WA', currency: 'LKR', posting_date: args.posting_date, status: 'Return', outstanding_amount: -total })
+      }
+      message = posted.get(args.idempotency_key)
+    }
+  }
+  if (method === 'receive_supplier_refund') {
+    if (!posted.has(args.idempotency_key)) {
+      const credit = invoices.find(row => row.name === args.invoice)
+      if (args.amount > -credit.outstanding_amount) { await route.fulfill({ status: 417, json: { exception: 'ValidationError: Refund exceeds available credit.' } }); return }
+      credit.outstanding_amount += args.amount; balance += args.amount
+      const result = { name: `REFUND-${++refundNumber}`, payment_type: 'Receive', paid_amount: args.amount,
+        paid_from_account_currency: 'LKR', posting_date: args.posting_date, mode_of_payment: args.mode_of_payment }
+      payments.unshift(result); posted.set(args.idempotency_key, result)
+    }
+    message = posted.get(args.idempotency_key)
+    if (loseRefundResponse) { loseRefundResponse = false; await route.abort('failed'); return }
+  }
+  if (method === 'apply_supplier_credit') {
+    if (!posted.has(args.idempotency_key)) {
+      const source = invoices.find(row => row.name === args.credit)
+      const total = args.allocations.reduce((sum, row) => sum + row.amount, 0)
+      if (total > -source.outstanding_amount || args.allocations.some(row => row.amount > invoices.find(invoice => invoice.name === row.name).outstanding_amount)) {
+        await route.fulfill({ status: 417, json: { exception: 'ValidationError: Supplier credit or invoice balance changed.' } }); return
+      }
+      posted.set(args.idempotency_key, allocateCredit(source, args.allocations, args.posting_date))
+    }
+    message = posted.get(args.idempotency_key)
+    if (loseCreditResponse) { loseCreditResponse = false; await route.abort('failed'); return }
+  }
+  if (method === 'supplier_credit_adjustment_details') message = creditAdjustments.find(row => row.name === args.name)
   if (method === 'pay_supplier') {
     if (rejectPayment) { rejectPayment = false; await route.fulfill({ status: 417, contentType: 'application/json', body: JSON.stringify({ exc_type: 'ValidationError', exception: 'ValidationError: Outstanding balance changed. Refresh and try again.' }) }); return }
     if (!posted.has(args.idempotency_key)) {
@@ -78,7 +139,7 @@ await page.route('**/api/method/**', async route => {
   }
   if (method === 'invoice_details') {
     const invoice = invoices.find(row => row.name === args.name)
-    message = { ...invoice, update_stock: 1, supplier: 'SUP-001', items: (invoice.items || [{ item_code: item.name, qty: 85, rate: 100 }]).map(row => ({ ...row, item_name: item.item_name, uom: item.stock_uom, valuation_rate: 110 })), costs: (invoice.costs || []).map(row => ({ ...row, category: 'Valuation and Total' })) }
+    message = { ...invoice, update_stock: 1, supplier: 'SUP-001', items: (invoice.items || [{ item_code: item.name, qty: 85, rate: 100 }]).map((row, index) => ({ ...row, name: `${invoice.name}-ROW-${index}`, item_name: item.item_name, uom: item.stock_uom, valuation_rate: 110 })), costs: (invoice.costs || []).map((row, index) => ({ ...row, name: `${invoice.name}-TAX-${index}`, charge_type: 'Actual', rate: 0, category: row.kind === 'tax' ? 'Total' : 'Valuation and Total' })) }
   }
   await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ message }) })
 })
@@ -124,7 +185,7 @@ try {
   await page.getByRole('button', { name: 'Submit purchase invoice', exact: true }).click()
   await page.getByRole('status').filter({ hasText: 'PINV-0002' }).waitFor()
   const invoiceCall = calls.find(row => row.method === 'create_invoice')
-  assert.deepEqual(invoiceCall.args.items, [{ item_code: 'SEED-025', qty: 10, rate: 100 }])
+  assert.deepEqual(invoiceCall.args.items, [{ item_code: 'SEED-025', qty: 10, rate: 100, serial_no: '', batch_no: '', expiry_date: '', manufacturing_date: '', supplier_warranty_days: null }])
   assert.deepEqual(invoiceCall.args.costs, [{ description: 'Freight', account: 'Freight and handling - WA', amount: 100 }])
   assert.equal(balance, 9600)
   await page.getByRole('button', { name: 'Pay supplier', exact: true }).click()
@@ -233,8 +294,9 @@ try {
   // In-flight saves cannot be submitted twice or cancelled.
   let finishCreation
   holdItemCreation = new Promise(resolve => { finishCreation = resolve })
+  const savingRequest = page.waitForRequest(request => request.url().endsWith('.create_item'))
   await createItem().click()
-  await dialog.getByRole('button', { name: 'Saving…', exact: true }).waitFor()
+  await savingRequest
   assert.equal(await dialog.getByRole('button', { name: 'Cancel', exact: true }).isDisabled(), true)
   await page.keyboard.press('Escape')
   assert.equal(await dialog.isVisible(), true)
@@ -280,7 +342,7 @@ try {
   await page.getByRole('button', { name: 'Submit purchase invoice', exact: true }).click()
   await page.getByRole('status').filter({ hasText: 'PINV-0003' }).waitFor()
   assert.deepEqual(calls.filter(row => row.method === 'create_invoice').at(-1).args.items,
-    [{ item_code: '00999', qty: 2.5, rate: 125.5 }, { item_code: 'RECOVER-001', qty: 1, rate: 50 }])
+    [{ item_code: '00999', qty: 2.5, rate: 125.5 }, { item_code: 'RECOVER-001', qty: 1, rate: 50 }].map(row => ({ ...row, serial_no: '', batch_no: '', expiry_date: '', manufacturing_date: '', supplier_warranty_days: null })))
 
   // Price access is independent of item creation; a missing setup never chooses another list.
   canEditPrices = false
@@ -324,6 +386,153 @@ try {
   await page.getByText('No matching items. Ask a user with item creation access to add the product.').waitFor()
   assert.equal(await page.getByRole('button', { name: 'Create missing item', exact: true }).count(), 0)
 
+  // Receive tracked stock, record warranty and return one serialized unit.
+  canCreateItem = true
+  Object.assign(item, { has_serial_no: 1, has_batch_no: 1, has_expiry_date: 1, esafepos_supplier_warranty_days: 365 })
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  await page.reload()
+  await page.getByRole('button', { name: /Greenfield Agri Supplies/ }).click()
+  await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
+  await page.getByLabel('Add items', { exact: true }).fill('seed')
+  await page.getByRole('button', { name: /Premium vegetable seed/ }).click()
+  await page.getByLabel('Quantity for Premium vegetable seed').fill('2')
+  await page.getByLabel('Unit cost for Premium vegetable seed').fill('100')
+  assert.equal(await page.getByRole('button', { name: 'Submit purchase invoice', exact: true }).isDisabled(), true)
+  await page.getByLabel('Received serial numbers (one per line)').fill('STOCK-001\nSTOCK-002')
+  await page.getByLabel('Batch number', { exact: true }).fill('BATCH-2026')
+  await page.getByLabel('Expiry date', { exact: true }).fill('2027-11-26')
+  await page.getByLabel('Supplier warranty (days from receipt)').fill('90')
+  await screenshot('tracked-purchase-desktop.png')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await screenshot('tracked-purchase-mobile.png')
+  await page.getByRole('button', { name: 'Submit purchase invoice', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'Stock and supplier balance updated' }).waitFor()
+  const tracked = calls.filter(row => row.method === 'create_invoice').at(-1)
+  assert.equal(tracked.args.items[0].supplier_warranty_days, 90)
+  assert.equal(tracked.args.items[0].expiry_date, '2027-11-26')
+  assert.equal(tracked.args.items[0].serial_no, 'STOCK-001\nSTOCK-002')
+  await page.getByRole('button', { name: 'Supplier returns', exact: true }).click()
+  const sourceName = `PINV-${String(invoiceNumber).padStart(4, '0')}`
+  await page.getByRole('button', { name: sourceName, exact: true }).last().click()
+  await page.getByLabel(/Return quantity/).fill('1')
+  await page.getByLabel('Returned serial numbers (one per line, if tracked)').fill('STOCK-001')
+  await page.getByRole('button', { name: 'Review supplier return', exact: true }).click()
+  await page.getByRole('button', { name: 'Submit supplier return and credit', exact: true }).waitFor()
+  await screenshot('supplier-return-mobile.png')
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  await screenshot('supplier-return-desktop.png')
+  const beforeReturn = balance
+  await page.getByRole('button', { name: 'Submit supplier return and credit', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'Supplier return RETURN-1 submitted' }).waitFor()
+  assert.equal(balance, beforeReturn - 100)
+  const returned = calls.find(row => row.method === 'return_to_supplier' && !row.args.preview)
+  assert.equal(returned.args.items[0].qty, 1)
+  assert.equal(returned.args.items[0].serial_no, 'STOCK-001')
+  await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
+
+  // Credit fixed freight and tax directly, then receive a partial cash refund.
+  const taxed = invoices.find(row => row.name === 'PINV-0002')
+  taxed.costs = [{ description: 'Freight', amount: 100 }, { description: 'VAT', amount: 150, kind: 'tax' }]
+  await page.getByRole('button', { name: 'Supplier returns', exact: true }).click()
+  await page.getByRole('button', { name: 'PINV-0002', exact: true }).last().click()
+  await page.getByLabel(/Return quantity/).fill('2')
+  await page.getByLabel('Freight', { exact: true }).fill('10')
+  await page.getByRole('button', { name: 'Review supplier return', exact: true }).click()
+  await page.getByRole('button', { name: 'Submit supplier return and credit', exact: true }).waitFor()
+  assert.match(await page.locator('.return-review').innerText(), /240/)
+  assert.match(await page.locator('.return-review').innerText(), /VAT:.*30\.00/)
+  await screenshot('tax-freight-return-desktop.png')
+  // Changing agreed freight invalidates the prior review.
+  await page.getByLabel('Freight', { exact: true }).fill('0')
+  assert.equal(await page.getByRole('button', { name: 'Submit supplier return and credit', exact: true }).count(), 0)
+  await page.getByRole('button', { name: 'Review supplier return', exact: true }).click()
+  await page.getByRole('button', { name: 'Submit supplier return and credit', exact: true }).waitFor()
+  assert.match(await page.locator('.return-review').innerText(), /230/)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await screenshot('tax-freight-return-mobile.png')
+  await page.getByRole('button', { name: 'Submit supplier return and credit', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'Supplier return RETURN-2 submitted' }).waitFor()
+  const latestCredit = page.locator('tr').filter({ hasText: 'RETURN-2' }).filter({ has: page.getByRole('button', { name: 'Receive cash refund', exact: true }) })
+  await page.evaluate(() => { test.session.registerSession = { name: 'SHIFT-REFUND' }; test.session.permissions.can_cash_in = true })
+  await latestCredit.getByRole('button', { name: 'Receive cash refund', exact: true }).click()
+  await page.getByLabel('Record this cash entering the current till drawer').check()
+  await page.getByLabel('Cash refund amount', { exact: true }).fill('231')
+  assert.equal(await page.getByRole('button', { name: 'Confirm cash received', exact: true }).isDisabled(), true)
+  await page.getByLabel('Cash refund amount', { exact: true }).fill('50')
+  await page.getByRole('button', { name: 'Confirm cash received', exact: true }).scrollIntoViewIfNeeded()
+  await screenshot('supplier-cash-refund-mobile.png')
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  await screenshot('supplier-cash-refund-desktop.png')
+  const beforeRefund = balance
+  loseRefundResponse = true
+  await page.getByRole('button', { name: 'Confirm cash received', exact: true }).click()
+  await page.getByRole('button', { name: 'Check posting result', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Check posting result', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'Supplier cash refund REFUND-1 received' }).waitFor()
+  assert.equal(refundNumber, 1)
+  assert.equal(calls.find(row => row.method === 'receive_supplier_refund').args.register_session, 'SHIFT-REFUND')
+  assert.equal(balance, beforeRefund + 50)
+  assert.equal(invoices.find(row => row.name === 'RETURN-2').outstanding_amount, -180)
+  await latestCredit.getByRole('button', { name: 'Receive cash refund', exact: true }).click()
+  await page.getByRole('button', { name: 'Confirm cash received', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'Supplier cash refund REFUND-2 received' }).waitFor()
+  assert.equal(invoices.find(row => row.name === 'RETURN-2').outstanding_amount, 0)
+
+  // Apply credit to an unpaid purchase without moving cash; lost responses cannot allocate twice.
+  const availableCredit = page.locator('tr').filter({ hasText: 'RETURN-1' }).filter({ has: page.getByRole('button', { name: 'Apply to unpaid invoices', exact: true }) })
+  await availableCredit.getByRole('button', { name: 'Apply to unpaid invoices', exact: true }).click()
+  await page.getByLabel('Credit amount for PINV-0003', { exact: true }).fill('0')
+  await page.getByLabel('Credit amount for PINV-0004', { exact: true }).fill('101')
+  assert.equal(await page.getByRole('button', { name: 'Confirm supplier credit adjustment', exact: true }).isDisabled(), true)
+  await page.getByLabel('Credit amount for PINV-0004', { exact: true }).fill('40')
+  await screenshot('supplier-credit-allocation-desktop.png')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Confirm supplier credit adjustment', exact: true }).scrollIntoViewIfNeeded()
+  await screenshot('supplier-credit-allocation-mobile.png')
+  const beforeAdjustment = balance, cashCount = payments.length
+  loseCreditResponse = true
+  await page.getByRole('button', { name: 'Confirm supplier credit adjustment', exact: true }).click()
+  await page.getByRole('button', { name: 'Check posting result', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Check posting result', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: 'Supplier credit adjustment CREDIT-ADJ-1 submitted' }).waitFor()
+  assert.equal(creditAdjustments.length, 1)
+  assert.equal(invoices.find(row => row.name === 'RETURN-1').outstanding_amount, -60)
+  assert.equal(invoices.find(row => row.name === 'PINV-0004').outstanding_amount, 160)
+  assert.equal(balance, beforeAdjustment)
+  assert.equal(payments.length, cashCount)
+  await page.getByRole('button', { name: 'CREDIT-ADJ-1', exact: true }).click()
+  await page.getByRole('heading', { name: 'CREDIT-ADJ-1', exact: true }).waitFor()
+  assert.match(await page.locator('.return-review').innerText(), /PINV-0004/)
+  // Carry the unused credit into successive future purchases, retaining excess payable.
+  Object.assign(item, { has_serial_no: 0, has_batch_no: 0, has_expiry_date: 0 })
+  for (const [cost, applied] of [[40, 40], [50, 20]]) {
+    await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
+    await page.getByLabel('Add items', { exact: true }).fill('seed')
+    await page.getByRole('button', { name: /Premium vegetable seed/ }).click()
+    await page.getByLabel('Unit cost for Premium vegetable seed').fill(String(cost))
+    await page.getByLabel('Apply available supplier credits to this purchase').check()
+    if (cost === 40) {
+      await screenshot('future-purchase-credit-mobile.png')
+      await page.setViewportSize({ width: 1440, height: 1050 })
+      await screenshot('future-purchase-credit-desktop.png')
+    }
+    await page.getByRole('button', { name: 'Submit purchase invoice', exact: true }).click()
+    await page.getByRole('status').filter({ hasText: 'Supplier credit applied:' }).waitFor()
+    assert.equal(invoices[0].credit_applied, applied)
+    assert.equal(invoices[0].outstanding_amount, cost - applied)
+  }
+  assert.equal(invoices.find(row => row.name === 'RETURN-1').outstanding_amount, 0)
+  assert.equal(creditAdjustments.length, 3)
+  assert.equal(payments.length, cashCount)
+  // Allocation controls respect permissions independently from cash refund access.
+  canApplyCredit = false
+  await page.reload()
+  await page.getByRole('button', { name: /Greenfield Agri Supplies/ }).click()
+  await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
+  assert.equal(await page.getByLabel('Apply available supplier credits to this purchase').count(), 0)
+
   // New supplier and offline/permission boundaries remain accessible on phones.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('button', { name: 'Change supplier', exact: true }).click()
@@ -340,7 +549,7 @@ try {
   await page.getByRole('alert').filter({ hasText: 'does not have buying access' }).waitFor()
   assert.equal(await page.getByRole('button', { name: 'New purchase invoice', exact: true }).count(), 0)
   assert.deepEqual(errors, [])
-  console.log('PASS purchase with valuation charges, separate supplier drafts, cash/cheque/transfer, partial/full settlement, overpayment guard, lost-response retry, emergency item creation/generation/duplicates/validation/recovery, supplier creation, offline/access controls and desktop/mobile overflow/screenshots')
+  console.log('PASS supplier credit allocations, retry, adjustment history, carry-forward credit on future purchases, permission boundaries, tax/freight review, adjustable freight, partial/full cash refund with retry, tracked receipt with expiry/serial/warranty, partial supplier return and balance credit, purchase with valuation charges, separate supplier drafts, cash/cheque/transfer, partial/full settlement, overpayment guard, lost-response retry, emergency item creation/generation/duplicates/validation/recovery, supplier creation, offline/access controls and desktop/mobile overflow/screenshots')
 } finally {
   await browser.close()
   await server.close()

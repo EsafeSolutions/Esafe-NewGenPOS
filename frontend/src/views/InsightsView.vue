@@ -34,7 +34,7 @@
 
     <!-- Loading -->
     <div v-else-if="loading" class="state-card">
-      <ProcessingProgress :label="t('Loading reports…')" />
+      <ProcessingProgress :label="t('')" />
     </div>
 
     <!-- Failed to read status -->

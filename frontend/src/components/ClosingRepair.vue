@@ -9,7 +9,7 @@
         <h3>{{ t('Correct an item valuation') }}</h3>
         <p>{{ t('Use only when the recorded cost is wrong. This creates a backdated Stock Reconciliation before the first affected sale, keeps the historical quantity and changes stock value and accounts. Later stock entries may need ERPNext reposting.') }}</p>
         <p>{{ t('Enter the verified cost per stock unit, or review the 70% selling-price estimate below. A last purchase rate issue needs its purchase record reviewed.') }}</p>
-        <ProcessingProgress v-if="loading" :label="t('Loading…')" />
+        <ProcessingProgress v-if="loading" :label="t('')" />
         <template v-else-if="context">
           <p v-if="!context.can_create" class="muted">{{ t('Stock adjustment and Stock Reconciliation create access are required.') }}</p>
           <template v-else>

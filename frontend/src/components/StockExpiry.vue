@@ -8,7 +8,7 @@
       <button class="btn btn-outline" :disabled="busy || session.offline">{{ t('Refresh') }}</button>
     </form>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="busy" role="status">{{ t('Loading…') }}</p>
+    <p v-if="busy" role="status">{{ t('') }}</p>
     <p v-if="asOf" class="muted">{{ t('As of') }} {{ asOf }} · {{ t('Quantities are on hand; open POS sales may still reserve stock.') }}</p>
     <div class="expiry-scroll"><table><thead><tr><th>{{ t('Item') }}</th><th>{{ t('Batch') }}</th><th>{{ t('Warehouse') }}</th><th>{{ t('Quantity') }}</th><th>{{ t('Manufacturing date') }}</th><th>{{ t('Expiry date') }}</th><th>{{ t('Status') }}</th></tr></thead>
       <tbody><tr v-for="row in visible" :key="row.name + row.warehouse" :class="{ expired: row.status === 'Expired' }"><td :data-label="t('Item')">{{ row.item }}</td><td :data-label="t('Batch')"><a :href="'/app/batch/' + encodeURIComponent(row.name)" target="_blank" rel="noopener">{{ row.name }}</a><small v-if="row.disabled"> · {{ t('Blocked') }}</small></td><td :data-label="t('Warehouse')">{{ row.warehouse }}</td><td :data-label="t('Quantity')">{{ row.qty }}</td><td :data-label="t('Manufacturing date')">{{ row.manufacturing_date || '—' }}</td><td :data-label="t('Expiry date')">{{ row.expiry_date }}</td><td :data-label="t('Status')">{{ t(row.status) }}</td></tr></tbody></table></div>

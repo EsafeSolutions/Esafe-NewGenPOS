@@ -7,7 +7,7 @@
       <label>{{ t('Gemini model') }}<input v-model.trim="model" required maxlength="90" placeholder="gemini-3.5-flash-lite" /></label>
       <label v-if="configured" class="ocr-toggle"><input v-model="clearKey" type="checkbox" />{{ t('Remove the saved key') }}</label>
       <p class="muted">{{ t('The key is stored as an encrypted server password and is never returned to the browser. Scanning is separate from product image search. Google API charges and quota apply.') }}</p>
-      <button type="submit" class="btn btn-primary">{{ t(busy ? 'Saving…' : 'Save invoice scanning settings') }}</button>
+      <button type="submit" class="btn btn-primary">{{ t('Save invoice scanning settings') }}</button>
     </fieldset>
     <p v-if="message" :role="failed ? 'alert' : 'status'">{{ message }}</p>
     <button v-if="!loaded && !busy" type="button" class="btn btn-outline" @click="load">{{ t('Retry settings') }}</button>

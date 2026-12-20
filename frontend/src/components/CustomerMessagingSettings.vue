@@ -2,7 +2,7 @@
   <section class="messaging-settings">
     <h2>{{ t('Customer messaging') }}</h2>
     <p class="muted">{{ t('Configure SMS, WhatsApp Business API and e-invoice sharing for POS.') }}</p>
-    <ProcessingProgress v-if="loading" :label="t('Loading…')" />
+    <ProcessingProgress v-if="loading" :label="t('')" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <button v-if="!data && !loading" type="button" class="btn btn-outline" @click="load">{{ t('Retry') }}</button>
     <template v-if="data">
@@ -26,7 +26,7 @@
         <h4>{{ t('Roles allowed to send through WhatsApp API') }}</h4><div class="role-options"><label v-for="role in data.roles" :key="role" class="toggle"><input v-model="form.whatsapp_api_roles" type="checkbox" :value="role" /> {{ role }}</label></div>
         <p class="muted small">{{ t('Create and approve this template in WhatsApp Manager. The parameter order must match its numbered body variables. Templates can be used outside the 24-hour customer service window.') }}</p>
         <p class="muted small">{{ t('Placeholders') }}: <code>{customer} {invoice} {company} {currency} {total} {date} {link} {document}</code></p>
-        <button class="btn btn-primary" :disabled="saving || session.offline || !data.ready">{{ t(saving ? 'Saving…' : 'Save messaging settings') }}</button>
+        <button class="btn btn-primary" :disabled="saving || session.offline || !data.ready">{{ t('Save messaging settings') }}</button>
       </form>
       <form class="card settings-card" @submit.prevent="saveWhatsApp">
         <h3>{{ t('WhatsApp Business API integration') }}</h3>
@@ -50,7 +50,7 @@
         <button type="button" class="btn btn-outline" @click="gateway.parameters.push({parameter:'',value:'',header:0})">{{ t('Add gateway parameter') }}</button>
         <h4>{{ t('Roles allowed to send SMS') }}</h4><p class="muted small">{{ t('System Manager can always send. Select cashier roles that may submit paid SMS messages.') }}</p>
         <div class="role-options"><label v-for="role in data.roles" :key="role" class="toggle"><input v-model="gateway.allowed_roles" type="checkbox" :value="role" /> {{ role }}</label></div>
-        <button class="btn btn-primary" :disabled="savingGateway || session.offline">{{ t(savingGateway ? 'Saving…' : 'Save SMS gateway') }}</button>
+        <button class="btn btn-primary" :disabled="savingGateway || session.offline">{{ t('Save SMS gateway') }}</button>
       </form>
       <p v-else class="muted">{{ t('A System Manager with SMS Settings write access can configure the gateway here.') }}</p>
     </template>

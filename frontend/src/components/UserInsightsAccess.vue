@@ -16,7 +16,7 @@
       <p v-else-if="mode === 'Selected reports'" class="muted">{{ t('Only checked POS reports are allowed. Company and outlet restrictions and site feature switches still apply. The Sales dashboard also needs manager and reporting-app permissions.') }}</p>
       <p v-else class="muted">{{ t('Existing roles, access profiles and report action rules decide which reports this user may see.') }}</p>
       <p v-if="error" class="report-error" role="alert">{{ error }} <button type="button" class="btn btn-outline" :disabled="busy" @click="$emit('refresh')">{{ t('Refresh access') }}</button></p>
-      <div class="report-actions"><button class="btn btn-primary" :disabled="busy || !user">{{ busy ? t('Saving…') : t('Save report access') }}</button><span class="muted">{{ t('Saves separately from the POS access level.') }}</span></div>
+      <div class="report-actions"><button class="btn btn-primary" :disabled="busy || !user">{{ t('Save report access') }}</button><span class="muted">{{ t('Saves separately from the POS access level.') }}</span></div>
     </form>
     <p v-else class="muted">{{ t('No users match') }}</p>
   </section>

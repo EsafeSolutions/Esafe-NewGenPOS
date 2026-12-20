@@ -3,6 +3,7 @@ import hashlib
 import json
 import math
 import re
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 import frappe
@@ -10,6 +11,91 @@ from frappe import _
 
 DOCTYPE = "EsafePOS Device"
 KINDS = ("display", "printers")
+
+
+@frappe.whitelist(methods=["POST"])
+def report_health(device_token, pos_profile, health):
+    """Last known workstation evidence only; never authorizes a sale or print."""
+    _access(pos_profile)
+    if not pos_profile:
+        frappe.throw(_("Select an outlet."))
+    if isinstance(health, str):
+        health = json.loads(health)
+    if not isinstance(health, dict):
+        frappe.throw(_("Invalid terminal report."))
+    connection = health.get("printer", "disconnected")
+    if connection not in ("connected", "disconnected", "connecting", "approving", "approval-required"):
+        frappe.throw(_("Invalid printer connection state."))
+    counts = {}
+    for key in ("queued", "refused"):
+        value = health.get(key, 0)
+        if type(value) is not int or not 0 <= value <= 1000000:
+            frappe.throw(_("Invalid terminal sales count."))
+        counts[key] = value
+    version = health.get("version", "")
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        frappe.throw(_("Invalid terminal version."))
+    doc = _device(device_token, locked=True)
+    settings = json.loads(doc.settings or "{}")
+    printers = health.get("printers", [])
+    if not isinstance(printers, list) or len(printers) > 100:
+        frappe.throw(_("Invalid terminal printer inventory."))
+    safe_printers = []
+    for printer in printers:
+        if (not isinstance(printer, dict) or not isinstance(printer.get("id"), str)
+                or not printer["id"] or len(printer["id"]) > 300
+                or not isinstance(printer.get("name", ""), str) or len(printer.get("name", "")) > 300
+                or type(printer.get("approved", False)) is not bool):
+            frappe.throw(_("Invalid terminal printer inventory."))
+        safe_printers.append({key: printer.get(key, False if key == "approved" else "") for key in ("id", "name", "approved")})
+    settings["_terminal_health"] = dict(counts, profile=pos_profile,
+        seen_at=datetime.now(timezone.utc).isoformat(), user=frappe.session.user,
+        version=version, printer=connection, printers=safe_printers,
+        remote_protocol=1 if health.get("remote_protocol") == 1 else 0,
+        locked=health.get("locked") is True)
+    from esafepos.api.terminal_management import pending_commands
+    commands = pending_commands(settings, pos_profile)
+    doc.settings = json.dumps(settings)
+    doc.save(ignore_permissions=True)
+    return {"ok": True, "commands": commands}
+
+
+@frappe.whitelist()
+def list_terminals(pos_profile, start=0):
+    _access(pos_profile, manage=True)
+    if not pos_profile:
+        frappe.throw(_("Select an outlet."))
+    start = max(0, min(50000, int(start)))
+    rows = frappe.get_all(DOCTYPE, fields=["name", "label", "settings"],
+                          order_by="name asc", start=start, page_length=200)
+    result = []
+    for row in rows:
+        settings = json.loads(row.settings or "{}")
+        health = settings.get("_terminal_health", {})
+        if health.get("profile") != pos_profile and pos_profile not in settings:
+            continue
+        # Do not expose another outlet's last report or any identity/recovery secrets.
+        visible = health if health.get("profile") == pos_profile else {}
+        from esafepos.api.terminal_management import command_history
+        result.append(dict(device_id=row.name, label=row.label, health=visible,
+                           commands=command_history(settings, pos_profile)))
+    return {"terminals": result, "next_start": start + 200 if len(rows) == 200 else None}
+
+
+@frappe.whitelist(methods=["POST"])
+def rename_terminal(pos_profile, device_id, label):
+    _access(pos_profile, manage=True)
+    if not pos_profile or not isinstance(label, str) or not label.strip() or len(label) > 100:
+        frappe.throw(_("Enter an outlet and a terminal name within 100 characters."))
+    doc = frappe.get_doc(DOCTYPE, device_id)
+    settings = json.loads(doc.settings or "{}")
+    if settings.get("_terminal_health", {}).get("profile") != pos_profile and pos_profile not in settings:
+        frappe.throw(_("Terminal not found for this outlet."), frappe.PermissionError)
+    doc.label = label.strip()
+    doc.save(ignore_permissions=True)
+    from esafepos.api import audit
+    audit.log(audit.SETTINGS_CHANGE, pos_profile=pos_profile, detail="Terminal renamed: " + doc.name)
+    return {"ok": True}
 
 
 def _key(value):

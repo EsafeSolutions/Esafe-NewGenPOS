@@ -30,7 +30,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/ui-polish.html`,{waitUntil:'domcontentloaded'})
   await page.waitForFunction(()=>window.ready,{},{timeout:60000})
   await page.locator('.tile').first().waitFor()
-  assert.equal(await page.locator('.pos-version').textContent(),'v8.0.0')
+  assert.equal(await page.locator('.pos-version').textContent(),'v8.0.5')
   assert.notEqual(await page.locator('.tile').first().evaluate(el=>getComputedStyle(el).boxShadow),'none')
   for(const theme of ['light','dark'])for(const width of [1440,390]){
     await page.setViewportSize({width,height:width===390?844:1000})

@@ -1,13 +1,43 @@
 # ESAFE POS Project Logbook and Component Reference
 
 **Project:** ESAFE POS (Frappe app package `esafepos`)
-**Snapshot:** v8.0.0, repository and product guide updated 2026-12-15<br>
+**Snapshot:** v8.0.8, repository and product guide updated 2026-12-19<br>
 **Purpose:** engineering overview of the product, its features, modules, data model, release history, problems and fixes.
 **Audience:** maintainers, integrators, reviewers, and technical stakeholders.
 
 > This document records the features, engineering history, problems encountered, fixes and verification visible in this repository. For cashier procedures and settings instructions, use the [user guide](user-guide.md) and [website guide](website-guide.md). The [user guide changelog](user-guide.md#19-changelog) retains the operational release wording; this log also includes inherited history, source commits and unresolved deployment checks.
 
 **Find a record:** [Feature inventory](#2-product-features) · [Dated engineering log](#8-project-logbook--release-milestones) · [Historical releases](#historical-release-index) · [Problems and fixes](#problems-encountered-and-fixes) · [Remaining verification](#remaining-verification-and-known-limitations) · [Complete commit history](#complete-commit-history).
+
+## v8.0.8 — Supplier credit allocation within POS (2026-12-19)
+
+Buying adds **Apply to unpaid invoices** beside available supplier credits. Users allocate a credit across one or more unpaid purchases, review amount/remaining credit, and post a balanced native Journal Entry with voucher type Debit Note: debit the target invoice payable references and credit the source credit reference on the same supplier account. This follows the native reconciliation journal convention without writing GL/outstanding values directly, touching cash, or changing stock. Fresh source/target reads, supplier and sorted invoice locks, currency/account/company/supplier checks, posting dates, amount precision and per-invoice/combined credit caps protect posting. Journal Entry read/write/create/submit and Account read permissions, normal document permissions and native workflows are retained.
+
+New purchase invoices offer **Apply available supplier credits to this purchase**. The server uses accessible, submitted, company-currency credits on the new invoice's payable account, oldest first and posted no later than the adjustment date. It applies only the outstanding amount, retains surplus for subsequent purchases, and records the applied total. Invoice stock receipt, warranty hooks, native journals and this total are one request transaction; failure rolls back the purchase and allocations. Retry identities prevent manual or automatic allocation from repeating. Available credit and adjustment history refresh in Buying, and adjustment details open inside POS.
+
+EsafePOS Manager receives journal read/write/create/submit/print during migration; cashier grants remain unchanged.
+
+Affected components: BuyingView.vue, buying.py, install.make_buying_fields, Buying browser fixtures and Python tests. Data model: existing native Journal Entry gains unique `esafepos_buying_key`, request hash, outlet and supplier attribution; Purchase Invoice gains read-only `esafepos_supplier_credit_applied`. Journal Entry Account invoice references remain the allocation audit. No new DocType or parallel ledger. Run site migration before use. Credits used for cash refunds are no longer available for allocation; allocation similarly reduces the cash-refundable balance. Foreign-currency/cross-payable-account credits are excluded.
+
+Verification: 120 passing Buying/warranty/expiry Python tests; browser workflows for partial manual allocation, no cash/net-ledger change, response-loss retry, in-POS history, two future purchases carrying/exhausting surplus credit, and permission controls. Desktop/mobile screenshots are linked from the Buying guide. Production bundles rebuilt and 8.0.8 version/release IDs aligned. Local tests mock framework/ledger services; a live ERPNext GL/outstanding, transaction rollback and cancellation check remains deployment verification.
+
+## v8.0.7 — POS supplier tax/freight returns and cash refunds (2026-12-19)
+
+BuyingView and buying.py now review and post supplier returns with original tax/freight rows. Fixed Actual charges default to a proportion of returned net item value; buyers can enter an agreed credit, including zero for non-refundable freight. Native calculation preserves tax accounts, valuation categories, percentages, inclusive and compound rules. Fixed invoice discounts are prorated. Original charge totals less submitted returns cap further credits, including repeated tax accounts. A preview returns exact native totals and a review hash; editing the form clears the review, and changed totals require another review before posting. Native insert-time validation is checked against the reviewed totals before submission; return rounding is disabled so the reviewed grand total is the credited payable.
+
+Debit notes set native `update_outstanding_for_self=1`, preserving an independently refundable credit instead of automatically reducing the original invoice outstanding. The company supplier ledger still reflects the net return; unpaid original invoices and unrefunded credits remain separately visible. No new DocTypes or custom fields are introduced.
+
+Supplier account responses include all accessible negative-outstanding purchase credits. Buyers with Payment Entry permissions can receive partial/full cash refunds using a submitted native Receive/Supplier Payment Entry with a negative Purchase Invoice allocation, paying from the payable account into an enabled company-currency Cash account. Supplier/credit locks, fresh outstanding checks and request identity protect repeated/concurrent POS requests. Optional till cash-in uses the existing register service, owner/outlet/permission checks and a matching drawer account in the same transaction. Failed requests roll back the drawer movement and receipt together; retries return the earlier receipt without adding another movement. Online operation and native document workflows remain enforced.
+
+Verification: 110 passing Buying/warranty/expiry Python tests; browser fixture coverage for tax/freight review, adjusted/zero freight, review invalidation, partial/full cash receipts, over-refund prevention and response-loss retry with desktop/mobile screenshots; production build and synchronized 8.0.7 metadata. Live ERPNext tax/stock/GL posting and shift-close cash reconciliation remain deployment verification, since local tests mock framework services.
+
+## v8.0.6 — Supplier returns and purchase traceability (2026-12-19)
+
+Buying adds Supplier returns. Open an original submitted stock purchase and select return quantities: a native Purchase Invoice debit note removes stock and reduces supplier payable or creates supplier credit. The API checks company, supplier, currency, permissions, original rows, remaining quantities, warehouses and serial membership. Supplier/source locks serialize POS retries; request identities prevent duplicate posting. Native ERPNext validates stock and accounting. Tax/freight purchases use its return editor for charge reversals; cash refunds and credit reconciliation also use ERPNext.
+
+Purchase lines record supplier warranty days (blank uses item default; zero disables coverage). New Purchase Invoice Item fields `esafepos_supplier_warranty_days` and `esafepos_supplier_warranty_override` retain receipt terms. The existing warranty hook freezes supplier, duration and receipt-based dates on received Serial No records without resetting earlier snapshots. Batch expiry/manufacturing dates and unique serial entry remain native tracking, configured on Item before receipt. Invoice details expose batch, serial and warranty values. Components: BuyingView.vue, buying.py, warranties.py and warranty_setup.py. Run site migration before use.
+
+Verification: 98 passing buying/warranty/expiry Python tests, passing fixture-backed Buying browser checks with desktop/mobile screenshots, production build and aligned 8.0.6 metadata. Live ERPNext stock/GL posting remains a deployment check; local checks use mocked services without writing real ledgers.
 
 ## 1. Project at a glance
 
@@ -26,9 +56,31 @@ EsafePOS is a browser-based point-of-sale application for ERPNext and Frappe. It
 
 ## 2. Product features
 
+**Current Buying credit capabilities (8.0.8):** supplier returns with tax/freight review, supplier cash refunds, credit allocation across unpaid invoices, carry-forward credit on new purchases, and in-POS adjustment history. These use native purchase, payment and journal documents.
+
 ### v8.0.0 — Recovery, printing and UI surfaces
 
 Adaptive, authenticated connection recovery distinguishes server slowness/throttling from network failure. Automatic native receipt preparation overlaps drawer submission and continues after the cashier moves on; pending print audit updates recover in the background. Coordinated light/dark elevation, a quieter cart, teal product actions and compact receipt feedback refresh the existing POS. Existing printer/output settings and duplicate/permission protections remain authoritative. See [POS speed and printing](pos-performance-and-printing.md) and [desktop/mobile previews](screenshots/v8-ui/).
+
+### v8.0.5 — 2026-12-19
+
+Added admin-only remote POS restart, lock, saved-sale synchronization, Print Manager reconnect/discovery and approved printer assignment commands. Server commands are outlet-scoped, permission-checked at creation and claim, audited, idempotent by request ID, limited to ten pending/fifty retained per device and expire after ten minutes. Target tills claim once, persist attempted/results locally and retry acknowledgements without repeating effects. Baskets, payment dialogs, dirty forms, unsent sales for restarts and active/uncertain output defer execution. POS restart reloads the reporting browser tab; Windows/service restart and desktop takeover require a separate native agent and are not implemented. Remote assignments verify current native permission via non-printing previews, retain unrelated options and disable old drawer/calibration on receipt-printer changes. Admin server diagnostics measure API/DB response, site DB size, host load/memory and worker CPU/memory where available; no Frappe Cloud quota/billing metric is invented. Modules: terminal_management API, device_settings report/history, terminalHealth, remoteCommands, printing/esafe, TerminalManagerView and App. Existing Device settings JSON stores bounded _terminal_commands; existing local journal stores remote-command evidence. No new DocTypes/fields or migration. Reporting remains once per minute/device across tabs, including locked visible tills; commands never gate checkout/native printing. Verification: browser command lifecycle/idle/expiry/replay guards, native printing orchestration and admin/cashier desktop/mobile UI; release and offline native regressions plus production build. An isolated temporary Python 3.11 runtime ran 25 device tests, 8 remote-management permission/lifecycle tests and 20 printing API tests successfully (53 total). The runtime is under ignored .tmp and does not change system Python. Live ERP, physical hardware and native-agent support remain deployment limits. See [Terminal Manager](terminal-manager.md).
+
+### v8.0.4 — 2026-12-19
+
+Added an outlet-scoped Terminal Manager for POS settings administrators, with terminal names, last report/user/version, local Print Manager connection and queued/refused sale counts. Reports older than 150 seconds are explicitly outdated, not asserted offline. Authorized administrators can rename devices and open existing printer/device-recovery tools. Cashier chrome no longer exposes connection/sync menus or internet reminders; local receipt/payment queue notices are admin-only while monetary/print failures remain visible. Existing EsafePOS Device settings JSON now holds a bounded `_terminal_health` snapshot; no new DocType/field migration. Metadata reports run once per minute per device across tabs, skip hidden/locked/disconnected tills, have a 2.5-second deadline and never gate output or sales. New modules: terminalHealth, TerminalManagerView; extended device_settings API, App/NavRail and existing checkout messages. Update #6 synchronizes versions and assets. Verification: admin/cashier responsive browser checks, offline native print regression, release UI and production build; Python API tests are included but require a Python-enabled environment. Remote evidence is client-reported and cannot prove physical completion. See [Terminal Manager](terminal-manager.md).
+
+### v8.0.3 — 2026-12-19
+
+Replaced prominent Offline/server-state labels with a stable Connection label. A deduplicated internet reminder is shown only when navigator reports network loss; ERP-only outages produce no internet warning. Saved receipts, payment notifications and sales-log labels explain durable local saving and automatic sync. Financial queue state, local printing, retry policy, authentication failures and rejected-sale attention remain intact. Modules: ConnectivityStatus, ConnectionMenu, session reminders, ReceiptModal, PaymentOverlay, OfflineLogModal and settings labels. No data-model change. Update #5 and synchronized versions accompany regenerated assets. Verification: focused connection/browser and offline native printing checks, release-history checks and production build.
+
+### v8.0.2 — 2026-12-19
+
+Removed shared loading/progress presentation and its timers, standalone loading labels, receipt waiting indicator and approval spinners. Busy flags, transaction guards, permissions and error messages remain intact. Native-manager recovery also responds to internet-loss events without depending on ERP. Components: ProcessingProgress, OperationStatus, receipt/approval and workspace labels, dashboard loading notice, printing/esafe lifecycle. No data-model/schema changes. Update #4 lists the behavior and local manager prerequisites. Verification: production build, offline native printing/HTTP 429 regression and quiet UI browser checks; physical output remains a workstation validation step.
+
+### v8.0.1 — 2026-12-19
+
+Prepared cached tills continue checkout and local native receipt/drawer operation during ERP outages and compute limits. Print-status reporting and background polling are paced to reduce request load. Updated Stuffs records these changes as Update #3. Repository instructions now require an automatic version increment and release entry for every completed change set. App, frontend, lockfile and release catalogue versions are synchronized; production assets are rebuilt. Verification: offline native SDK and HTTP 429/slow-server checks passed; release-panel desktop/mobile browser checks and production build validate this release. Physical output/live reconciliation remain unverified; Python audit tests require a Python-enabled environment. No new DocType or data-model change.
 
 ### Unreleased
 

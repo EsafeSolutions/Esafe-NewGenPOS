@@ -22,7 +22,7 @@
         <div class="result-meta"><small class="muted" role="status">{{ t('{n} items loaded', { n: items.length }) }}</small><button class="btn btn-outline" type="button" :disabled="!items.length || loading" @click="exportItems"><Icon name="download" />{{ t('Export loaded items') }}</button></div>
         <p v-if="searchError" role="alert">{{ searchError }} <button class="btn btn-outline" type="button" @click="searchItems()">{{ t('Retry') }}</button></p>
         <div class="item-results">
-          <ProcessingProgress v-if="loading && !items.length" class="muted" :label="t('Loading…')" />
+          <ProcessingProgress v-if="loading && !items.length" class="muted" :label="t('')" />
           <div v-else-if="!items.length" class="muted">{{ t('No products found') }}</div>
           <button v-for="item in items" :key="item.name" class="item-result"
             :class="{ selected: draft?.item_code === item.name }" :aria-pressed="draft?.item_code === item.name"
@@ -38,7 +38,7 @@
             <span v-else-if="item.variant_of" class="item-badge">{{ t('Variant') }}</span>
           </button>
           <button v-if="hasMore" class="btn btn-outline more-items" :disabled="loading || saving" @click="searchItems(true)">
-            {{ loading ? t('Loading…') : t('Load more items') }}
+            {{ loading ? t('') : t('Load more items') }}
           </button>
         </div>
       </div>
@@ -156,7 +156,7 @@
           <small v-else-if="!draft.price_list" class="muted">{{ t('No selling price lists are available to your account.') }}</small>
           <button v-if="draft.can_edit_item || draft.units.some((unit) => unit.editable)" class="btn btn-primary"
             :disabled="draft.barcodes.some((row) => row.generating)">
-            {{ saving ? t('Saving…') : t('Save changes') }}
+            {{ t('Save changes') }}
           </button>
         </fieldset>
         </form>
@@ -164,7 +164,7 @@
         <ItemWarehouseStock v-if="options.can_view_stock && draft.is_stock_item && !draft.has_variants && !opening" v-show="section === 'inventory'" :key="draft.item_code" :item-code="draft.item_code" :active="section === 'inventory'" :disabled="saving" @busy="saving = $event" @updated="stockUpdated" />
         <p v-else-if="section === 'inventory'" class="muted">{{ t('Select a stock item or an individual variant to view inventory.') }}</p>
       </div>
-      <div v-else class="card items-card muted">{{ opening ? t('Loading…') : t('Select an item to manage its details.') }}</div>
+      <div v-else class="card items-card muted">{{ opening ? t('') : t('Select an item to manage its details.') }}</div>
     </template>
   </section>
 </template>

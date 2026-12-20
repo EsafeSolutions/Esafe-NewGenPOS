@@ -7,17 +7,17 @@
       <div class="modal-header">
         {{
           receipt.is_return
-            ? receipt.offline ? t('Refund queued (offline)') : t('Refund complete')
-            : receipt.offline ? t('Sale queued (offline)') : t('Sale complete')
+            ? t('Refund complete')
+            : t('Sale complete')
         }}
         <button v-if="!canThankCustomer" class="btn-ghost" :aria-label="t('Close receipt')" @click="dismissReceipt"><Icon name="close" /></button>
       </div>
       <div class="modal-body">
-        <div v-if="receipt.offline && receipt.is_return" class="offline-banner">
-          {{ t('Refund {amount} to the customer. It posts to ERPNext when the connection is back.', { amount: money(Math.abs(receipt.grand_total), receipt.currency) }) }}
+        <div v-if="session.permissions.settings && receipt.offline && receipt.is_return" class="offline-banner">
+          {{ t('Refund {amount} to the customer. This refund is saved on the till and will sync automatically.', { amount: money(Math.abs(receipt.grand_total), receipt.currency) }) }}
         </div>
-        <div v-else-if="receipt.offline" class="offline-banner">
-          {{ t('Saved offline, it will post to ERPNext automatically when the connection returns.') }}
+        <div v-else-if="session.permissions.settings && receipt.offline" class="offline-banner">
+          {{ t('Saved on this till. It will sync automatically.') }}
         </div>
         <div v-if="receipt.change_amount > 0" class="change-banner">
           {{ t('Change due:') }}
@@ -107,7 +107,7 @@
           :disabled="emailing"
           @click="emailReceipt"
         >
-          {{ emailing ? t('Sending…') : t('Email receipt') }}
+          {{ t('Email receipt') }}
         </button>
         <button v-if="(receipt.can_edit_customer_details ?? receipt.can_edit_walk_in) && !session.offline && !receipt.offline"
           class="btn btn-outline" :aria-expanded="customerEditorOpen" @click="openCustomerDetails">
@@ -125,9 +125,8 @@
           :aria-expanded="shareOpen" :title="t(session.offline ? 'Reconnect to share this receipt' : 'Share receipt via WhatsApp')" @click="openWhatsAppShare">
           <Icon name="whatsapp" :size="19" /> {{ t('WhatsApp') }}
         </button>
-        <p v-if="printing" class="receipt-progress muted small" role="status"><Icon name="refresh" /> {{ t('Sending receipt…') }}</p>
         <button v-if="!isReprint || mayReprint" class="btn btn-outline" data-tour="receipt-print" :disabled="printing" @click="print()">
-          {{ printing ? t('Printing…') : t('Print receipt') }}
+          {{ t('Print receipt') }}
         </button>
         <button v-if="useSilent && (!isReprint || mayReprint)" class="btn btn-outline" :disabled="printing" @click="print(true)">{{ t('Browser print') }}</button>
         <button v-if="useSilent && printManager.state.connection!=='connected'" class="btn btn-outline" :disabled="printing" @click="connectManager">{{ t('Connect Esafe Print Manager') }}</button>

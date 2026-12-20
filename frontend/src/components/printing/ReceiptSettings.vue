@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 Esafe (PVT) LTD; SPDX-License-Identifier: AGPL-3.0-only -->
 <template><section class="receipt-settings">
   <p v-if="session.offline" class="notice">{{ t('Connect to change receipt settings.') }}</p>
-  <ProcessingProgress v-if="loading" :label="t('Loading receipt settings…')" />
+  <ProcessingProgress v-if="loading" :label="t('')" />
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <fieldset v-if="ready" :disabled="loading || saving || session.offline">
 
@@ -192,7 +192,7 @@
 
   </fieldset>
   <footer v-if="ready" class="actions">
-    <button v-if="!receiptScope" class="btn btn-primary" :disabled="loading || saving || session.offline" @click="saveDefaults">{{ saving ? t('Saving…') : t('Save default receipt') }}</button>
+    <button v-if="!receiptScope" class="btn btn-primary" :disabled="loading || saving || session.offline" @click="saveDefaults">{{ t('Save default receipt') }}</button>
     <button class="btn btn-outline" :disabled="loading || saving || session.offline" @click="printPreview">{{ t('Print preview') }}</button>
   </footer>
 </section></template>

@@ -20,7 +20,7 @@
             @input="onInput"
           />
           <button class="btn btn-primary" :disabled="!query.trim() || loading" @click="lookup">
-            {{ loading ? t('Checking…') : t('Check') }}
+            {{ t('Check') }}
           </button>
         </div>
 
@@ -62,7 +62,7 @@
               </div>
             </div>
             <ul v-if="openFor === m.item_code" class="pc-wh">
-              <li v-if="whLoading" class="muted small">{{ t('Loading…') }}</li>
+              <li v-if="whLoading" class="muted small">{{ t('') }}</li>
               <li v-for="w in warehouses" :key="w.warehouse" :class="{ here: w.is_here }">
                 <span>{{ w.warehouse }}<span v-if="w.is_here" class="pc-here-tag">{{ t('this store') }}</span></span>
                 <span>

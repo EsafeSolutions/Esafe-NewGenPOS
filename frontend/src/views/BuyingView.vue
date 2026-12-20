@@ -11,7 +11,7 @@
       <div v-if="error" class="buying-message buying-error" role="alert">{{ error }} <button type="button" class="btn btn-outline" :disabled="busy" @click="refresh">{{ t('Refresh balances') }}</button></div>
       <div v-if="uncertain" class="buying-message buying-error" role="status">{{ t('The posting response was lost. Check this request before entering another purchase or payment.') }} <button type="button" class="btn btn-primary" :disabled="busy || session.offline" @click="retryPosting">{{ t('Check posting result') }}</button></div>
       <p v-if="success" class="buying-message buying-success" role="status">{{ success }}</p>
-      <ProcessingProgress v-if="loading" class="buying-message" :label="t('Loading buying setup…')" />
+      <ProcessingProgress v-if="loading" class="buying-message" :label="t('')" />
       <PurchaseInvoiceScanner v-if="ready && scanOpen" :pos-profile="session.posProfile" :currency="options.currency" :supplier="supplier" :cost-accounts="options.cost_accounts" :tax-accounts="options.tax_accounts || []" :can-create-supplier="options.can_create_supplier" :disabled="locked || session.offline" @close="scanOpen = false" @apply="applyScan" @need-supplier="prepareSupplier" />
       <div v-else-if="ready" class="buying-layout">
         <aside class="card supplier-directory" :class="{ 'has-selection': supplier && !showSuppliers }">
@@ -43,11 +43,13 @@
           <nav class="buying-tabs" :aria-label="t('Buying sections')">
             <button type="button" :class="{ active: tab === 'account' }" :aria-pressed="tab === 'account'" :disabled="locked" @click="tab = 'account'">{{ t('Supplier account') }}</button>
             <button v-if="options.can_create_invoice" type="button" :class="{ active: tab === 'invoice' }" :aria-pressed="tab === 'invoice'" :disabled="locked" @click="tab = 'invoice'">{{ t('New purchase invoice') }}</button>
+            <button v-if="options.can_create_invoice" type="button" :class="{ active: tab === 'returns' }" :aria-pressed="tab === 'returns'" :disabled="locked" @click="tab = 'returns'; detail = null">{{ t('Supplier returns') }}</button>
           </nav>
 
-          <section v-if="tab === 'account'" class="card account-panel" :aria-busy="accountLoading">
-            <ProcessingProgress v-if="accountLoading" class="buying-message" :label="t('Loading supplier account…')" />
+          <section v-if="tab !== 'invoice'" class="card account-panel" :aria-busy="accountLoading">
+            <ProcessingProgress v-if="accountLoading" class="buying-message" :label="t('')" />
             <template v-else-if="account">
+              <p v-if="tab === 'returns'" class="account-note">{{ t('Select a purchase invoice below to return products and regain supplier credit.') }}</p>
               <div class="account-overview">
                 <div><span class="muted">{{ t(account.balance < 0 ? 'Supplier credit balance' : 'Supplier balance') }}</span><strong>{{ account.balance == null ? t('Ledger access required') : showMoney(Math.abs(account.balance)) }}</strong><small class="muted">{{ t('Net ledger balance for this company, including credits and advances.') }}</small></div>
                 <div><span class="muted">{{ t('Selected unpaid invoices') }}</span><strong>{{ showMoney(selectedTotal) }}</strong><small class="muted">{{ t('{count} selected', { count: selectedInvoices.length }) }}</small></div>
@@ -93,6 +95,49 @@
               </tbody></table></div>
               <p v-else class="buying-empty">{{ t('No purchase invoices yet.') }}</p>
               <div class="history-pagination"><button type="button" class="btn btn-outline" :disabled="busy || historyStart === 0" @click="changePage(-50)">{{ t('Previous') }}</button><button type="button" class="btn btn-outline" :disabled="busy || account.invoices.length < 50" @click="changePage(50)">{{ t('Next') }}</button></div>
+              <h3 class="history-heading">{{ t('Available supplier credits') }}</h3>
+              <div v-if="account.credits?.length" class="buying-table-wrap"><table class="buying-table"><thead><tr><th>{{ t('Credit invoice') }}</th><th>{{ t('Date') }}</th><th class="numeric">{{ t('Available credit') }}</th><th>{{ t('Use credit') }}</th></tr></thead><tbody>
+                <tr v-for="credit in account.credits" :key="credit.name"><td>{{ credit.name }}</td><td>{{ credit.posting_date }}</td><td class="numeric">{{ money(Math.abs(credit.outstanding_amount), credit.currency) }}</td><td><button v-if="options.can_apply_credit && credit.currency === options.currency" type="button" class="btn btn-outline" :disabled="locked || session.offline" @click="openCreditAllocation(credit)">{{ t('Apply to unpaid invoices') }}</button> <button v-if="options.can_pay && credit.currency === options.currency" type="button" class="btn btn-outline" :disabled="locked || session.offline" @click="openRefund(credit)">{{ t('Receive cash refund') }}</button></td></tr>
+              </tbody></table></div>
+              <p v-else class="buying-empty">{{ t('No supplier credit available for a cash refund.') }}</p>
+              <form v-if="creditAllocation" class="payment-form" @submit.prevent="applyCredit">
+                <fieldset :disabled="locked || session.offline">
+                  <div class="section-heading"><h3>{{ t('Apply supplier credit') }}</h3><button class="btn btn-outline" type="button" @click="creditAllocation = null">{{ t('Cancel credit adjustment') }}</button></div>
+                  <p>{{ creditAllocation.credit }} · {{ t('Available credit') }}: {{ showMoney(creditAllocation.available) }}</p>
+                  <p class="muted">{{ t('Apply credit to invoices on the same payable account. Unused credit stays available for future purchases. This adjustment moves no cash and changes no stock.') }}</p>
+                  <label>{{ t('Credit adjustment date') }}<input v-model="creditAllocation.date" type="date" :min="creditAllocation.minDate" required /></label>
+                  <div v-for="row in creditAllocation.rows" :key="row.name" class="form-grid return-line">
+                    <div><strong>{{ row.name }}</strong><p class="muted">{{ t('Outstanding') }}: {{ showMoney(row.outstanding) }}</p></div>
+                    <label>{{ t('Credit amount for {name}', { name: row.name }) }}<input v-model="row.amount" type="number" min="0" :max="row.outstanding" step="any" /></label>
+                  </div>
+                  <p v-if="!creditAllocation.rows.length" class="muted">{{ t('No unpaid invoices on this credit’s payable account. Keep the credit for the next purchase.') }}</p>
+                  <p>{{ t('Credit to apply') }}: <b>{{ showMoney(creditAllocationTotal) }}</b> · {{ t('Credit remaining') }}: <b>{{ showMoney(creditAllocation.available - creditAllocationTotal) }}</b></p>
+                  <button class="btn btn-primary" type="submit" :disabled="!creditAllocationValid">{{ t('Confirm supplier credit adjustment') }}</button>
+                </fieldset>
+              </form>
+              <h3 v-if="account.credit_adjustments?.length" class="history-heading">{{ t('Supplier credit adjustment history') }}</h3>
+              <div v-if="account.credit_adjustments?.length" class="buying-table-wrap"><table class="buying-table"><thead><tr><th>{{ t('Adjustment') }}</th><th>{{ t('Date') }}</th><th>{{ t('Status') }}</th><th class="numeric">{{ t('Credit applied') }}</th></tr></thead><tbody>
+                <tr v-for="row in account.credit_adjustments" :key="row.name"><td><button class="invoice-link" type="button" :disabled="locked" @click="viewCreditAdjustment(row.name)">{{ row.name }}</button></td><td>{{ row.posting_date }}</td><td>{{ t(row.docstatus === 1 ? 'Submitted' : 'Cancelled') }}</td><td class="numeric">{{ showMoney(row.total_debit) }}</td></tr>
+              </tbody></table></div>
+              <div v-if="creditAdjustmentDetail" class="return-review">
+                <div class="section-heading"><h4>{{ creditAdjustmentDetail.name }}</h4><button class="btn btn-outline" type="button" @click="creditAdjustmentDetail = null">{{ t('Close adjustment') }}</button></div>
+                <p>{{ t('Credit invoice') }}: {{ creditAdjustmentDetail.credit }}</p>
+                <p v-for="row in creditAdjustmentDetail.allocations" :key="row.invoice">{{ row.invoice }}: {{ money(row.amount, creditAdjustmentDetail.currency) }}</p>
+              </div>
+              <form v-if="refund" class="payment-form" @submit.prevent="receiveRefund">
+                <fieldset :disabled="locked || session.offline">
+                  <div class="section-heading"><h3>{{ t('Receive supplier cash refund') }}</h3><button class="btn btn-outline" type="button" @click="refund = null">{{ t('Cancel refund') }}</button></div>
+                  <p>{{ refund.invoice }} · {{ t('Available credit') }}: {{ showMoney(refund.available) }}</p>
+                  <div class="form-grid">
+                    <label>{{ t('Cash refund amount') }}<input v-model="refund.amount" type="number" min="0" :max="refund.available" step="any" required /></label>
+                    <label>{{ t('Receive into cash account') }}<select v-model="refund.mode" required><option value="">{{ t('Select cash account') }}</option><option v-for="mode in cashRefundModes" :key="mode.name" :value="mode.name">{{ mode.name }} — {{ mode.account }}</option></select></label>
+                    <label>{{ t('Refund date') }}<input v-model="refund.date" type="date" :min="refund.creditDate" required /></label>
+                  </div>
+                  <label v-if="session.registerSession && session.permissions.can_cash_in !== false" class="refund-drawer"><input v-model="refund.drawer" type="checkbox" />{{ t('Record this cash entering the current till drawer') }}</label>
+                  <p class="muted">{{ t('Confirm only after receiving the cash. The receipt increases the chosen cash account and reduces this credit. Select the drawer option only when the money enters this till and the selected cash account matches its drawer.') }}</p>
+                  <button class="btn btn-primary" type="submit" :disabled="!refundValid">{{ t('Confirm cash received') }}</button>
+                </fieldset>
+              </form>
               <h3 class="history-heading">{{ t('Recent supplier payments') }}</h3>
               <div v-if="account.payments.length" class="buying-table-wrap"><table class="buying-table"><thead><tr><th>{{ t('Payment') }}</th><th>{{ t('Method / reference') }}</th><th>{{ t('Date') }}</th><th class="numeric">{{ t('Amount') }}</th></tr></thead><tbody>
                 <tr v-for="row in account.payments" :key="row.name"><td><a class="invoice-link" :href="documentUrl('payment-entry', row.name)" target="_blank" rel="noopener">{{ row.name }}</a><small>{{ t(row.payment_type) }}</small></td><td>{{ t(row.esafepos_supplier_payment_method || row.mode_of_payment) }}<small v-if="row.esafepos_supplier_payment_method">{{ row.mode_of_payment }}</small><small>{{ row.reference_no }} <span v-if="row.reference_date">({{ row.reference_date }})</span></small><small v-if="row.clearance_date">{{ t('Cleared') }}: {{ row.clearance_date }}</small></td><td>{{ row.posting_date }}</td><td class="numeric">{{ money(row.paid_amount, row.paid_from_account_currency) }}</td></tr>
@@ -126,6 +171,7 @@
                 <div class="purchase-line-name"><strong>{{ line.item_name }}</strong><small>{{ line.item_code }} · {{ line.uom }}</small></div>
                 <label>{{ t('Qty') }}<input v-model="line.qty" inputmode="decimal" required :aria-label="t('Quantity for {name}', { name: line.item_name })" /></label>
                 <label>{{ t('Unit cost') }}<input v-model="line.rate" inputmode="decimal" required :aria-label="t('Unit cost for {name}', { name: line.item_name })" /></label>
+                <label class="batch-field">{{ t('Supplier warranty (days from receipt)') }}<input v-model="line.supplier_warranty_days" type="number" min="0" max="36500" step="1" :placeholder="t('Use item default')" /></label>
                 <label v-if="line.has_serial_no" class="batch-field">{{ t('Received serial numbers (one per line)') }}<textarea v-model="line.serial_no" rows="3" required /></label>
                 <label v-if="line.has_batch_no" class="batch-field">{{ t('Batch number') }}<input v-model.trim="line.batch_no" required maxlength="140" /></label>
                 <label v-if="line.has_batch_no" class="batch-field">{{ t('Manufacturing date') }}<input v-model="line.manufacturing_date" type="date" /></label>
@@ -133,6 +179,7 @@
                 <strong class="line-amount">{{ showMoney(lineAmount(line)) }}</strong>
                 <button class="remove-row" type="button" :aria-label="t('Remove {name}', { name: line.item_name })" @click="draft.items.splice(index, 1)">×</button>
               </div>
+              <p class="muted account-note">{{ t('Expiry is required for expiry-tracked products. Configure batch, expiry and serial tracking on the item before receiving stock. Serial warranties are tracked for each received unit.') }}</p>
               <p v-if="!draft.items.length" class="buying-empty">{{ t('Search and add the products on the supplier invoice.') }}</p>
               <div class="section-heading costs-heading"><h3>{{ t('Additional costs') }}</h3><button type="button" class="btn btn-outline" @click="addCost">{{ t('Add cost') }}</button></div>
               <p class="muted">{{ t('Freight, handling or other supplier-billed costs increase the invoice total and are spread across stock items by value.') }}</p>
@@ -152,6 +199,8 @@
               <p class="muted">{{ t('Each item’s receipt valuation includes its share of additional costs. Warehouse valuation follows the item’s ERPNext valuation method.') }}</p>
               <div v-if="valuationTotal && subtotal > 0" class="valuation-preview"><h4>{{ t('Estimated receipt cost per stock unit') }}</h4><div v-for="(line, index) in draft.items" :key="index"><span>{{ line.item_name }}</span><b>{{ showMoney((parseMoney(line.rate) || 0) * (1 + valuationTotal / subtotal)) }}</b></div></div>
               <p v-if="!invoiceValid && draft.items.length" class="buying-error">{{ t('Check the warehouse, dates, serial/batch details, positive quantities, unit costs and additional costs. Valuation costs require stock items only.') }}</p>
+              <label v-if="options.can_apply_credit" class="refund-drawer"><input v-model="draft.useCredits" type="checkbox" :disabled="locked || session.offline" />{{ t('Apply available supplier credits to this purchase') }}</label>
+              <p v-if="options.can_apply_credit" class="muted">{{ t('Available credits on this invoice’s payable account are applied oldest first when submitted. Any unused balance remains for future purchases. If adjustment fails, the purchase is not posted.') }}</p>
               <button class="btn btn-primary" type="submit" :disabled="!invoiceValid || locked || session.offline">{{ t(busy ? 'Posting…' : 'Submit purchase invoice') }}</button>
               <p class="muted">{{ t('The invoice is submitted immediately. Use Pay supplier to settle it in full or in part.') }}</p>
             </aside>
@@ -159,8 +208,37 @@
 
           <section v-if="detail" ref="detailPanel" class="card invoice-detail" tabindex="-1">
             <div class="section-heading"><div><h3>{{ detail.name }}</h3><p class="muted">{{ detail.posting_date }} · {{ detail.bill_no }}</p></div><button class="btn btn-outline" type="button" @click="detail = null">{{ t('Close details') }}</button></div>
-            <div class="buying-table-wrap"><table class="buying-table"><thead><tr><th>{{ t('Item') }}</th><th class="numeric">{{ t('Qty') }}</th><th class="numeric">{{ t('Unit cost') }}</th><th class="numeric">{{ t('Receipt valuation / stock unit') }}</th></tr></thead><tbody><tr v-for="(row, index) in detail.items" :key="index"><td>{{ row.item_name }}<small>{{ row.item_code }}</small></td><td class="numeric">{{ row.qty }} {{ row.uom }}</td><td class="numeric">{{ money(row.rate, detail.currency) }}</td><td class="numeric">{{ money(row.valuation_rate, detail.currency) }}</td></tr></tbody></table></div>
+            <div class="buying-table-wrap"><table class="buying-table"><thead><tr><th>{{ t('Item') }}</th><th class="numeric">{{ t('Qty') }}</th><th class="numeric">{{ t('Unit cost') }}</th><th class="numeric">{{ t('Receipt valuation / stock unit') }}</th></tr></thead><tbody><tr v-for="(row, index) in detail.items" :key="index"><td>{{ row.item_name }}<small>{{ row.item_code }}</small><small v-if="row.batch_no">{{ t('Batch number') }}: {{ row.batch_no }}</small><small v-if="row.serial_no">{{ t('Serial numbers') }}: {{ row.serial_no }}</small><small v-if="row.supplier_warranty_days != null">{{ t('Supplier warranty days') }}: {{ row.supplier_warranty_days }}</small></td><td class="numeric">{{ row.qty }} {{ row.uom }}</td><td class="numeric">{{ money(row.rate, detail.currency) }}</td><td class="numeric">{{ money(row.valuation_rate, detail.currency) }}</td></tr></tbody></table></div>
             <p v-for="(cost, index) in detail.costs" :key="index" class="detail-cost">{{ cost.description }} <b>{{ money(cost.amount, detail.currency) }}</b> <span class="muted">{{ t(cost.category) }}</span></p>
+            <form v-if="options.can_create_invoice && detail.update_stock && !detail.is_return" class="payment-form" @submit.prevent="returnProducts">
+              <fieldset :disabled="locked || session.offline">
+                <h3>{{ t('Return products to supplier') }}</h3>
+                <p class="muted">{{ t('Enter quantities for the products being returned. Submitting removes stock and creates supplier credit or reduces the amount owed. Review tax and freight credits before submitting. Receive supplier cash refunds from available credits below.') }}</p>
+                <div class="return-controls">
+                  <label>{{ t('Return date') }}<input v-model="returnDate" type="date" :min="detail.posting_date" required /></label>
+                  <div v-for="(row, index) in returnRows" :key="row.name" class="form-grid return-line">
+                    <label>{{ row.item_name }} — {{ t('Return quantity') }}<input v-model="row.qty" type="number" min="0" :max="detail.items[index].qty" step="any" /></label>
+                    <label>{{ t('Batch number (if tracked)') }}<input v-model.trim="row.batch_no" /></label>
+                    <label class="batch-field">{{ t('Returned serial numbers (one per line, if tracked)') }}<textarea v-model="row.serial_no" rows="2" /></label>
+                  </div>
+                  <div v-if="detail.costs.length" class="return-charges">
+                    <h4>{{ t('Tax and freight credits') }}</h4>
+                    <p class="muted">{{ t('Fixed charges default to the returned share of item value. Enter zero for non-refundable freight, or the amount agreed with the supplier. Percentage and inclusive taxes recalculate automatically.') }}</p>
+                    <label v-for="charge in returnCharges" :key="charge.name">{{ charge.description }}
+                      <input v-if="charge.charge_type === 'Actual'" v-model="charge.credit" type="number" min="0" :max="Math.abs(charge.amount)" step="any" :placeholder="t('Proportional credit')" />
+                      <span v-else class="muted">{{ t('Calculated from original tax rules') }} ({{ charge.rate }}%)</span>
+                    </label>
+                  </div>
+                  <button class="btn btn-outline" type="button" :disabled="!returnRows.some(row => positive(row.qty)) || !returnDate" @click="reviewReturn">{{ t('Review supplier return') }}</button>
+                  <div v-if="returnReview" class="return-review" role="status">
+                    <h4>{{ t('Supplier credit to create') }}: {{ money(Math.abs(returnReview.grand_total), returnReview.currency) }}</h4>
+                    <p v-for="(charge, index) in returnReview.charges" :key="index">{{ charge.description }}: {{ money(Math.abs(charge.amount), returnReview.currency) }} · {{ t(charge.category) }}</p>
+                    <p class="muted">{{ t('This creates a separate supplier credit. Receive cash against that credit, or leave it on the supplier account.') }}</p>
+                  </div>
+                  <button v-if="returnReview" class="btn btn-primary" type="submit">{{ t('Submit supplier return and credit') }}</button>
+                </div>
+              </fieldset>
+            </form>
             <a class="invoice-link" :href="documentUrl('purchase-invoice', detail.name)" target="_blank" rel="noopener">{{ t('Open in ERPNext') }}</a>
           </section>
         </main>
@@ -206,6 +284,18 @@ const historyStart = ref(0)
 const selectedInvoices = ref([])
 const tab = ref('account')
 const detail = ref(null)
+const returnDate = ref('')
+const returnRows = ref([])
+const returnCharges = ref([])
+const returnReview = ref(null)
+const refund = ref(null)
+const creditAllocation = ref(null)
+const creditAdjustmentDetail = ref(null)
+const creditAllocationTotal = computed(() => Math.round((creditAllocation.value?.rows || []).reduce((sum, row) => sum + (parseMoney(row.amount) || 0), 0) * 1e8) / 1e8)
+const creditAllocationValid = computed(() => creditAllocation.value && creditAllocationTotal.value > 0 && creditAllocationTotal.value <= creditAllocation.value.available && creditAllocation.value.date >= creditAllocation.value.minDate && creditAllocation.value.rows.every(row => row.amount === '' || (parseMoney(row.amount) != null && parseMoney(row.amount) >= 0 && parseMoney(row.amount) <= row.outstanding)))
+const cashRefundModes = computed(() => (options.value.payment_modes || []).filter(mode => mode.type === 'Cash'))
+const refundValid = computed(() => refund.value && positive(refund.value.amount) && parseMoney(refund.value.amount) <= refund.value.available && refund.value.date >= refund.value.creditDate && cashRefundModes.value.some(mode => mode.name === refund.value.mode))
+watch([returnRows, returnCharges, returnDate], () => { returnReview.value = null }, { deep: true })
 const detailPanel = ref(null)
 const showPayment = ref(false)
 const payment = ref({ method: 'Cash', mode: '', amount: '', date: '', reference: '', referenceDate: '' })
@@ -235,7 +325,7 @@ const additionalTotal = computed(() => draft.value.costs.reduce((sum, cost) => s
 const valuationTotal = computed(() => draft.value.costs.filter(cost => cost.kind !== 'tax').reduce((sum, cost) => sum + (parseMoney(cost.amount) || 0), 0))
 const invoiceValid = computed(() => Boolean(supplier.value && options.value.can_create_invoice && draft.value.items.length && draft.value.warehouse &&
   draft.value.postingDate && draft.value.dueDate >= draft.value.postingDate &&
-  draft.value.items.every((line) => positive(line.qty) && positive(line.rate) && validSerialLine(line) && (!valuationTotal.value || line.is_stock_item) && (!line.has_batch_no || (line.batch_no?.trim() && (!line.has_expiry_date || line.expiry_date)))) &&
+  draft.value.items.every((line) => positive(line.qty) && positive(line.rate) && validSerialLine(line) && (line.supplier_warranty_days == null || line.supplier_warranty_days === '' || (Number.isInteger(Number(line.supplier_warranty_days)) && Number(line.supplier_warranty_days) >= 0 && Number(line.supplier_warranty_days) <= 36500)) && (!valuationTotal.value || line.is_stock_item) && (!line.has_batch_no || (line.batch_no?.trim() && (!line.has_expiry_date || line.expiry_date)))) &&
   draft.value.costs.every((cost) => cost.description.trim() && cost.account && positive(cost.amount))))
 const payableInvoices = computed(() => (account.value?.open_invoices || []).filter((row) => row.currency === options.value.currency))
 const payableSelection = computed(() => payableInvoices.value.filter((row) => selectedInvoices.value.includes(row.name)))
@@ -254,7 +344,7 @@ async function api(method, args = {}) {
 
 function resetDraft() {
   draft.value = { items: [], costs: [], warehouse: options.value.warehouse || options.value.warehouses?.[0] || '',
-    billNo: '', billDate: '', postingDate: options.value.today || '', dueDate: options.value.today || '' }
+    billNo: '', billDate: '', postingDate: options.value.today || '', dueDate: options.value.today || '', useCredits: false }
   itemResults.value = []; itemQuery.value = ''; itemSearched.value = false
 }
 
@@ -262,7 +352,7 @@ async function initialize() {
   const version = ++contextVersion
   ++accountVersion; ++supplierVersion; ++itemVersion
   clearTimeout(supplierTimer); clearTimeout(itemTimer)
-  supplier.value = null; account.value = null; detail.value = null; options.value = {}
+  supplier.value = null; account.value = null; detail.value = null; refund.value = null; creditAllocation.value = null; creditAdjustmentDetail.value = null; options.value = {}
   ready.value = false; loading.value = false; error.value = ''; success.value = ''
   uncertain.value = null
   scanOpen.value = false
@@ -299,7 +389,7 @@ function selectSupplier(row) {
   if (supplierDrafts.has(row.name)) draft.value = supplierDrafts.get(row.name)
   else resetDraft()
   supplier.value = row; showSuppliers.value = false; showNewSupplier.value = false
-  account.value = null; detail.value = null; showPayment.value = false; selectedInvoices.value = []; historyStart.value = 0
+  account.value = null; detail.value = null; refund.value = null; creditAllocation.value = null; creditAdjustmentDetail.value = null; showPayment.value = false; selectedInvoices.value = []; historyStart.value = 0
   error.value = ''; success.value = ''; loadAccount()
 }
 async function loadAccount() {
@@ -358,12 +448,75 @@ async function createSupplier() {
 async function createInvoice() {
   if (!invoiceValid.value) return
   await mutate('invoice', 'create_invoice', { supplier: supplier.value.name, warehouse: draft.value.warehouse,
-    bill_no: draft.value.billNo, bill_date: draft.value.billDate || null, posting_date: draft.value.postingDate, due_date: draft.value.dueDate,
-    items: draft.value.items.map((line) => ({ item_code: line.item_code, qty: parseMoney(line.qty), rate: parseMoney(line.rate), serial_no: line.serial_no, batch_no: line.batch_no, expiry_date: line.expiry_date, manufacturing_date: line.manufacturing_date })),
+    apply_available_credit: draft.value.useCredits ? 1 : 0, bill_no: draft.value.billNo, bill_date: draft.value.billDate || null, posting_date: draft.value.postingDate, due_date: draft.value.dueDate,
+    items: draft.value.items.map((line) => ({ item_code: line.item_code, qty: parseMoney(line.qty), rate: parseMoney(line.rate), serial_no: line.serial_no, batch_no: line.batch_no, expiry_date: line.expiry_date, manufacturing_date: line.manufacturing_date, supplier_warranty_days: line.supplier_warranty_days === '' || line.supplier_warranty_days == null ? null : Number(line.supplier_warranty_days) })),
     costs: draft.value.costs.map((cost) => ({ description: cost.description, account: cost.account, amount: parseMoney(cost.amount), ...(cost.kind === 'tax' ? { kind: 'tax' } : {}) })) }, async (result) => {
     resetDraft(); tab.value = 'account'; historyStart.value = 0; await loadAccount()
-    selectedInvoices.value = [result.name]
+    selectedInvoices.value = (result.outstanding_amount ?? 1) > 0 ? [result.name] : []
     success.value = t('Purchase invoice {name} submitted. Stock and supplier balance updated.', { name: result.name })
+    if (result.credit_applied > 0) success.value += ' ' + t('Supplier credit applied: {amount}.', { amount: showMoney(result.credit_applied) })
+  })
+}
+function returnPayload() {
+  return { supplier: supplier.value.name, invoice: detail.value.name, posting_date: returnDate.value,
+    items: returnRows.value.filter(row => positive(row.qty)).map(row => ({ name: row.name, qty: parseMoney(row.qty), serial_no: row.serial_no, batch_no: row.batch_no })),
+    charges: returnCharges.value.filter(row => row.charge_type === 'Actual' && row.credit !== '').map(row => ({ name: row.name, amount: Number(row.credit) })) }
+}
+async function reviewReturn(event) {
+  if (locked.value || session.offline || (event?.currentTarget && !event.currentTarget.closest('form').reportValidity())) return
+  const context = contextVersion, original = detail.value?.name
+  busy.value = true; error.value = ''; returnReview.value = null
+  try {
+    const review = await api('return_to_supplier', { ...returnPayload(), preview: 1, idempotency_key: newId() })
+    if (context === contextVersion && original === detail.value?.name) returnReview.value = review
+  } catch (e) { if (context === contextVersion) error.value = e.message }
+  finally { busy.value = false }
+}
+async function returnProducts() {
+  if (!returnReview.value || !detail.value) return
+  await mutate('return', 'return_to_supplier', { ...returnPayload(), review_hash: returnReview.value.review_hash }, async result => {
+    detail.value = null; returnReview.value = null; await loadAccount()
+    success.value = t('Supplier return {name} submitted. Stock and supplier balance updated.', { name: result.name })
+  })
+}
+function openCreditAllocation(credit) {
+  refund.value = null; creditAdjustmentDetail.value = null
+  let remaining = Math.abs(credit.outstanding_amount)
+  const rows = (account.value?.open_invoices || []).filter(row => row.currency === options.value.currency && row.credit_to === credit.credit_to)
+    .map(row => {
+      const amount = Math.min(remaining, Number(row.outstanding_amount)); remaining -= amount
+      return { name: row.name, outstanding: Number(row.outstanding_amount), date: row.posting_date, amount: amount > 0 ? String(amount) : '' }
+    })
+  const minDate = [credit.posting_date, ...rows.map(row => row.date)].sort().at(-1)
+  creditAllocation.value = { credit: credit.name, available: Math.abs(credit.outstanding_amount), rows, minDate, date: [options.value.today, minDate].sort().at(-1) }
+}
+async function applyCredit() {
+  if (!creditAllocationValid.value) return
+  await mutate('supplier-credit', 'apply_supplier_credit', { supplier: supplier.value.name, credit: creditAllocation.value.credit,
+    posting_date: creditAllocation.value.date, allocations: creditAllocation.value.rows.filter(row => positive(row.amount)).map(row => ({ name: row.name, amount: parseMoney(row.amount) })) }, async result => {
+    creditAllocation.value = null; await loadAccount()
+    success.value = t('Supplier credit adjustment {name} submitted. Invoice balances and available credit updated.', { name: result.name })
+  })
+}
+async function viewCreditAdjustment(name) {
+  const context = contextVersion, selectedSupplier = supplier.value?.name
+  try {
+    const result = await api('supplier_credit_adjustment_details', { name })
+    if (context === contextVersion && selectedSupplier === supplier.value?.name) creditAdjustmentDetail.value = result
+  } catch (e) { if (context === contextVersion) error.value = e.message }
+}
+function openRefund(credit) {
+  creditAllocation.value = null
+  refund.value = { invoice: credit.name, available: Math.abs(credit.outstanding_amount), amount: String(Math.abs(credit.outstanding_amount)),
+    creditDate: credit.posting_date, date: options.value.today, mode: cashRefundModes.value[0]?.name || '', drawer: false }
+}
+async function receiveRefund() {
+  if (!refundValid.value) return
+  await mutate('supplier-refund', 'receive_supplier_refund', { supplier: supplier.value.name, invoice: refund.value.invoice,
+    amount: parseMoney(refund.value.amount), mode_of_payment: refund.value.mode, posting_date: refund.value.date,
+    register_session: refund.value.drawer ? session.registerSession?.name : null }, async result => {
+    refund.value = null; await loadAccount()
+    success.value = t('Supplier cash refund {name} received and credit updated.', { name: result.name })
   })
 }
 async function paySupplier() {
@@ -392,7 +545,7 @@ function addItem(item) {
   const line = draft.value.items.find((row) => row.item_code === item.name)
   if (line && !item.has_batch_no && !item.has_serial_no) line.qty = String((parseMoney(line.qty) || 0) + 1)
   else draft.value.items.push({ id: newId(), item_code: item.name, item_name: item.item_name, uom: item.stock_uom,
-    has_serial_no: item.has_serial_no, serial_no: '', has_batch_no: item.has_batch_no, has_expiry_date: item.has_expiry_date, batch_no: '', expiry_date: '', manufacturing_date: '', is_stock_item: item.is_stock_item, qty: '1', rate: item.last_purchase_rate > 0 ? String(item.last_purchase_rate) : '' })
+    supplier_warranty_days: item.esafepos_supplier_warranty_days ?? '', has_serial_no: item.has_serial_no, serial_no: '', has_batch_no: item.has_batch_no, has_expiry_date: item.has_expiry_date, batch_no: '', expiry_date: '', manufacturing_date: '', is_stock_item: item.is_stock_item, qty: '1', rate: item.last_purchase_rate > 0 ? String(item.last_purchase_rate) : '' })
   ++itemVersion; clearTimeout(itemTimer); itemQuery.value = ''; itemResults.value = []; itemSearched.value = false; itemLoading.value = false
 }
 function openEmergencyItem() {
@@ -431,7 +584,7 @@ async function viewInvoice(name) {
   const context = contextVersion, selectedSupplier = supplier.value?.name
   try {
     const result = await api('invoice_details', { name })
-    if (context === contextVersion && selectedSupplier === supplier.value?.name) { detail.value = result; await nextTick(); detailPanel.value?.focus() }
+    if (context === contextVersion && selectedSupplier === supplier.value?.name) { detail.value = result; returnCharges.value = result.costs.map(row => ({ ...row, credit: '' })); returnReview.value = null; returnDate.value = options.value.today; returnRows.value = result.items.map(row => ({ name: row.name, item_name: row.item_name, qty: '', serial_no: '', batch_no: row.batch_no || '' })); await nextTick(); detailPanel.value?.focus() }
   } catch (e) { if (context === contextVersion) error.value = e.message }
 }
 watch(() => [session.posProfile, allowed.value], initialize, { immediate: true })
@@ -473,7 +626,7 @@ small, .muted { color: var(--text-muted); }
 .supplier-create { margin-top: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
 .supplier-create fieldset { display: grid; gap: 10px; }
 .load-suppliers { width: 100%; margin-top: 10px; }
-.buying-tabs { display: flex; gap: 18px; margin: 14px 0; border-bottom: 1px solid var(--border); }
+.buying-tabs { display: flex; flex-wrap: wrap; gap: 18px; margin: 14px 0; border-bottom: 1px solid var(--border); }
 .buying-tabs button { border: 0; border-bottom: 2px solid transparent; padding: 10px 0; background: transparent; font: inherit; font-size: 13px; color: var(--text-muted); cursor: pointer; }
 .buying-tabs .active { border-bottom-color: var(--brand); color: var(--brand-dark); font-weight: 700; }
 .account-panel { padding: 20px; }
@@ -514,6 +667,11 @@ small, .muted { color: var(--text-muted); }
 .missing-item p { margin: 0; }
 .item-suggestions { display: grid; max-height: 280px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--border); border-radius: 8px; }
 .item-suggestions button { display: grid; gap: 4px; text-align: start; background: var(--card-bg); color: var(--text); border: 0; border-bottom: 1px solid var(--border-subtle); padding: 12px; cursor: pointer; }
+textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--input-bg); color: var(--text); font: inherit; }
+.return-charges { display: grid; gap: 12px; margin: 18px 0; }
+.return-review { margin: 16px 0; padding: 14px; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; }
+.refund-drawer { flex-direction: row; align-items: center; margin: 18px 0; }
+.return-line { margin: 16px 0; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
 .batch-field { grid-column: 1 / -1; }
 .purchase-line { display: grid; grid-template-columns: minmax(0, 1fr) 65px 100px 90px 26px; gap: 10px; align-items: end; padding: 14px 0; border-bottom: 1px solid var(--border); }
 .purchase-line-name { align-self: center; display: grid; gap: 5px; font-size: 13px; overflow-wrap: anywhere; }

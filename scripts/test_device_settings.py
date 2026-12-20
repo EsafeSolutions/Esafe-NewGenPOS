@@ -218,5 +218,47 @@ class DeviceSettingsTests(unittest.TestCase):
         self.assertNotEqual(api.load(self.token, "Till A")["device_id"], api.load(second_token, "Till A")["device_id"])
 
 
+class TerminalHealthTests(unittest.TestCase):
+    setUp = DeviceSettingsTests.setUp
+    def test_report_keeps_preferences_and_uses_authenticated_user(self):
+        api.report_health(self.token, "Till A", {"version": "8.0.4", "queued": 3, "refused": 1, "printer": "connected", "user": "spoofed"})
+        settings = json.loads(self.doc.settings)
+        self.assertEqual(settings["Till A"]["display"]["defaultMode"], "closed")
+        self.assertEqual(settings["_terminal_health"]["user"], fake.session.user)
+        self.assertEqual(settings["_terminal_health"]["queued"], 3)
+        self.assertTrue(settings["_terminal_health"]["seen_at"].endswith("+00:00"))
+
+    def test_terminal_report_rejects_invalid_counts(self):
+        for value in (-1, True, "3", 1000001):
+            with self.assertRaises(Exception):
+                api.report_health(self.token, "Till A", {"version": "8.0.4", "queued": value})
+        self.doc.save.assert_not_called()
+
+    def test_cashier_cannot_list_or_rename_terminals(self):
+        with self.assertRaises(Exception):
+            api.list_terminals("Till A")
+        with self.assertRaises(Exception):
+            api.rename_terminal("Till A", "device", "New name")
+        self.doc.save.assert_not_called()
+
+    def test_terminal_list_filters_outlets_and_secrets(self):
+        fake.has_permission = Mock(return_value=True)
+        fake.get_all = Mock(return_value=[
+            Doc(name="one", label="First", settings=json.dumps({"Till A": {}, "_terminal_health": {"profile": "Till B", "user": "other"}})),
+            Doc(name="two", label="Other outlet", settings=json.dumps({"Till B": {}}))])
+        result = api.list_terminals("Till A")
+        self.assertEqual(result["terminals"], [{"device_id": "one", "label": "First", "health": {}, "commands": []}])
+        self.assertIsNone(result["next_start"])
+
+    def test_rename_checks_outlet_and_does_not_change_identity(self):
+        fake.has_permission = Mock(return_value=True)
+        original = self.doc.device_key
+        api.rename_terminal("Till A", "device", " Front counter ")
+        self.assertEqual(self.doc.label, "Front counter")
+        self.assertEqual(self.doc.device_key, original)
+        with self.assertRaises(Exception):
+            api.rename_terminal("Unrelated", "device", "Wrong outlet")
+
+
 if __name__ == "__main__":
     unittest.main()

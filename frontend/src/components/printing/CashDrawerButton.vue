@@ -1,5 +1,5 @@
 <template>
-  <button v-if="visible" class="btn btn-outline" :disabled="busy || !ready" @click="open"><Icon v-if="busy" name="refresh" class="drawer-activity" />{{ busy ? t('Opening…') : t('Open cash drawer') }}</button>
+  <button v-if="visible" class="btn btn-outline" :disabled="busy || !ready" @click="open">{{ t('Open cash drawer') }}</button>
 </template>
 <script setup>
 import { computed, onMounted, onActivated, ref, watch } from 'vue'

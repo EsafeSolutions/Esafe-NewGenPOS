@@ -33,7 +33,7 @@
         <label>{{ t('Assign to employee (optional)') }}<input v-model="employeeSearch" :placeholder="t('Search employees')" :disabled="!canEdit" @input="find('Employee')" /><select v-model="form.employee" :aria-label="t('Assigned employee')" :disabled="!canEdit"><option value="">{{ t('Unassigned') }}</option><option v-if="form.employee && !employees.some(r => r.name === form.employee)" :value="form.employee">{{ form.employee }}</option><option v-for="row in employees" :key="row.name" :value="row.name">{{ row.label }} ({{ row.name }})</option></select></label>
         <p class="muted small">{{ t('Employee search requires Employee read permission. A linked user with outlet access receives the task in POS. Customers are linked for follow-up; no message is sent to them.') }}</p>
         <label>{{ t('Notes') }}<textarea v-model="form.notes" maxlength="4000" rows="3" :disabled="!canEdit"></textarea></label>
-        <button class="btn btn-primary" :disabled="saving || session.offline">{{ t(saving ? 'Saving…' : 'Save task') }}</button>
+        <button class="btn btn-primary" :disabled="saving || session.offline">{{ t('Save task') }}</button>
       </form>
     </dialog>
   </div>

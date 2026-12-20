@@ -5,7 +5,7 @@
       <strong>{{ label }}</strong>
       <span class="connection-detail">{{ detail }}</span>
     </div>
-    <button type="button" class="btn-ghost connection-check" :disabled="checking" :title="checkedAt ? t('Last checked: {time}', { time: new Date(checkedAt).toLocaleTimeString() }) : t('Check connection to ERPNext')" @click="check(true)">{{ checking ? t('Checking…') : t('Recheck connection') }}</button>
+    <button type="button" class="btn-ghost connection-check" :disabled="checking" :title="checkedAt ? t('Last checked: {time}', { time: new Date(checkedAt).toLocaleTimeString() }) : t('Check connection to ERPNext')" @click="check(true)">{{ t('Recheck connection') }}</button>
     <CacheStatus :embedded="embedded" />
   </section>
 </template>
@@ -23,27 +23,16 @@ const browserOnline = ref(navigator.onLine !== false), checking = ref(false), av
 const checkedAt = ref(null), latency = ref(null), signInNeeded = ref(false)
 let alive = true, timer
 const label = computed(() => {
-  if (!browserOnline.value) return t('Offline')
-  if (checking.value) return t('Checking connection…')
+  if (!browserOnline.value) return t('Check your internet connection')
   if (signInNeeded.value) return t('Check sign-in')
-  if (serverConnection.reason === 'busy') return t('Server busy')
-  if (serverConnection.reason === 'slow') return t('Server slow')
-  if (available.value === true && session.offline) return t('Reconnect needed')
-  if (available.value === false || session.offline) return t('ERPNext unavailable')
-  if (available.value === null) return t('Connection not checked')
-  return latency.value >= 1500 ? t('Slow connection') : t('Online')
+  return t('Connection')
 })
-const tone = computed(() => !browserOnline.value || session.offline || available.value === false ? 'disconnected' : available.value === null || checking.value || signInNeeded.value || latency.value >= 1500 ? 'checking' : 'connected')
+const tone = computed(() => !browserOnline.value || signInNeeded.value ? 'checking' : 'connected')
 const detail = computed(() => {
-  if (!browserOnline.value) return t('No network connection')
-  if (checking.value) return t('Contacting ERPNext')
+  if (!browserOnline.value) return t('You can continue using this till. Please check your internet connection when convenient.')
   if (signInNeeded.value) return t('ERPNext could not confirm your session')
-  if (serverConnection.reason === 'busy') return t('ERPNext asked this till to wait. Saved sales will retry automatically.')
-  if (serverConnection.reason === 'slow') return t('ERPNext took too long to respond. Checking again automatically.')
-  if (available.value === true && session.offline) return t('ERPNext responded. Recheck connection to reconnect this till.')
-  if (available.value === false || session.offline) return t('Online-only sales features may be unavailable')
-  if (available.value === true) return t('Connected to CLOUD · {ms} ms', { ms: latency.value })
-  return t('Checking the server before confirming online status')
+  if (session.offline || available.value === false) return t('Saved sales will sync automatically.')
+  return ''
 })
 watch([tone, label], ([tone, label]) => emit('status', { tone, label }), { immediate: true })
 async function check(recover = false) {

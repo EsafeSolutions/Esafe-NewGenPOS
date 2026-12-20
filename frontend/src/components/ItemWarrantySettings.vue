@@ -9,7 +9,7 @@
         <p class="muted">{{ t('ERPNext may refuse serial-tracking changes for items with stock history. Configure tracking before receiving goods.') }}</p>
         <div class="warranty-pair"><label>{{ t('Customer warranty days') }}<input v-model.number="draft.warranty_days" type="number" min="0" max="36500" step="1" required /></label><label>{{ t('Supplier warranty days') }}<input v-model.number="draft.supplier_warranty_days" type="number" min="0" max="36500" step="1" required /></label></div>
         <label>{{ t('Warranty terms') }}<textarea v-model="draft.terms" rows="3" maxlength="5000" /></label>
-        <button class="btn btn-primary">{{ busy ? t('Saving…') : t('Save warranty settings') }}</button>
+        <button class="btn btn-primary">{{ t('Save warranty settings') }}</button>
       </fieldset>
     </form>
   </section>

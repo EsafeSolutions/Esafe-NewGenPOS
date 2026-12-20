@@ -3,7 +3,7 @@
     <div class="access-heading"><h3>{{ t('ESAFE POS USER ACCESS LEVELS') }}</h3><button class="btn btn-outline" :disabled="busy" @click="load">{{ t('Refresh') }}</button></div>
     <p class="muted">{{ t('Assign a ready-made level or a named custom profile to each user. ERPNext document permissions, company/outlet assignments and existing action rules still apply. These levels do not add ERPNext roles.') }}</p>
     <p v-if="error" class="access-error" role="alert">{{ error }}</p>
-    <ProcessingProgress v-if="loading" class="muted" :label="t('Loading…')" />
+    <ProcessingProgress v-if="loading" class="muted" :label="t('')" />
     <template v-if="data">
       <label class="access-search"><span>{{ t('Find user') }}</span><input v-model="search" type="search" :placeholder="t('Name or email')" /></label>
       <div class="access-users">
@@ -11,7 +11,7 @@
           <div><b>{{ row.full_name || row.user }}</b><small>{{ row.user }}</small></div>
           <label><span>{{ t('Access level') }}</span><select v-model="row.access_level" :aria-label="t('Access level') + ' ' + row.user"><option v-for="level in data.levels" :key="level" :value="level">{{ t(level) }}</option></select></label>
           <label v-if="row.access_level === 'Custom'"><span>{{ t('Custom profile') }}</span><select v-model="row.access_profile" :aria-label="t('Custom profile') + ' ' + row.user"><option value="">{{ t('Choose profile') }}</option><option v-for="profile in data.profiles" :key="profile.name" :value="profile.name">{{ profile.name }}</option></select></label>
-          <button class="btn btn-primary" :disabled="!!busy || row.access_level === 'Custom' && !row.access_profile" @click="saveUser(row)">{{ busy === row.user ? t('Saving…') : t('Save user') }}</button>
+          <button class="btn btn-primary" :disabled="!!busy || row.access_level === 'Custom' && !row.access_profile" @click="saveUser(row)">{{ t('Save user') }}</button>
           <button v-if="data.report_management_available" type="button" class="btn btn-outline" :disabled="!!busy" @click="reportUser = row.user">{{ t('Insights & reports') }}</button>
           <label v-if="data.can_manage_logins"><span>{{ t('Concurrent logins') }}</span><input type="number" min="1" max="20" v-model.number="row.simultaneous_sessions" :aria-label="t('Concurrent logins') + ' ' + row.user" /></label>
           <button v-if="data.can_manage_logins" class="btn btn-outline" :disabled="!!busy" @click="saveLogins(row)">{{ t('Save login limit') }}</button>

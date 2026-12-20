@@ -5,12 +5,12 @@
   <div class="modal-backdrop" @click.self="$emit('close')">
     <div class="modal" style="width: 660px; max-width: 94vw">
       <div class="modal-header">
-        {{ t('Offline sales log') }}
+        {{ t('Saved sales log') }}
         <button class="btn-ghost close" @click="$emit('close')"><Icon name="close" /></button>
       </div>
       <div class="modal-body">
         <p class="muted small intro">
-          {{ t('Every sale made while offline, and what happened to it on reconnect. A sale stays here as Pending until it has uploaded, nothing is removed until the server confirms it.') }}
+          {{ t('Sales saved on this till and their synchronization results. A sale stays here as Pending until it has uploaded, nothing is removed until the server confirms it.') }}
           {{ t('Refunds made without a connection are listed too.') }}
         </p>
 

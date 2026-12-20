@@ -8,7 +8,7 @@
         <h3>{{ t('Sales Rep Progress') }}</h3>
         <p class="muted small">{{ t('ERPNext selling documents and open customer tasks.') }}</p>
       </div>
-      <button class="btn btn-outline btn-sm" :disabled="loading" @click="load">{{ loading ? t('Loading.') : t('Refresh') }}</button>
+      <button class="btn btn-outline btn-sm" :disabled="loading" @click="load">{{ loading ? t('') : t('Refresh') }}</button>
     </header>
     <p v-if="session.offline" class="muted small">{{ t('Customer sales progress needs a connection to ERPNext.') }}</p>
     <p v-else-if="error" class="sp-error small">{{ error }}</p>
@@ -68,7 +68,7 @@
       </section>
       <footer class="sp-foot muted small">{{ t('Updated') }} {{ data.refreshed_at }}</footer>
     </template>
-    <ProcessingProgress v-else-if="loading" class="muted small" :label="t('Loading customer sales progress.')" />
+    <ProcessingProgress v-else-if="loading" class="muted small" :label="t('')" />
   </section>
 </template>
 

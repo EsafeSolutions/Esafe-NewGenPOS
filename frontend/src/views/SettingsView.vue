@@ -348,7 +348,7 @@
           <span style="flex: 1" />
           <button class="btn btn-outline" @click="editingPromo = false">{{ t('Cancel') }}</button>
           <button class="btn btn-primary" :disabled="saving" @click="savePromotion">
-            {{ saving ? t('Saving…') : t('Save Promotion') }}
+            {{ t('Save Promotion') }}
           </button>
         </div>
       </div>
@@ -648,7 +648,7 @@
           <span style="flex: 1" />
           <button class="btn btn-outline" @click="editingCashback = false">{{ t('Cancel') }}</button>
           <button class="btn btn-primary" :disabled="saving" @click="saveCashbackRule">
-            {{ saving ? t('Saving…') : t('Save Cashback Rule') }}
+            {{ t('Save Cashback Rule') }}
           </button>
         </div>
       </div>
@@ -754,7 +754,7 @@
             :disabled="saving || !bundleForm.items.some((r) => r.item_code) || allocationState === 'partial' || allocationState === 'mismatch'"
             @click="saveBundle"
           >
-            {{ saving ? t('Saving…') : t('Save Bundle') }}
+            {{ t('Save Bundle') }}
           </button>
         </div>
       </div>
@@ -910,7 +910,7 @@
           <span style="flex: 1" />
           <button class="btn btn-outline" @click="editingBook = false">{{ t('Cancel') }}</button>
           <button class="btn btn-primary" :disabled="saving" @click="saveBook">
-            {{ saving ? t('Saving…') : t('Save Price Book') }}
+            {{ t('Save Price Book') }}
           </button>
         </div>
       </div>
@@ -1200,7 +1200,7 @@
       <div class="sec-card" v-show="generalSection === 'companies'">
         <div class="sec-title"><Icon name="bank" /> {{ t('Entries between companies') }}</div>
         <p class="sec-note">{{ t('When a balance issued by one company is spent at another, the two are settled once a day with one Inter Company Journal Entry pair per pair of companies and kind of balance. The accounts are set per company under Accounts and gift cards.') }}</p>
-        <ProcessingProgress v-if="!icStatus" class="muted small" :label="t('Loading…')" />
+        <ProcessingProgress v-if="!icStatus" class="muted small" :label="t('')" />
         <template v-else>
           <div v-if="!icStatus.pending.length" class="muted small">{{ t('Nothing is waiting to be booked.') }}</div>
           <div v-else class="ic-wrap"><table class="ic-table">
@@ -2152,7 +2152,7 @@
           </div>
           <div class="item-row" style="margin-top: 12px">
             <button class="btn btn-primary" :disabled="restrictionBusy" @click="saveReturnRestriction">
-              {{ restrictionBusy ? t('Saving…') : t('Save restriction') }}
+              {{ t('Save restriction') }}
             </button>
             <button class="btn btn-outline" @click="restrictionForm = null">{{ t('Cancel') }}</button>
           </div>
@@ -2324,7 +2324,7 @@
       <div v-if="!['image-search', 'invoice-scanning', 'bank-display', 'messaging', 'selling'].includes(generalSection)" class="editor-footer">
         <span style="flex: 1" />
         <button class="btn btn-primary" :disabled="saving || !canManage" @click="saveGeneral">
-          {{ saving ? t('Saving…') : t('Save Settings') }}
+          {{ t('Save Settings') }}
         </button>
       </div>
       <p v-if="!canManage" class="muted hint-row">{{ t('You need write access to EsafePOS Settings to change these. Ask an administrator to grant the EsafePOS Manager role.') }}</p>
@@ -2348,7 +2348,7 @@
           <button class="btn btn-outline" @click="reloadAudit"><Icon name="refresh" /> {{ t('Refresh') }}</button>
         </div>
         <div v-if="!auditLogs.length" class="muted empty">
-          {{ auditLoading ? t('Loading…') : t('No audit entries for this filter.') }}
+          {{ auditLoading ? t('') : t('No audit entries for this filter.') }}
         </div>
         <table v-else class="audit-table">
           <thead>
@@ -2372,7 +2372,7 @@
         </table>
         <div v-if="auditLogs.length && auditMore" class="editor-actions" style="margin-top: 12px">
           <button class="btn btn-outline" :disabled="auditLoading" @click="loadMoreAudit">
-            {{ auditLoading ? t('Loading…') : t('Load more') }}
+            {{ auditLoading ? t('') : t('Load more') }}
           </button>
           <span style="flex: 1" />
         </div>
@@ -2390,13 +2390,13 @@
           </span>
           <span style="flex: 1" />
           <button class="btn btn-outline" :disabled="checking || session.offline" @click="runCheck">
-            <Icon name="refresh" /> {{ checking ? t('Checking…') : t('Check again') }}
+            <Icon name="refresh" /> {{ t('Check again') }}
           </button>
           <button class="btn btn-outline" :disabled="!check" @click="copyCheck"><Icon name="report" /> {{ t('Copy for support') }}</button>
         </div>
         <div v-if="session.offline" class="muted small">{{ t('The system check needs a connection.') }}</div>
         <div v-else-if="checkError" class="neg small">{{ checkError }}</div>
-        <ProcessingProgress v-else-if="!check" class="muted small" :label="t('Loading…')" />
+        <ProcessingProgress v-else-if="!check" class="muted small" :label="t('')" />
         <template v-else>
           <div class="sc-chips">
             <span class="sc-chip problem">{{ t('Problems: {n}', { n: check.counts.problem }) }}</span>
@@ -2460,7 +2460,7 @@
         <p class="muted hint-row" style="padding: 0 0 10px">
           {{ t('These keep sales, search and shift reports fast on a large site. A build can fail quietly if the table is busy, rebuild it here, no deploy needed.') }}
         </p>
-        <ProcessingProgress v-if="!indexHealth.length" class="muted small" :label="t('Loading…')" />
+        <ProcessingProgress v-if="!indexHealth.length" class="muted small" :label="t('')" />
         <table v-else class="idx-table">
           <tbody>
             <tr v-for="(ix, i) in indexHealth" :key="i">

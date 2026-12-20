@@ -1,19 +1,216 @@
 {
-  "current_version": "8.0.0",
+  "current_version": "8.0.8",
   "tracking_started": "0.70.0",
   "previous_version": "0.69.5",
   "releases": [
+    {
+      "number": 10,
+      "version": "8.0.8",
+      "date": "2026-12-19",
+      "title": "Apply supplier credit to unpaid and future purchases",
+      "changes": [
+        {
+          "id": "F-013",
+          "type": "feature",
+          "title": "Adjust supplier credit against unpaid invoices in POS",
+          "text": "Available supplier credits can be partially or fully applied across selected unpaid purchase invoices in Buying, with adjustment history and allocation details. Native balanced debit-note journals update both outstandings without cash or stock movement. Supplier, company, currency, payable account, date and fresh balance checks prevent invalid allocations; request identities protect retries."
+        },
+        {
+          "id": "I-014",
+          "type": "improvement",
+          "title": "Carry supplier credit into new purchase invoices",
+          "text": "Select Apply available supplier credits to this purchase when posting a new POS purchase. Eligible credits are used oldest first up to its outstanding amount; surplus stays available for later purchases. Posting and adjustment share one transaction. Requires site migration for journal retry/supplier fields and the purchase applied-credit total, plus native Journal Entry read/write/create/submit and Account read permissions."
+        }
+      ]
+    },
+    {
+      "number": 9,
+      "version": "8.0.7",
+      "date": "2026-12-19",
+      "title": "Tax, freight and supplier cash refunds in POS",
+      "changes": [
+        {
+          "id": "I-013",
+          "type": "improvement",
+          "title": "Review tax and freight on supplier returns",
+          "text": "Return purchases with tax and freight directly in Buying. Fixed charges default to the returned share and can be adjusted, including zero freight. Original percentage, inclusive and compound tax rules recalculate natively. Review the exact credit before posting; previous returns cap further credits."
+        },
+        {
+          "id": "F-012",
+          "type": "feature",
+          "title": "Receive supplier cash refunds at the POS",
+          "text": "Available supplier credits support partial or full cash receipts without opening ERPNext. Receipts use native Supplier Payment Entries with duplicate-request protection. Optionally record cash entering the current till drawer using existing cash-in permissions and matching cash accounts. Credits remain separate from unpaid invoices; currency, permissions, workflows and native accounting validations still apply."
+        }
+      ]
+    },
+    {
+      "number": 8,
+      "version": "8.0.6",
+      "date": "2026-12-19",
+      "title": "Supplier returns and purchase traceability",
+      "changes": [
+        {
+          "id": "F-011",
+          "type": "feature",
+          "title": "Return products for supplier credit",
+          "text": "Buying Supplier returns creates native debit notes for selected quantities from original stock purchases. Stock and supplier balances update together. Tax/freight invoices, cash refunds and credit reconciliation use ERPNext."
+        },
+        {
+          "id": "I-012",
+          "type": "improvement",
+          "title": "Supplier warranty on purchased stock",
+          "text": "Purchase lines accept supplier warranty days, including zero, frozen on received serial numbers. Batch expiry and serial entry remain required for configured products. Configure tracking before receipt and migrate the site for purchase warranty fields."
+        }
+      ]
+    },
+    {
+      "number": 7,
+      "version": "8.0.5",
+      "date": "2026-12-19",
+      "title": "Audited remote POS commands, approved printer configuration and server health",
+      "changes": [
+        {
+          "id": "F-009",
+          "type": "feature",
+          "title": "Admin remote POS control",
+          "text": "Settings administrators can queue audited POS restart, till lock, saved-sale sync, native-manager reconnect and printer-discovery commands. Commands wait for an idle reporting till, expire after ten minutes, are claimed once and show acknowledgements. Restart reloads the reporting POS tab; desktop takeover and Windows/service reboot require a separate native agent."
+        },
+        {
+          "id": "I-011",
+          "type": "improvement",
+          "title": "Remote assignments for approved printers",
+          "text": "Assign receipt, label, document and report printers and supported driver options remotely using the target till\u00e2\u20ac\u2122s reported inventory. Existing native grants are checked again locally; no new printer approval is created. Changing the receipt printer disables its old drawer policy/calibration for local review."
+        },
+        {
+          "id": "F-010",
+          "type": "feature",
+          "title": "Measured ERP server health and usage",
+          "text": "Admins can inspect API round-trip and database response time, site database size, host load/memory and this worker\u00e2\u20ac\u2122s CPU time/memory where hosting permits. Shared host/process values are labeled separately from billed cloud compute; hosting quota data requires a provider connection."
+        }
+      ]
+    },
+    {
+      "number": 6,
+      "version": "8.0.4",
+      "date": "2026-12-19",
+      "title": "Admin-only terminal monitoring and quiet cashier screens",
+      "changes": [
+        {
+          "id": "F-008",
+          "type": "feature",
+          "title": "Terminal Manager for POS administrators",
+          "text": "POS settings administrators can review outlet-scoped terminals, rename them, and inspect last-reported printer connection, software version, pending/rejected sales and last-seen time. Stale reports are marked outdated. Local printer setup and device recovery remain separate approved actions."
+        },
+        {
+          "id": "I-010",
+          "type": "improvement",
+          "title": "Keep connection diagnostics away from cashier screens",
+          "text": "Connection and sync menus, network reminders and queued-sale banners are restricted to settings administrators. Cashiers keep the normal sale and receipt flow while sales save locally. Terminal health reports are paced once per minute per device and never block checkout or printing."
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "version": "8.0.3",
+      "date": "2026-12-19",
+      "title": "Quiet connection reminders and clear saved-sale messages",
+      "changes": [
+        {
+          "id": "I-009",
+          "type": "improvement",
+          "title": "Replace Offline warnings with a quiet internet reminder",
+          "text": "The header keeps its Connection label instead of showing Offline or server-busy warnings. When the browser detects internet loss, one reminder asks you to check the connection while continuing at the till. Server interruptions alone do not trigger an internet warning. Receipts and the sales log describe locally saved sales and automatic synchronization."
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "version": "8.0.2",
+      "date": "2026-12-19",
+      "title": "Quiet POS actions and offline Print Manager recovery",
+      "changes": [
+        {
+          "id": "I-008",
+          "type": "improvement",
+          "title": "Remove loading bars and waiting animations",
+          "text": "POS operations run without the shared loading bars, elapsed timers, loading messages or approval spinners. Receipt buttons keep their action label while printing. Duplicate-submit guards and failure messages remain active."
+        },
+        {
+          "id": "X-005",
+          "type": "fix",
+          "title": "Keep the local Print Manager independent of internet",
+          "text": "Internet-loss events now trigger local manager recovery when needed, alongside focus and periodic recovery. An approved localhost connection stays independent of ERP availability; local receipt and drawer output continue on prepared tills. The manager must be running and the printer connected."
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "version": "8.0.1",
+      "date": "2026-12-19",
+      "title": "Server-independent cached checkout and local printing",
+      "changes": [
+        {
+          "id": "F-007",
+          "type": "feature",
+          "title": "Keep selling when ERP compute stops",
+          "text": "Prepared, signed-in tills can sell cached items and save sales locally while ERP is disconnected, slow or compute-limited. Hanging checkout requests fall back within 2.5 seconds; queued sales synchronize after recovery. New login and operations needing live balances or uncached data still require ERP."
+        },
+        {
+          "id": "I-006",
+          "type": "improvement",
+          "title": "Local receipts and cash-drawer control",
+          "text": "Receipt PDFs, reprints and eligible automatic/manual drawer pulses use the approved local Esafe Print Manager without ERP printing requests. Cached logos and saved till permissions support offline operation. Initial online setup and native printer approval are required."
+        },
+        {
+          "id": "X-004",
+          "type": "fix",
+          "title": "Reduce print-status traffic and background requests",
+          "text": "Print evidence uploads are deduplicated, paced and retained for recovery without repeating paper output or drawer pulses. Background checks share request budgets and pause when hidden or disconnected."
+        },
+        {
+          "id": "I-007",
+          "type": "improvement",
+          "title": "Version and Updated Stuffs recorded with every change",
+          "text": "Every completed change now receives a version increment and a visible release entry describing what changed. App, frontend and release-history versions stay synchronized."
+        }
+      ]
+    },
     {
       "number": 2,
       "version": "8.0.0",
       "date": "2026-12-15",
       "title": "Faster recovery, receipt printing and refreshed POS surfaces",
       "changes": [
-        { "id": "X-002", "type": "fix", "title": "Faster connection recovery", "text": "Short outages recover with early retries and shared connection checks. Server timeouts and busy responses have distinct messages, and retries respect the server's waiting period." },
-        { "id": "I-003", "type": "improvement", "title": "Receipt preparation alongside drawer opening", "text": "Automatic receipts prepare while the authorized drawer pulse is being submitted. Drawer-first confirmation no longer waits for server status uploads; uncertain openings still stop automatic receipt dispatch." },
-        { "id": "X-003", "type": "fix", "title": "Printing continues when the next sale starts", "text": "An automatic native receipt already in preparation continues for its completed sale. Failed status uploads are retained for recovery, without automatically replaying a receipt or drawer pulse." },
-        { "id": "I-004", "type": "improvement", "title": "Print Manager recovery and receipt image reuse", "text": "Disconnected managers are checked again after the initial retry burst and when the till regains focus. Short-lived logo caching reduces repeated downloads, and image fetches have a deadline." },
-        { "id": "I-005", "type": "improvement", "title": "Refined surfaces and quiet print feedback", "text": "Cards, controls and dialogs use coordinated shadows in light and dark themes. Receipt sending uses a small status indicator with reduced-motion support and no artificial waiting time." }
+        {
+          "id": "X-002",
+          "type": "fix",
+          "title": "Faster connection recovery",
+          "text": "Short outages recover with early retries and shared connection checks. Server timeouts and busy responses have distinct messages, and retries respect the server's waiting period."
+        },
+        {
+          "id": "I-003",
+          "type": "improvement",
+          "title": "Receipt preparation alongside drawer opening",
+          "text": "Automatic receipts prepare while the authorized drawer pulse is being submitted. Drawer-first confirmation no longer waits for server status uploads; uncertain openings still stop automatic receipt dispatch."
+        },
+        {
+          "id": "X-003",
+          "type": "fix",
+          "title": "Printing continues when the next sale starts",
+          "text": "An automatic native receipt already in preparation continues for its completed sale. Failed status uploads are retained for recovery, without automatically replaying a receipt or drawer pulse."
+        },
+        {
+          "id": "I-004",
+          "type": "improvement",
+          "title": "Print Manager recovery and receipt image reuse",
+          "text": "Disconnected managers are checked again after the initial retry burst and when the till regains focus. Short-lived logo caching reduces repeated downloads, and image fetches have a deadline."
+        },
+        {
+          "id": "I-005",
+          "type": "improvement",
+          "title": "Refined surfaces and quiet print feedback",
+          "text": "Cards, controls and dialogs use coordinated shadows in light and dark themes. Receipt sending uses a small status indicator with reduced-motion support and no artificial waiting time."
+        }
       ]
     },
     {
@@ -22,15 +219,66 @@
       "date": "2026-11-26",
       "title": "Register control, customer bank details and version history",
       "changes": [
-        { "id": "F-001", "type": "feature", "title": "Full summaries for every register", "text": "Review sales, returns, account sales, collections, discounts, points and payment totals across your authorized open registers.", "route": "/register" },
-        { "id": "F-002", "type": "feature", "title": "Register switching and cash adjustments", "text": "Switch registers and record drawer cash in or out with a reason, user history and the existing approval controls.", "route": "/register" },
-        { "id": "F-003", "type": "feature", "title": "Reviewed closing of all registers", "text": "Count and review each independent register before closing them in order. Changed totals stop closing; linked drawers retain one combined count.", "route": "/register" },
-        { "id": "F-004", "type": "feature", "title": "Bank details on the customer monitor", "text": "Payment can automatically show receiving accounts, bank logos, an official payment QR and transfer instructions on the customer display.", "route": "/" },
-        { "id": "F-005", "type": "feature", "title": "Editable bank display settings", "text": "Upload bank logos and QR images, adjust sizes, preview the display and route accounts by register, currency and payment method.", "route": "/settings", "audience": "settings" },
-        { "id": "F-006", "type": "feature", "title": "Updates and version management", "text": "See running and server versions, check for deployed updates, and browse numbered releases with feature, improvement and fix counts." },
-        { "id": "I-001", "type": "improvement", "title": "Payment tally guides and symbols", "text": "Cash, card, bank transfer, debt and loyalty explanations include short, over and tallied indicators, with quiet motion and reduced-motion support." },
-        { "id": "I-002", "type": "improvement", "title": "Visible release number and build checks", "text": "The header shows the running interface version. Build checks keep the Python release, frontend package and release history aligned." },
-        { "id": "X-001", "type": "fix", "title": "Reliable bank display synchronization", "text": "Bank details use cloneable snapshots between windows, clear after payment and preserve the customer's account selection during payment updates." }
+        {
+          "id": "F-001",
+          "type": "feature",
+          "title": "Full summaries for every register",
+          "text": "Review sales, returns, account sales, collections, discounts, points and payment totals across your authorized open registers.",
+          "route": "/register"
+        },
+        {
+          "id": "F-002",
+          "type": "feature",
+          "title": "Register switching and cash adjustments",
+          "text": "Switch registers and record drawer cash in or out with a reason, user history and the existing approval controls.",
+          "route": "/register"
+        },
+        {
+          "id": "F-003",
+          "type": "feature",
+          "title": "Reviewed closing of all registers",
+          "text": "Count and review each independent register before closing them in order. Changed totals stop closing; linked drawers retain one combined count.",
+          "route": "/register"
+        },
+        {
+          "id": "F-004",
+          "type": "feature",
+          "title": "Bank details on the customer monitor",
+          "text": "Payment can automatically show receiving accounts, bank logos, an official payment QR and transfer instructions on the customer display.",
+          "route": "/"
+        },
+        {
+          "id": "F-005",
+          "type": "feature",
+          "title": "Editable bank display settings",
+          "text": "Upload bank logos and QR images, adjust sizes, preview the display and route accounts by register, currency and payment method.",
+          "route": "/settings",
+          "audience": "settings"
+        },
+        {
+          "id": "F-006",
+          "type": "feature",
+          "title": "Updates and version management",
+          "text": "See running and server versions, check for deployed updates, and browse numbered releases with feature, improvement and fix counts."
+        },
+        {
+          "id": "I-001",
+          "type": "improvement",
+          "title": "Payment tally guides and symbols",
+          "text": "Cash, card, bank transfer, debt and loyalty explanations include short, over and tallied indicators, with quiet motion and reduced-motion support."
+        },
+        {
+          "id": "I-002",
+          "type": "improvement",
+          "title": "Visible release number and build checks",
+          "text": "The header shows the running interface version. Build checks keep the Python release, frontend package and release history aligned."
+        },
+        {
+          "id": "X-001",
+          "type": "fix",
+          "title": "Reliable bank display synchronization",
+          "text": "Bank details use cloneable snapshots between windows, clear after payment and preserve the customer's account selection during payment updates."
+        }
       ]
     }
   ]

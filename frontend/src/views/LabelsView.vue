@@ -2,7 +2,7 @@
 <template>
   <div v-if="!session.permissions.print_labels" class="empty">{{ t("You're not allowed to print labels.") }}</div>
   <main v-else class="labels">
-    <header class="heading"><div><h1>{{ t('Label printing') }}</h1><p>{{ t('Choose your stock, make it yours, and print.') }}</p></div><div class="actions"><span>{{ job.total }} {{ t('labels') }}</span><button class="btn btn-primary" :disabled="!canPrint" @click="output('print')"><Icon name="printer" />{{ printing ? t('Preparing…') : t('Print labels') }}</button></div></header>
+    <header class="heading"><div><h1>{{ t('Label printing') }}</h1><p>{{ t('Choose your stock, make it yours, and print.') }}</p></div><div class="actions"><span>{{ job.total }} {{ t('labels') }}</span><button class="btn btn-primary" :disabled="!canPrint" @click="output('print')"><Icon name="printer" />{{ t('Print labels') }}</button></div></header>
     <section class="card queue">
       <div class="section-head"><h2>{{ t('Items to label') }}</h2><button class="text-btn" :disabled="!rows.length" @click="rows=[]">{{ t('Clear') }}</button></div>
       <div class="queue-pad"><label class="search"><Icon name="search" /><input ref="searchInput" v-model="query" :placeholder="t('Scan or search items…')" @input="scheduleSearch" @keydown.enter.prevent="scanOrPick" /></label>

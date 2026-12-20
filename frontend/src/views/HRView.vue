@@ -10,7 +10,7 @@
       <p v-if="session.offline" class="hr-notice hr-error" role="alert">{{ t('Connect to the server to use HR. Attendance, claims and payroll cannot be queued offline.') }}</p>
       <p v-if="error" class="hr-notice hr-error" role="alert">{{ error }}</p>
       <p v-if="success" class="hr-notice" role="status">{{ success }}</p>
-      <ProcessingProgress v-if="loading" class="hr-notice" :label="t('Loading HR configuration…')" />
+      <ProcessingProgress v-if="loading" class="hr-notice" :label="t('')" />
       <template v-if="ready">
         <nav class="hr-tabs" :aria-label="t('HR sections')">
           <button v-for="item in tabs" :key="item.key" type="button" :aria-pressed="tab === item.key" :class="{ active: tab === item.key }" :disabled="busy" @click="selectTab(item.key)">{{ t(item.label) }}</button>

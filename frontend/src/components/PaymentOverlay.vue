@@ -161,28 +161,24 @@
         aria-keyshortcuts="F10"
         @click="complete"
       >
-        {{
-          cart.submitting
-            ? t('Processing…')
-            : exchange
+        {{ exchange
               ? exchangeRefund > 0
                 ? t('Complete exchange, give back {amount}', { amount: money(exchangeRefund) })
                 : t('Complete exchange {amount}', { amount: money(payable) })
-              : t('Complete Sale {amount}', { amount: money(total, sale.currency) })
-        }}
+              : t('Complete Sale {amount}', { amount: money(total, sale.currency) }) }}
         <kbd aria-hidden="true">F10</kbd>
       </button>
       <!-- A sale in another currency is queued too, at the rate the shift
            fixed as it opened, for that currency's walk-in (cart._queueOffline). -->
-      <p v-if="session.offline" class="muted offline-note">
+      <p v-if="session.permissions.settings && session.offline" class="muted offline-note">
         {{
           !sale.foreign
-            ? t('Offline, this sale will be queued and synced automatically.')
+            ? t('This sale will be saved on the till and synced automatically.')
             : cart.saleCurrency.blocked || !cart.saleCurrency.rate
               ? t('There is no exchange rate for this currency yet, so a sale in it needs a connection')
               : !cart.currencyWalkIn
                 ? t("A customer billed in another currency needs a connection. Sell to that currency's walk-in instead")
-                : t('Offline, this sale will be queued and synced automatically.')
+                : t('This sale will be saved on the till and synced automatically.')
         }}
       </p>
     </footer>
@@ -308,7 +304,7 @@
               @keydown.enter="checkGiftCard"
             />
             <button class="btn btn-outline" :disabled="!giftCardNo.trim() || giftCardChecking" data-options-key="k" aria-keyshortcuts="Alt+k" @click="checkGiftCard">
-              {{ giftCardChecking ? t('Checking…') : t('Check') }} <kbd aria-hidden="true">Alt K</kbd>
+              {{ t('Check') }} <kbd aria-hidden="true">Alt K</kbd>
             </button>
           </div>
           <div v-if="giftCardInfo" class="giftcard-info">
@@ -1098,7 +1094,7 @@ async function complete() {
       return
     }
     const receipt = await cart.submit(payments.value, redeemPoints.value, giftCards, savedChange.value)
-    session.notify(receipt.offline ? t('Sale queued (offline)') : t('Sale completed'))
+    session.notify(t('Sale completed'))
     if (session.settings?.enable_customer_display) displayReceipt.value = receiptSnapshot(receipt, itemImages, itemGroups)
     emit('done', receipt)
   } catch (e) {

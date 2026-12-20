@@ -170,6 +170,7 @@ export const useSessionStore = defineStore('session', {
     // outlet's company (esafepos.accounting_periods): {period, from, to, ended}.
     periodLock: null,
     offline: false,
+    _internetReminderShown: false,
     queuedCount: 0,
     // Of those, sales the server refused (offline.queueBreakdown): they never
     // hold the close, and the first one's reason is shown.
@@ -357,7 +358,7 @@ export const useSessionStore = defineStore('session', {
             if (Number.isFinite(skew)) this.serverSkewMs = skew
             this.offline = true
             this.startHeartbeat()
-            this.notify('Offline, using cached data')
+            this.remindInternet()
           } else {
             this.error =
               'No connection and no cached data yet. Connect once so the POS can cache its catalog.'
@@ -456,7 +457,7 @@ export const useSessionStore = defineStore('session', {
     },
 
     watchConnection() {
-      window.addEventListener('online', () => this.reconnect())
+      window.addEventListener('online', () => { this._internetReminderShown = false; this.reconnect() })
       window.addEventListener('offline', () => {
         this.markOffline()
       })
@@ -477,8 +478,8 @@ export const useSessionStore = defineStore('session', {
           if (data.type !== 'esafepos-queue') return
           useCatalogStore().applyStock(data.stock)
           this.refreshQueueCount()
-          if (data.synced) this.notify(t('Sent {n} sales made without a connection', { n: data.synced }))
-          if (data.failed) this.notify(t('{n} offline sales still need attention. See the offline sales log', { n: data.failed }), true)
+          if (data.synced && this.permissions.settings) this.notify(t('Sent {n} sales made without a connection', { n: data.synced }))
+          if (data.failed) this.notify(t('{n} saved sales still need attention. See the saved sales log', { n: data.failed }), true)
         })
       } catch {
         /* no service worker here */
@@ -487,11 +488,18 @@ export const useSessionStore = defineStore('session', {
       // flips `offline` via markOffline().
     },
 
+    remindInternet() {
+      if (this.permissions.settings && navigator.onLine === false && !this._internetReminderShown) {
+        this._internetReminderShown = true
+        this.notify(t('Please check your internet connection. You can continue using this till.'))
+      }
+    },
+
     markOffline() {
       if (!this.offline) {
         this.offline = true
-        this.notify(serverConnection.reason === 'busy' ? 'Server busy, sales will be queued' : serverConnection.reason === 'slow' ? 'Server slow, sales will be queued' : 'Connection lost, sales will be queued')
       }
+      this.remindInternet()
       this.startHeartbeat()
     },
 
@@ -529,7 +537,7 @@ export const useSessionStore = defineStore('session', {
           await this.bootstrap(this.posProfile)
           if (!this.offline) {
             this.stopHeartbeat()
-            this.notify('Back online')
+            if (this.permissions.settings) this.notify('Back online')
             await this.flushQueue()
             this.refreshStockAfterOutage()
           }
@@ -653,10 +661,10 @@ export const useSessionStore = defineStore('session', {
       this.queuedCount = await queueCount()
       await this.refreshRefused()
       pruneSaleLog().catch(() => {})
-      if (synced) this.notify(`Synced ${synced} offline sale${synced > 1 ? 's' : ''}`)
+      if (synced && this.permissions.settings) this.notify(`Synced ${synced} saved sale${synced > 1 ? 's' : ''}`)
       if (failed)
         this.notify(
-          `${failed} offline sale${failed > 1 ? 's' : ''} still need attention. See the offline sales log`,
+          `${failed} offline sale${failed > 1 ? 's' : ''} still need attention. See the saved sales log`,
           true
         )
     },

@@ -50,7 +50,7 @@
         <input v-model.number="limit" type="number" min="0" step="0.01" />
       </label>
       <button class="btn btn-outline" :disabled="saving || !changed" @click="saveCredit">
-        {{ saving ? t('Saving…') : t('Save') }}
+        {{ t('Save') }}
       </button>
     </div>
 

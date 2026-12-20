@@ -66,6 +66,7 @@ CORE_GRANTS = {
         "Sales Order": ["read", "write", "create", "submit", "print", "cancel", "amend"],
         "Delivery Note": ["read", "write", "create", "submit", "print", "cancel", "amend"],
         "Payment Reconciliation": ["read", "write"],
+        "Journal Entry": ["read", "write", "create", "submit", "print"],
         "Bank Clearance": ["read", "write"],
         "Supplier": ["read", "write", "create"],
         "Supplier Group": ["read"],
@@ -821,7 +822,7 @@ def grant_core_permissions():
 def make_buying_fields():
     """Native buying documents retain retry identities and outlet attribution."""
     fields = {}
-    for doctype in ("Supplier", "Purchase Invoice", "Payment Entry"):
+    for doctype in ("Supplier", "Purchase Invoice", "Payment Entry", "Journal Entry"):
         fields[doctype] = [
             dict(fieldname="esafepos_buying_key", label="POS Buying Request ID", fieldtype="Data",
                  unique=1, read_only=1, no_copy=1, hidden=1, print_hide=1),
@@ -831,6 +832,10 @@ def make_buying_fields():
         if doctype != "Supplier":
             fields[doctype].append(dict(fieldname="esafepos_buying_profile", label="POS Buying Outlet",
                                         fieldtype="Link", options="POS Profile", read_only=1, no_copy=1))
+    fields["Journal Entry"].append(dict(fieldname="esafepos_buying_supplier", label="POS Credit Supplier",
+                                        fieldtype="Link", options="Supplier", read_only=1, no_copy=1))
+    fields["Purchase Invoice"].append(dict(fieldname="esafepos_supplier_credit_applied", label="POS Supplier Credit Applied",
+                                           fieldtype="Currency", read_only=1, no_copy=1, allow_on_submit=1))
     fields["Payment Entry"].append(dict(fieldname="esafepos_supplier_payment_method", label="POS Supplier Payment Method",
                                         fieldtype="Select", options="\nCash\nBank Transfer\nCheque", read_only=1, no_copy=1))
     create_custom_fields(fields, update=True)

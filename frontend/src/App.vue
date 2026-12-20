@@ -31,7 +31,7 @@
           <bdi class="shop-name" :title="session.company">{{ session.company }}</bdi>
         </div>
         <div class="topbar-right" :inert="navOpen">
-          <ConnectionMenu @show-queue="offlineLogOpen = true">
+          <ConnectionMenu v-if="session.permissions.settings" @show-queue="offlineLogOpen = true">
             <div v-if="appUpdatePending" class="update-notice">
               <Icon name="refresh" />
               <div class="update-copy" role="status" aria-live="polite">
@@ -190,7 +190,7 @@
     <LockOverlay v-if="session.locked" />
     <TaskAlarms v-if="!session.reportsOnly" />
     <XReportModal v-if="xreportOpen && xreportSummary" :summary="xreportSummary" @close="xreportOpen = false" />
-    <OfflineLogModal v-if="offlineLogOpen" @close="offlineLogOpen = false" />
+    <OfflineLogModal v-if="session.permissions.settings && offlineLogOpen" @close="offlineLogOpen = false" />
     <HelpPanel />
     <HelpCard v-if="!session.locked" />
     <TourOverlay />
@@ -206,10 +206,11 @@
     </div>
   </div>
 
-  <div v-else class="boot-loading"><ProcessingProgress :label="t('Loading EsafePOS…')" /></div>
+  <div v-else class="boot-loading"><ProcessingProgress :label="t('')" /></div>
 </template>
 
 <script setup>
+import { startTerminalHealth } from './terminalHealth'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { call } from './api'
@@ -480,6 +481,7 @@ const pageTitle = computed(
       '/register': t('Register'),
       '/insights': t('Insights'),
       '/printing': t('Printing'),
+      '/terminals': t('Terminal Manager'),
       '/items': t('Items & stock'),
       '/count': t('Stock count'),
       '/settings': t('Settings'),
@@ -515,6 +517,7 @@ onMounted(async () => {
   session.watchConnection()
   await session.bootstrap()
   printManager.resume().catch(() => {})
+  displayCleanup.push(startTerminalHealth(session, printManager, { cart }))
   if (session.loaded && !session.error && session.reportsOnly) return
   if (session.loaded && !session.error) {
     catalogSync = startCatalogSync({

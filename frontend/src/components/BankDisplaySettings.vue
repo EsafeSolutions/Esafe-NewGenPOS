@@ -3,7 +3,7 @@
     <h2><Icon name="bank" /> {{ t('Bank details on customer display') }}</h2>
     <p class="muted">{{ t('Show receiving instructions automatically during payment. Upload your bank logo and official payment QR, then preview what the customer sees.') }}</p>
     <p v-if="!session.settings.enable_customer_display" class="bank-message">{{ t('Enable Customer-facing display in Features, then open Display from Sell on the customer monitor.') }}</p>
-    <ProcessingProgress v-if="loading" :label="t('Loading…')" />
+    <ProcessingProgress v-if="loading" :label="t('')" />
     <template v-else>
       <label class="inline-check"><input type="checkbox" v-model="config.enabled" /> {{ t('Show bank details automatically') }}</label>
       <label class="field"><span>{{ t('When to show') }}</span><select v-model="config.trigger"><option value="bank">{{ t('When a bank transfer or bank draft is selected') }}</option><option value="checkout">{{ t('When the payment page opens') }}</option></select></label>
@@ -27,7 +27,7 @@
       <p v-if="uploading" role="status">{{ t('Uploading…') }}</p>
       <p v-if="error" role="alert" class="neg">{{ error }}</p>
       <p v-if="saved" role="status" class="bank-message">{{ t('Bank display settings saved.') }}</p>
-      <button class="btn btn-primary" :disabled="saving || !!uploading || session.offline" @click="save"><Icon name="check" /> {{ saving ? t('Saving…') : t('Save bank display settings') }}</button>
+      <button class="btn btn-primary" :disabled="saving || !!uploading || session.offline" @click="save"><Icon name="check" /> {{ t('Save bank display settings') }}</button>
     </template>
   </section>
 </template>

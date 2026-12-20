@@ -165,6 +165,41 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
     }
     finally { pairing = false; state.busy = false }
   }
+  async function applyRemoteBinding(profile, selected, guard = () => {}) {
+    // Remote administration changes assignments, never native approval scopes.
+    await connect()
+    await refreshPrinters()
+    const value = { ...await binding(profile) }, roles = ['receipt', 'labels', 'document', 'report']
+    for (const role of roles) {
+      if (selected[role] === undefined) continue
+      const id = selected[role]
+      if (typeof id !== 'string' || (id && (!state.printers.some(p => p.id === id) || !state.printGrants.includes(id)))) throw new Error('Approve the selected printer on this terminal first.')
+      value[role] = id
+    }
+    for (const id of [...new Set(roles.map(role => value[role]).filter(Boolean))]) {
+      // A preview checks current native print permission without paper or pulses.
+      await client.preview({ printerId: id, format: 'html', data: '<!doctype html><p>Printer assignment permission check</p>' })
+    }
+    if (selected.options) {
+      value.options = { ...value.options }
+      for (const [role, options] of Object.entries(selected.options)) {
+        if (!['receipt', 'document', 'report'].includes(role) || !options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Invalid remote printer options.')
+        for (const [key, option] of Object.entries(options)) {
+          if (key === 'orientation' ? !['portrait', 'landscape'].includes(option) : key === 'duplex' ? !['none', 'long-edge', 'short-edge'].includes(option) : key === 'color' ? typeof option !== 'boolean' : true) throw new Error('Invalid remote printer option.')
+        }
+        value.options[role] = { ...value.options[role], ...options }
+      }
+    }
+    const previous = await binding(profile)
+    if (previous.receipt !== value.receipt) {
+      delete value.receiptLayout
+      if (value.drawer) value.drawer = { ...value.drawer, enabled: false, automatic: false }
+    }
+    await guard()
+    await journal.saveSetting(bindingKey(profile), value)
+    state.bindingRevision++
+    return value
+  }
   function queueReport(record, { force = false } = {}) {
     const signature = reportSignature(record)
     if (reports.has(record.intentId) && reportSignatures.get(record.intentId) === signature) return reports.get(record.intentId)
@@ -382,11 +417,14 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
         const visible = () => { if (!document.hidden) recover() }
         window.addEventListener('focus', recover)
         window.addEventListener('online', recover)
+        // Internet loss must not stop a localhost native-manager connection.
+        window.addEventListener('offline', recover)
         document.addEventListener('visibilitychange', visible)
         off.push(() => {
           clearInterval(maintenance)
           window.removeEventListener('focus', recover)
           window.removeEventListener('online', recover)
+          window.removeEventListener('offline', recover)
           document.removeEventListener('visibilitychange', visible)
         })
       }
@@ -486,5 +524,5 @@ export function createEsafeService({ client = new EsafeClient(), journal = print
       poll()
     })
   }
-  return { state, binding, saveBinding, saveReceiptLayout, saveDrawer, waitSubmitted, rememberDocument, connect, refreshPrinters, capabilities, refreshJobs, dispatch, retry, reprint, cancel, preview, resume, disconnect, dispose }
+  return { state, binding, saveBinding, applyRemoteBinding, saveReceiptLayout, saveDrawer, waitSubmitted, rememberDocument, connect, refreshPrinters, capabilities, refreshJobs, dispatch, retry, reprint, cancel, preview, resume, disconnect, dispose }
 }

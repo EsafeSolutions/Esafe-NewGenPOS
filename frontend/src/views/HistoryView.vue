@@ -153,7 +153,7 @@
           </button>
         </template>
       </template>
-      <ProcessingProgress v-else-if="loading" class="muted empty" :label="t('Loading…')" />
+      <ProcessingProgress v-else-if="loading" class="muted empty" :label="t('')" />
       <div v-else-if="!sales.length" class="muted empty">{{ t('No sales match') }}</div>
       <!-- The history loaded before the connection went stays out of sight:
            offline, only this device's own sales can be acted on. -->

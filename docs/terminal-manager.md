@@ -1,0 +1,31 @@
+# Terminal Manager — 8.0.5
+
+Open **Terminal Manager** from the POS navigation as a POS settings administrator. Ordinary cashier accounts cannot open its interface or call its management APIs. The same outlet access and POS Profile write permission used by device/printer management apply on the server.
+
+Choose an authorized outlet to inspect its registered terminals. Each row shows the device name, last report, reported Esafe Print Manager connection, sales waiting to synchronize, refused sales needing attention, last reporting user and software version. Names can be edited without changing printer grants, financial records, device tokens or recovery codes. Use the existing printer/drawer setup and device-recovery tools for this terminal; remote printer approvals and remote drawer pulses are not provided.
+
+Active visible tills, including locked tills, send one small report per minute per browser device, shared across tabs. The report uses the existing device token and `EsafePOS Device.settings` JSON under `_terminal_health`; device secrets and other outlet reports are never returned to the manager list. It includes the native printer inventory and already-approved resources. No schema migration is introduced. Existing device setup must already be installed.
+
+These are **last-known reports**, not a live desktop feed. A report older than 150 seconds is marked **Status outdated**. A hidden tab, stopped browser, internet loss or ERP outage can stop reporting. The dashboard cannot distinguish those causes without further evidence and never claims physical paper or drawer completion. While ERP is stopped, admins can inspect this terminal locally but cannot fetch new remote reports or deliver new remote commands.
+
+## Remote POS controls
+
+Choose **Manage terminal**, select an action and review its named target before sending. Available actions are **Restart POS**, **Lock till**, **Sync saved sales**, **Reconnect Print Manager**, **Refresh remote printers**, and **Remote printer assignments**. Commands arrive with the next periodic report, can be cancelled before claim, and expire after ten minutes. Only the fixed actions are accepted: no shell command, arbitrary script, remote cash-drawer pulse or automatic paper output is provided.
+
+Restart POS reloads the **reporting POS tab**, not Windows, the device or the native manager service. It waits for an empty basket, no payment/receipt dialog or dirty focused form, no active/uncertain printing, and no unsent sales. Other remote actions also wait for an idle till. A lock requires the existing till-lock/PIN feature; unlock still uses normal authentication. Closing a browser or hiding all its tabs prevents command delivery until a visible reporting tab returns. Full desktop takeover and Windows/native-service reboot need a separate native agent; that source/API is absent from this repository.
+
+Printer changes use only inventory already approved at the target terminal. Native permission is checked again with a preview that prints no paper and opens no drawer. New grants must be approved locally. Receipt, label, document and report assignments are supported, plus receipt orientation/duplex options; actual driver capability still applies. Unchanged assignments/options are retained. Changing the receipt printer clears its calibration and disables the old drawer policy until local setup is reviewed.
+
+Commands are audited, scoped to the selected outlet/device and checked against the requesting admin's current permissions at claim. The existing device token identifies the executing terminal. A bounded `_terminal_commands` journal keeps at most fifty commands and ten pending/claimed requests per device. Claims are exclusive; local IndexedDB records attempts and retries only final acknowledgements. An uncertain/crashed attempt is never automatically replayed. Restart acknowledgements mean **reload requested**, not proof that Windows or a native service restarted. Inspect the subsequent report; ambiguous outcomes require review before a new command.
+
+## Server health and usage
+
+Refresh terminals reads ERP/API round-trip time, a database response probe, site database size, host load averages, host memory usage and this worker's CPU time/memory where supported. All values are measured at request time; unavailable hosting metrics remain unavailable. Host resources can be shared with other sites, and process CPU seconds are cumulative worker usage. Neither represents the site's Frappe Cloud billed compute allowance. Remaining cloud hours, plan quotas, billable usage and hosting controls require a separate authenticated hosting-provider connection, which is not configured here. Metrics are admin-only and refresh on demand, not with another background polling loop.
+
+Cashiers see neither the connection/sync menu nor internet reminders or locally queued sale banners. Durable saving, automatic recovery and native local printing continue unchanged. Actual transaction failures and uncertain print output still require an honest error/confirmation; hiding connectivity status must not silently accept failed sales or repeat physical output.
+
+Deploy the source and rebuilt 8.0.5 assets together, then load every till with the new build while ERP is available. Its first report advertises the remote command protocol. Older tills remain visible but their remote buttons are disabled. Browser site data must remain intact. Production hardware, live ERP authorization/reconciliation and actual restart/driver behavior require deployment validation.
+
+## Verification
+
+Version 8.0.5 passed the device API suite (25), remote-management permission/lifecycle suite (8) and printing API suite (20) using an isolated Python runtime. Browser checks cover safe command execution, durable acknowledgement recovery without replay, admin review/cancel/printer configuration, cashier isolation, desktop/mobile layout, offline native receipts/drawers and release history. Printing orchestration verifies unchanged native grant scopes, driver-option preservation and drawer/calibration reset. The production bundle is rebuilt. Tests use isolated ERP/native fixtures; deployment and physical hardware validation remain required.

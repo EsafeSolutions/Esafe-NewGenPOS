@@ -18,7 +18,7 @@
           :disabled="!!retrying || session.offline"
           @click="retryClosing(pending.session)"
         >
-          <Icon name="refresh" /> {{ retrying === pending.session ? t('Checking…') : t('Check and retry closing') }}
+          <Icon name="refresh" /> {{ t('Check and retry closing') }}
         </button>
         <p class="muted small" style="margin-top: 8px">
           {{ t('Retries keep the saved counts and skip sales already posted.') }}
@@ -42,7 +42,7 @@
           />
           <div style="margin-top: 10px">
             <button class="btn btn-outline" :disabled="opening || session.offline || !!retrying" @click="openRegister()">
-              <Icon name="play" /> {{ opening ? t('Opening…') : t('Open a new shift') }}
+              <Icon name="play" /> {{ t('Open a new shift') }}
             </button>
           </div>
           <p class="muted small" style="margin-top: 8px">
@@ -89,7 +89,7 @@
           :disabled="!!retrying || session.offline"
           @click="retryClosing(closedResult.name)"
         >
-          <Icon name="refresh" /> {{ retrying === closedResult.name ? t('Checking…') : t('Check and retry closing') }}
+          <Icon name="refresh" /> {{ t('Check and retry closing') }}
         </button>
         <div class="count-wrap">
         <table class="count-table stack">
@@ -126,7 +126,7 @@
         <input type="text" inputmode="decimal" v-model="openFloat" style="width: 200px" :disabled="!canOpen" @keydown.enter="openRegister()" />
         <div style="margin-top: 14px">
           <button class="btn btn-primary btn-lg" :disabled="opening || !canOpen || session.offline" @click="openRegister()">
-            {{ opening ? t('Opening…') : t('Open Register') }}
+            {{ t('Open Register') }}
           </button>
           <p v-if="!canOpen" class="muted small">{{ t("You don't have permission to open a register.") }}</p>
         </div>
@@ -259,10 +259,10 @@
       <div class="card panel" v-if="!combinedDrawer">
         <div class="panel-head">
           {{ t('Close register') }}
-          <button class="btn btn-outline" :disabled="preparing || closing || session.offline || loadingSummary" @click="prepareClose"><Icon name="refresh" /> {{ preparing ? t('Checking…') : t('Check and prepare') }}</button>
+          <button class="btn btn-outline" :disabled="preparing || closing || session.offline || loadingSummary" @click="prepareClose"><Icon name="refresh" /> {{ t('Check and prepare') }}</button>
         </div>
         <div class="panel-body" v-if="loadingSummary">
-          <ProcessingProgress :label="t('Loading session summary…')" />
+          <ProcessingProgress :label="t('')" />
         </div>
         <div class="panel-body" v-else>
           <ol class="closing-guide" :aria-label="t('Closing checklist')">
@@ -391,7 +391,7 @@
           <div class="other-close-head">
             {{ t('Count the drawers of {name}, then close the shift.', { name: otherTarget.opened_by_name || otherTarget.opened_by }) }}
           </div>
-          <ProcessingProgress v-if="otherLoading" class="muted" :label="t('Loading session summary…')" />
+          <ProcessingProgress v-if="otherLoading" class="muted" :label="t('')" />
           <SharedDrawerPanel v-if="!otherLoading" :key="otherTarget.session" :session-name="otherTarget.session" @changed="otherCombinedDrawer = $event" @closed="sharedClosed" />
           <RegisterSummary v-if="!otherLoading && otherSummary" :summary="otherSummary" />
           <template v-if="!otherLoading && !otherCombinedDrawer">
@@ -497,7 +497,7 @@
               :disabled="!!retrying || session.offline"
               @click="retryClosing(past.name)"
             >
-              <Icon name="refresh" /> {{ retrying === past.name ? t('Checking…') : t('Check and retry closing') }}
+              <Icon name="refresh" /> {{ t('Check and retry closing') }}
             </button>
           </div>
           <details v-if="past.status === 'Closing' && past.closing_status === 'Failed' && past.name !== pending?.session" class="history-help">
@@ -506,7 +506,7 @@
           </details>
           <details class="history-help" @toggle="loadPastSummary(past, $event)">
             <summary><Icon name="report" /> {{ t('Full session summary and payment counts') }}</summary>
-            <ProcessingProgress v-if="past.summaryLoading" class="muted small" :label="t('Loading…')" />
+            <ProcessingProgress v-if="past.summaryLoading" class="muted small" :label="t('')" />
             <p v-if="past.summaryError" class="neg small" role="alert">{{ past.summaryError }} <button class="btn btn-outline" @click="loadPastSummary(past)">{{ t('Retry') }}</button></p>
             <RegisterSummary v-if="past.fullSummary" :summary="past.fullSummary" />
             <div v-for="row in past.counts || []" :key="row.mode_of_payment" class="past-count small"><b>{{ row.mode_of_payment }}</b><span>{{ t('Counted') }} {{ money(row.counted_amount, row.currency || local) }}</span><span>{{ t('Difference') }} {{ past.expected_pending ? '—' : money(row.difference, row.currency || local) }}</span></div>

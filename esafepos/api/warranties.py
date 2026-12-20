@@ -146,7 +146,7 @@ def capture_supplier_warranty(doc, method=None):
                 continue
             if serial.get("esafepos_supplier_warranty_recorded"):
                 continue
-            days = cint(item.get("esafepos_supplier_warranty_days"))
+            days = cint(row.get("esafepos_supplier_warranty_days") if row.get("esafepos_supplier_warranty_override") else item.get("esafepos_supplier_warranty_days"))
             start = doc.get("posting_date") or nowdate()
             frappe.db.set_value("Serial No", value, {
                 "esafepos_supplier_warranty_recorded": 1, "esafepos_supplier_warranty_days": days,

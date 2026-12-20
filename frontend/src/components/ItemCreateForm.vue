@@ -38,7 +38,7 @@
         <p v-if="!options.can_edit_prices" class="muted">{{ t('You can add item units. Selling prices can be added by a user with item price access.') }}</p>
       </section>
       <p class="muted">{{ t('Creates a stock item. Add warehouse stock after saving.') }}</p>
-      <button class="btn btn-primary" :disabled="generatingCode || generatingBarcode">{{ saving ? t('Saving…') : t('Create item') }}</button>
+      <button class="btn btn-primary" :disabled="generatingCode || generatingBarcode">{{ t('Create item') }}</button>
       <button type="button" class="btn btn-outline" @click="$emit('cancel')">{{ t('Cancel') }}</button>
     </fieldset>
   </form>

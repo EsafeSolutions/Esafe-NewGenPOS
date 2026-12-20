@@ -2,14 +2,14 @@
   <section class="price-policy" :aria-label="t(priceUpdates ? 'Automatic item price updates' : allowBelowCost ? 'Allow selling below valuation and buying rate' : 'Selling price validation')">
     <h3>{{ t(priceUpdates ? 'Automatic item price updates' : allowBelowCost ? 'Allow selling below valuation and buying rate' : 'Validate selling price against cost') }}</h3>
     <p>{{ t(priceUpdates ? 'ERPNext setting for all companies and outlets. Off: keep existing Item Price rates when transaction rates change. On: allow ERPNext to overwrite existing prices from transaction rates.' : allowBelowCost ? 'ERPNext uses one shared rule for both valuation and last buying rate checks. On: allow selling below either cost. Off: enforce the purchase and valuation minimums. This changes Selling Settings for all companies and outlets, including shift posting; it does not change item costs or selling prices.' : 'ERPNext setting for all companies and outlets. On: reject selling prices below purchase or valuation cost. Off: allow selling below cost.') }}</p>
-    <ProcessingProgress v-if="loading" :label="t('Loading…')" />
+    <ProcessingProgress v-if="loading" :label="t('')" />
     <template v-else-if="config">
       <label class="policy-choice">
         <input type="checkbox" v-model="choice" :disabled="busy || !config.can_write || session.offline" />
         <span>{{ t(priceUpdates ? 'Update existing Price List Rate' : allowBelowCost ? 'Allow selling below valuation and last buying rate' : 'Validate selling price for Item against purchase or valuation rate') }} — {{ choice ? t('On') : t('Off') }}</span>
       </label>
       <button class="btn btn-outline btn-sm" :disabled="busy || !config.can_write || session.offline || Number(enabled) === Number(config.enabled)" @click="save">
-        {{ busy ? t('Saving…') : t(priceUpdates ? 'Save price update setting' : allowBelowCost ? 'Save selling rule' : 'Save validation setting') }}
+        {{ t(priceUpdates ? 'Save price update setting' : allowBelowCost ? 'Save selling rule' : 'Save validation setting') }}
       </button>
       <span v-if="saved" class="muted" role="status">{{ t('Saved') }}</span>
       <p v-if="!config.can_write" class="muted">{{ t(priceUpdates ? 'Changing this setting requires ERPNext Stock Settings write access.' : 'Changing this setting requires ERPNext Selling Settings write access.') }}</p>

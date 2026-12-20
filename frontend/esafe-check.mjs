@@ -284,4 +284,15 @@ assert.equal(processingOperations.length, 0, 'all completed/failed print operati
   assert.deepEqual(delays,[1000,1000],'The shared browser journal paces backlog uploads across service instances')
   console.log('PASS print audit backlog is paced across tabs without delaying native acceptance')
 }
+{
+  const {service,client,journal}=harness();client.preview=async()=>({pageCount:1})
+  await service.saveBinding('Till',{receipt:'receipt',document:'office',options:{receipt:{orientation:'portrait',color:false}}},async()=>{})
+  const original=await service.binding('Till');original.drawer={enabled:true,automatic:true,printerId:'receipt'};original.receiptLayout={80:{calibrated:true}};await journal.saveSetting('binding:Till',original)
+  const pairings=client.pairings.length
+  await service.applyRemoteBinding('Till',{receipt:'office',options:{receipt:{duplex:'none'}}})
+  const binding=await service.binding('Till');assert.equal(binding.receipt,'office');assert.equal(binding.drawer.enabled,false);assert.equal(binding.drawer.automatic,false);assert.equal(binding.receiptLayout,undefined);assert.equal(binding.options.receipt.orientation,'portrait');assert.equal(binding.options.receipt.color,false);assert.equal(binding.options.receipt.duplex,'none');assert.equal(client.pairings.length,pairings)
+  await assert.rejects(service.applyRemoteBinding('Till',{receipt:'label'}),/Approve/)
+  client.preview=async()=>{throw new Error('Native permission denied')};await assert.rejects(service.applyRemoteBinding('Till',{receipt:'receipt'}),/permission denied/);assert.equal((await service.binding('Till')).receipt,'office')
+  console.log('PASS remote printer changes preserve options, reset drawer/calibration, require native approval and never expand pairing scopes')
+}
 console.log('All Esafe printing orchestration checks passed')

@@ -17,6 +17,10 @@ def setup():
             dict(fieldname="esafepos_warranty_end_date", label="Warranty End", fieldtype="Date"),
             dict(fieldname="esafepos_warranty_terms", label="Warranty Terms", fieldtype="Small Text"),
         ]]
+    fields["Purchase Invoice Item"] = [
+        dict(fieldname="esafepos_supplier_warranty_days", label="Supplier Warranty Days", fieldtype="Int"),
+        dict(fieldname="esafepos_supplier_warranty_override", label="Supplier Warranty Override", fieldtype="Check"),
+    ]
     fields["Serial No"] = [dict(row, read_only=1) for row in [
         dict(fieldname="esafepos_supplier_warranty_recorded", label="Supplier Warranty Recorded", fieldtype="Check"),
         dict(fieldname="esafepos_supplier_warranty_days", label="Supplier Warranty Days", fieldtype="Int"),

@@ -28,7 +28,7 @@
       <div class="modal-footer">
         <button class="btn btn-outline" @click="$emit('close')">{{ t('Cancel') }}</button>
         <button class="btn btn-primary" :disabled="!serial.trim() || checking" @click="confirm">
-          {{ checking ? t('Checking…') : t('Add to sale') }}
+          {{ t('Add to sale') }}
         </button>
       </div>
     </div>

@@ -10,7 +10,7 @@
       </div>
 
       <div class="modal-body">
-        <ProcessingProgress v-if="loading" class="muted empty" :label="t('Loading…')" />
+        <ProcessingProgress v-if="loading" class="muted empty" :label="t('')" />
         <template v-else>
           <div v-if="receiptCustomer && !offline" class="return-toolbar">
             <span>{{ customerName || receiptCustomer.customer_name }}</span>
@@ -59,7 +59,7 @@
               <div class="ap-ok"><Icon name="check" /> {{ t('Return approved') }}<span v-if="approverName"> · {{ approverName }}</span></div>
             </template>
             <template v-else-if="reqPhase === 'waiting'">
-              <div class="spinner-sm"></div>
+
               <span class="ap-text">{{ t('Waiting for a manager to approve…') }}</span>
               <button class="btn btn-outline btn-sm" @click="cancelReturnRequest">{{ t('Cancel request') }}</button>
             </template>
@@ -75,7 +75,7 @@
                 {{ t('This sale is {age} days old. Returns are limited to {n} days, a manager must approve this return.', { age: returnWindow.age_days, n: returnWindow.window_days }) }}
               </div>
               <button class="btn btn-primary btn-sm" :disabled="reqBusy" @click="sendReturnRequest">
-                {{ reqBusy ? t('Sending…') : t('Send return approval request') }}
+                {{ t('Send return approval request') }}
               </button>
             </template>
           </div>

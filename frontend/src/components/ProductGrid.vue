@@ -3,12 +3,12 @@
      "EsafePOS" is a trademark of Esafe (PVT) LTD. See TRADEMARKS.md. -->
 <template>
   <div ref="gridWrap" class="grid-wrap" @scroll.passive="loadNearEnd">
-    <ProcessingProgress v-if="catalog.loading" :label="t('Loading products…')" />
+    <ProcessingProgress v-if="catalog.loading" :label="t('')" />
     <div v-if="!session.settings.enable_speed_add && !visibleItems.length && !catalog.hasMore" class="grid-empty">
-      {{ catalog.loading ? t('Loading…') : catalog.items.length ? t('No products in stock') : t('No products found') }}
+      {{ catalog.loading ? t('') : catalog.items.length ? t('No products in stock') : t('No products found') }}
     </div>
     <div v-else-if="!session.settings.enable_speed_add && !visibleItems.length" class="grid-empty">
-      {{ catalog.loading ? t('Loading…') : t('No items to show on this page. Load more items to continue.') }}
+      {{ catalog.loading ? t('') : t('No items to show on this page. Load more items to continue.') }}
     </div>
     <div v-else class="grid" :class="mode">
       <button v-if="session.settings.enable_speed_add" type="button" class="tile card btn btn-outline" :disabled="session.offline" @click="$emit('speed-add')"><Icon name="plus" /><strong>Speed add item</strong><small>Create and sell now</small></button>
@@ -40,7 +40,7 @@
       </article>
     </div>
     <button v-if="rendered < visibleItems.length || catalog.hasMore" class="btn btn-outline load-more" :disabled="catalog.loading" @click="loadMore">
-      {{ catalog.loading ? t('Loading…') : t('Load more items') }}
+      {{ catalog.loading ? t('') : t('Load more items') }}
     </button>
   </div>
 </template>

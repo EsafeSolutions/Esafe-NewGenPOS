@@ -9,7 +9,7 @@
         <button ref="closeButton" class="btn-ghost" @click="$emit('close')"><Icon name="close" /></button>
       </div>
       <div class="modal-body">
-        <ProcessingProgress v-if="loading" class="muted empty" :label="t('Loading…')" />
+        <ProcessingProgress v-if="loading" class="muted empty" :label="t('')" />
         <div v-else-if="!parked.length" class="muted empty">{{ t('No parked sales') }}</div>
         <div v-for="sale in parked" :key="sale.name" class="parked-row">
           <div class="parked-info">

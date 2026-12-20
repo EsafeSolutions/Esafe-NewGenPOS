@@ -3,7 +3,7 @@
     <header class="warranty-heading"><div><h1>{{ t('Warranties') }}</h1><p class="muted">{{ t('Find a sold unit, receive a claim, and follow its repair or replacement.') }}</p></div><button class="btn btn-outline" :disabled="busy || loading || offline || pending" @click="refresh">{{ t('Refresh') }}</button></header>
     <p v-if="offline" class="warranty-notice" role="status">{{ t('Warranties need a connection. Current entries remain here for retry.') }}</p>
     <p v-if="error" class="warranty-error" role="alert">{{ error }}</p>
-    <p v-if="loading" role="status">{{ t('Loading…') }}</p>
+    <p v-if="loading" role="status">{{ t('') }}</p>
     <template v-if="options">
       <div class="warranty-layout">
         <section class="card warranty-card">

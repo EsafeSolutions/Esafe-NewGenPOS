@@ -116,7 +116,7 @@
           <div v-if="fav.is_stock_item" class="muted small">{{ t('{qty} in stock', { qty: fav.actual_qty }) }}</div>
           <button class="btn btn-outline btn-sm" @click="addToCart(fav)">{{ t('Add') }}</button>
         </article>
-        <ProcessingProgress v-if="favLoading" :label="t('Loading favourites…')" />
+        <ProcessingProgress v-if="favLoading" :label="t('')" />
         <div v-else-if="!favourites.length" class="muted">{{ t('No favourites configured. Add some in Settings → Features.') }}</div>
       </div>
       <ProductGrid v-else @speed-add="speedOpen = true" :mode="itemMode" data-tour="sell-products" @select="addToCart" @inspect="inspectItem" />
@@ -175,7 +175,7 @@
         </div>
         <div class="modal-footer">
           <button class="btn btn-outline" :disabled="parkBusy" @click="parkOpen = false">{{ t('Cancel') }}</button>
-          <button class="btn btn-primary" :disabled="parkBusy" @click="parkSale">{{ t(parkBusy ? 'Saving…' : 'Park Sale') }}</button>
+          <button class="btn btn-primary" :disabled="parkBusy" @click="parkSale">{{ t('Park Sale') }}</button>
         </div>
       </div>
     </div>

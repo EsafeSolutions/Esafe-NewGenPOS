@@ -24,6 +24,7 @@ import TasksView from './views/TasksView.vue'
 import BuyingView from './views/BuyingView.vue'
 import HRView from './views/HRView.vue'
 import CustomerDisplayView from './views/CustomerDisplayView.vue'
+import TerminalManagerView from './views/TerminalManagerView.vue'
 import './styles.css'
 
 const router = createRouter({
@@ -43,6 +44,7 @@ const router = createRouter({
     { path: '/register', component: RegisterView },
     { path: '/insights', component: InsightsView },
     { path: '/settings', component: SettingsView },
+    { path: '/terminals', component: TerminalManagerView },
     { path: '/printing', component: PrintingView },
     { path: '/labels', redirect: { path: '/printing', query: { section: 'labels' } } },
     { path: '/items', component: StockManagerView },

@@ -82,7 +82,7 @@
       <div class="b2b-inline-actions">
         <label v-if="editable && options.can_edit_price" class="b2b-approval">{{ t('Discount approval passcode') }}<input v-model="passcode" type="password" autocomplete="off" :placeholder="t('If required')" /></label>
         <button v-if="editable && approvalNeeded" class="btn btn-outline" :disabled="busy" @click="approvalOpen = true"><Icon name="shield" /> {{ t('Get discount approval') }}</button>
-        <button v-if="editable" class="btn btn-primary" :disabled="busy || !draft.items.length || !dirty" @click="save"><Icon name="bookmark" /> {{ busy ? t('Saving…') : t('Save draft') }}</button>
+        <button v-if="editable" class="btn btn-primary" :disabled="busy || !draft.items.length || !dirty" @click="save"><Icon name="bookmark" /> {{ t('Save draft') }}</button>
         <button v-if="draft.name && draft.docstatus === 0 && capability.submit && !foreign && (!draft.is_return || draft.b2b_return && options.can_return)" class="btn btn-primary" :disabled="busy || dirty || offline" @click="submit"><Icon name="check" /> {{ t('Submit') }}</button>
         <button v-if="draft.doctype === 'Sales Invoice' && draft.docstatus === 1 && !draft.is_return && !draft.readonly && !foreign && options.can_return" class="btn btn-outline" :disabled="busy || dirty || offline" @click="returnOpen = true"><Icon name="return" /> {{ t('Return items') }}</button>
         <button v-if="draft.is_return && draft.docstatus === 1 && options.can_pay" class="btn btn-primary" :disabled="busy || offline" @click="emit('pay', draft)">{{ t('Use credit note') }}</button>

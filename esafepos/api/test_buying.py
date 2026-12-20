@@ -15,6 +15,8 @@ class Document(SimpleNamespace):
         self.insert = Mock()
         self.submit = Mock()
         self.run_method = Mock()
+        self.db_set = Mock(side_effect=lambda key, value, **kwargs: setattr(self, key, value))
+        self.reload = Mock()
 
     def get(self, key, default=None):
         return getattr(self, key, default)
@@ -39,6 +41,7 @@ class BuyingTests(unittest.TestCase):
         self.frappe.get_cached_doc = Mock(return_value=self.profile)
         self.frappe.get_cached_value = Mock(return_value="LKR")
         self.frappe.get_list = Mock(return_value=[])
+        self.frappe.get_all = self.frappe.get_list
         self.frappe.__version__ = "15.0.0"
         self.supplier = Document(name="SUP", supplier_name="Green Supplies", supplier_group="Local", disabled=0)
         self.warehouse = Document(name="Stores", company="Shop", is_group=0, disabled=0)
@@ -478,6 +481,348 @@ class BuyingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already exists"):
             self.invoice(bill_no="SUP-BILL-1")
         self.assertFalse(self.created)
+
+    def test_purchase_warranty_validates_and_preserves_zero(self):
+        for invalid in (-1, 1.5, 36501, "nan"):
+            with self.assertRaises(ValueError):
+                self.invoice(items=[{"item_code": "RICE", "qty": 1, "rate": 10, "supplier_warranty_days": invalid}])
+        self.invoice(items=[{"item_code": "RICE", "qty": 1, "rate": 10, "supplier_warranty_days": 0}])
+        self.assertEqual(self.created[-1].items[0]["esafepos_supplier_warranty_days"], 0)
+        self.assertEqual(self.created[-1].items[0]["esafepos_supplier_warranty_override"], 1)
+
+    def supplier_return(self, **overrides):
+        module = ModuleType("erpnext.accounts.doctype.purchase_invoice.purchase_invoice")
+        self.return_doc = Document(doctype="Purchase Invoice", name="RET-1", docstatus=0, items=[Document(
+            purchase_invoice_item="ROW-1", conversion_factor=1, qty=-10)], currency="LKR")
+        module.make_purchase_return = Mock(return_value=self.return_doc)
+        self.return_mapper = module.make_purchase_return
+        source = self.native_invoice
+        source.company = "Shop"; source.supplier = "SUP"; source.currency = "LKR"
+        source.docstatus = 1; source.is_return = 0; source.update_stock = 1; source.taxes = []
+        source.items = [Document(name="ROW-1", item_code="RICE", qty=10, warehouse="Stores", rate=100, net_amount=1000)]
+        for key, value in overrides.pop("source", {}).items():
+            setattr(source, key, value)
+        self.return_doc.taxes = [Document(**{k: v for k, v in row.__dict__.items() if not callable(v)}) for row in source.taxes]
+        args = dict(pos_profile="Till", supplier="SUP", invoice="INV-1",
+                    items=[{"name": "ROW-1", "qty": 2}], idempotency_key="return-request")
+        args.update(overrides)
+        with patch.dict(sys.modules, {module.__name__: module}):
+            return self.api.return_to_supplier(**args)
+
+    def test_partial_supplier_return_uses_native_stock_and_accounting(self):
+        result = self.supplier_return()
+        self.assertEqual(result["name"], "RET-1")
+        self.assertEqual(self.return_doc.items[0].qty, -2)
+        self.assertEqual(self.return_doc.items[0].stock_qty, -2)
+        self.assertEqual(self.return_doc.update_stock, 1)
+        self.return_doc.submit.assert_called_once()
+        self.return_doc.run_method.assert_called_with("calculate_taxes_and_totals")
+
+    def test_supplier_return_rejects_invalid_rows_and_quantities(self):
+        for rows in ([], [{"name": "OTHER", "qty": 1}], [{"name": "ROW-1", "qty": 11}],
+                     [{"name": "ROW-1", "qty": -1}], [{"name": "ROW-1", "qty": 1}] * 2):
+            with self.assertRaises(ValueError):
+                self.supplier_return(items=rows)
+
+    def test_supplier_return_rejects_wrong_company_supplier_and_document(self):
+        for change in ({"company": "Other"}, {"supplier": "OTHER"}, {"currency": "USD"},
+                       {"docstatus": 0}, {"is_return": 1}, {"update_stock": 0}):
+            with self.assertRaises(ValueError):
+                self.supplier_return(source=change)
+        with self.assertRaisesRegex(ValueError, "before"):
+            self.supplier_return(posting_date="2026-11-25")
+
+    def test_supplier_return_rejects_quantities_already_returned(self):
+        returned = Document(items=[Document(purchase_invoice_item="ROW-1", qty=-9)])
+        original_get = self.frappe.get_doc.side_effect
+        self.frappe.get_doc.side_effect = lambda dt, name=None: returned if dt == "Purchase Invoice" and name == "OLD-RETURN" else original_get(dt, name)
+        self.frappe.get_list.return_value = ["OLD-RETURN"]
+        with self.assertRaisesRegex(ValueError, "remaining"):
+            self.supplier_return()
+
+    def test_supplier_return_requires_original_serials_and_batch(self):
+        self.item.has_serial_no = 1
+        module = ModuleType("esafepos.api.warranties")
+        module.row_serials = lambda row: {"SN-1", "SN-2"}
+        with patch.dict(sys.modules, {module.__name__: module}):
+            for serials in ("", "WRONG", "SN-1\nSN-1"):
+                with self.assertRaisesRegex(ValueError, "serial"):
+                    self.supplier_return(items=[{"name": "ROW-1", "qty": 2, "serial_no": serials}])
+            self.supplier_return(items=[{"name": "ROW-1", "qty": 1, "serial_no": "SN-1"}])
+        self.item.has_serial_no = 0
+        self.item.has_batch_no = 1
+        with self.assertRaisesRegex(ValueError, "batch"):
+            self.supplier_return(items=[{"name": "ROW-1", "qty": 1, "batch_no": "WRONG"}])
+
+    def fixed_charge(self, name="FREIGHT", amount=100, **overrides):
+        values = dict(name=name, charge_type="Actual", tax_amount=amount, rate=0,
+                      account_head="Freight", category="Valuation and Total", add_deduct_tax="Add", description="Freight")
+        values.update(overrides)
+        return Document(**values)
+
+    def test_return_fixed_freight_defaults_to_proportional_credit(self):
+        self.supplier_return(source={"taxes": [self.fixed_charge()]})
+        self.assertEqual(self.return_doc.taxes[0].tax_amount, -20)
+        self.assertEqual(self.return_doc.update_outstanding_for_self, 1)
+        self.assertEqual(self.return_doc.is_paid, 0)
+
+    def test_return_fixed_charge_can_be_zero_or_agreed_amount(self):
+        for amount in (0, 35, 100):
+            self.supplier_return(source={"taxes": [self.fixed_charge()]}, charges=[{"name": "FREIGHT", "amount": amount}])
+            self.assertEqual(self.return_doc.taxes[0].tax_amount, -amount)
+        for charges in ([{"name": "FREIGHT", "amount": 101}], [{"name": "FREIGHT", "amount": -1}],
+                        [{"name": "OTHER", "amount": 1}], [{"name": "FREIGHT", "amount": 1}] * 2):
+            with self.assertRaises(ValueError):
+                self.supplier_return(source={"taxes": [self.fixed_charge()]}, charges=charges)
+
+    def test_return_percentage_and_inclusive_tax_rules_are_preserved(self):
+        charge = self.fixed_charge("VAT", 150, charge_type="On Net Total", rate=15,
+                                   account_head="VAT", category="Total", included_in_print_rate=1)
+        self.supplier_return(source={"taxes": [charge]})
+        self.assertEqual(self.return_doc.taxes[0].rate, 15)
+        self.assertEqual(self.return_doc.taxes[0].included_in_print_rate, 1)
+        with self.assertRaises(ValueError):
+            self.supplier_return(source={"taxes": [charge]}, charges=[{"name": "VAT", "amount": 10}])
+
+    def test_return_charge_caps_include_previous_returns_and_duplicate_accounts(self):
+        source = Document(taxes=[self.fixed_charge(amount=100), self.fixed_charge("FREIGHT-2", 50)])
+        previous = Document(taxes=[self.fixed_charge(amount=-140)])
+        self.api._check_return_charge_caps(source, Document(taxes=[self.fixed_charge(amount=-10)]), [previous])
+        with self.assertRaisesRegex(ValueError, "remaining"):
+            self.api._check_return_charge_caps(source, Document(taxes=[self.fixed_charge(amount=-11)]), [previous])
+
+    def test_return_preview_does_not_post_and_changed_review_is_refused(self):
+        review = self.supplier_return(preview=1, source={"taxes": [self.fixed_charge()]})
+        self.assertEqual(review["charges"][0]["amount"], -20)
+        self.assertTrue(review["review_hash"])
+        self.return_doc.insert.assert_not_called()
+        self.return_doc.submit.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "totals changed"):
+            self.supplier_return(review_hash="outdated")
+        self.return_doc.insert.assert_not_called()
+
+    def cash_refund(self, **overrides):
+        self.native_invoice.company = "Shop"; self.native_invoice.supplier = "SUP"
+        self.native_invoice.currency = "LKR"; self.native_invoice.docstatus = 1
+        self.native_invoice.credit_to = "Payable"; self.native_invoice.outstanding_amount = -200
+        for key, value in overrides.pop("credit", {}).items():
+            setattr(self.native_invoice, key, value)
+        self.frappe.db.get_value.side_effect = lambda dt, filters, field: "Cash" if dt == "Mode of Payment Account" else None
+        args = dict(pos_profile="Till", supplier="SUP", invoice="INV-1", amount=50,
+                    mode_of_payment="Cash", idempotency_key="refund-request")
+        args.update(overrides)
+        return self.api.receive_supplier_refund(**args)
+
+    def test_supplier_cash_refund_receives_money_with_negative_credit_allocation(self):
+        self.cash_refund()
+        doc = self.created[-1]
+        self.assertEqual(doc.payment_type, "Receive")
+        self.assertEqual(doc.party_type, "Supplier")
+        self.assertEqual(doc.paid_from, "Payable")
+        self.assertEqual(doc.paid_to, "Cash")
+        self.assertEqual(doc.references[0]["allocated_amount"], -50)
+        self.assertEqual(doc.received_amount, 50)
+        doc.submit.assert_called_once()
+
+    def test_supplier_cash_refund_checks_credit_currency_company_and_dates(self):
+        for change in ({"company": "Other"}, {"supplier": "OTHER"}, {"currency": "USD"},
+                       {"docstatus": 0}, {"outstanding_amount": 0}, {"outstanding_amount": -49}):
+            with self.assertRaises(ValueError):
+                self.cash_refund(credit=change)
+        with self.assertRaises(ValueError):
+            self.cash_refund(posting_date="2026-11-25")
+        for amount in (0, -1, "nan", 201):
+            with self.assertRaises(ValueError):
+                self.cash_refund(amount=amount)
+
+    def test_supplier_cash_refund_rejects_non_cash_modes_and_retries_once(self):
+        self.mode.type = "Bank"
+        with self.assertRaisesRegex(ValueError, "cash payment mode"):
+            self.cash_refund()
+        self.mode.type = "Cash"
+        prior = Document(name="REFUND-1", doctype="Payment Entry", docstatus=1)
+        with patch.object(self.api, "_previous", return_value=prior):
+            self.assertEqual(self.cash_refund()["name"], "REFUND-1")
+            self.assertFalse(self.created)
+
+    def test_cash_refund_drawer_uses_existing_permission_and_movement_service(self):
+        register = ModuleType("esafepos.api.register")
+        register._drawer_mode = Mock(return_value="Cash")
+        register.add_cash_movement = Mock()
+        original_get = self.frappe.get_doc.side_effect
+        session = Document(name="SHIFT-1", pos_profile="Till")
+        self.frappe.get_doc.side_effect = lambda dt, name=None: session if dt == "POS Register Session" else original_get(dt, name)
+        with patch.dict(sys.modules, {register.__name__: register}):
+            self.cash_refund(register_session="SHIFT-1")
+            register.add_cash_movement.assert_called_once_with("SHIFT-1", "Cash In", 50, reason="Supplier refund: INV-1")
+            session.pos_profile = "Other outlet"
+            register.add_cash_movement.reset_mock()
+            with self.assertRaisesRegex(ValueError, "current till"):
+                self.cash_refund(register_session="SHIFT-1")
+            register.add_cash_movement.assert_not_called()
+            session.pos_profile = "Till"
+            register.add_cash_movement.side_effect = PermissionError
+            with self.assertRaises(PermissionError):
+                self.cash_refund(register_session="SHIFT-1")
+
+    def test_return_fixed_discount_is_prorated_for_partial_quantities(self):
+        self.supplier_return(source={"discount_amount": 100, "additional_discount_percentage": 0})
+        self.assertEqual(self.return_doc.discount_amount, -20)
+
+    def test_changed_native_totals_stop_return_before_submission(self):
+        doc = Document(name="RET", doctype="Purchase Invoice", grand_total=-100, net_total=-100, currency="LKR", taxes=[])
+        digest = self.api._return_review_hash(self.api._return_review(doc))
+        doc.insert.side_effect = lambda: setattr(doc, "grand_total", -200)
+        with self.assertRaisesRegex(ValueError, "during validation"):
+            self.api._submit(doc, "request", "fingerprint", self.profile, expected_return_review=digest)
+        doc.submit.assert_not_called()
+
+    def test_cash_refund_rejects_amount_beyond_currency_precision(self):
+        with self.assertRaisesRegex(ValueError, "currency precision"):
+            self.cash_refund(amount=50.123)
+        self.created[-1].submit.assert_not_called()
+
+    def test_supplier_return_retry_and_permission_checks(self):
+        previous = Document(name="RET-OLD", doctype="Purchase Invoice", docstatus=1)
+        with patch.object(self.api, "_previous", return_value=previous):
+            self.assertEqual(self.supplier_return()["name"], "RET-OLD")
+            self.return_mapper.assert_not_called()
+        with patch.object(self.api, "_require", side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                self.supplier_return()
+
+    def credit_adjustment(self, **overrides):
+        credit = Document(name="CREDIT", company="Shop", supplier="SUP", currency="LKR", docstatus=1,
+                          posting_date="2026-11-20", credit_to="Payable", outstanding_amount=-200, is_return=1)
+        target = Document(name="TARGET", company="Shop", supplier="SUP", currency="LKR", docstatus=1,
+                          posting_date="2026-11-21", credit_to="Payable", outstanding_amount=100, is_return=0)
+        for key, value in overrides.pop("credit", {}).items():
+            setattr(credit, key, value)
+        for key, value in overrides.pop("target", {}).items():
+            setattr(target, key, value)
+        original = self.frappe.get_doc.side_effect
+        self.frappe.get_doc.side_effect = lambda dt, name=None: ({"CREDIT": credit, "TARGET": target}.get(name) if dt == "Purchase Invoice" else original(dt, name))
+        args = dict(pos_profile="Till", supplier="SUP", credit="CREDIT", allocations=[{"name": "TARGET", "amount": 50}], idempotency_key="credit-request")
+        # The source override is separate from the endpoint's credit name.
+        args.update(overrides)
+        return self.api.apply_supplier_credit(**args)
+
+    def test_supplier_credit_journal_balances_same_payable_without_cash(self):
+        self.credit_adjustment()
+        doc = self.created[-1]
+        self.assertEqual(doc.doctype, "Journal Entry")
+        self.assertEqual(doc.voucher_type, "Debit Note")
+        self.assertEqual(doc.esafepos_buying_supplier, "SUP")
+        target, credit = doc.accounts
+        self.assertEqual(target["reference_name"], "TARGET")
+        self.assertEqual(target["debit_in_account_currency"], 50)
+        self.assertEqual(credit["reference_name"], "CREDIT")
+        self.assertEqual(credit["credit_in_account_currency"], 50)
+        self.assertTrue(all(row["account"] == "Payable" and row["party"] == "SUP" for row in doc.accounts))
+        doc.submit.assert_called_once()
+        locks = [call.args[1][0] for call in self.frappe.db.sql.call_args_list if "tabPurchase Invoice" in call.args[0]]
+        self.assertEqual(locks, ["CREDIT", "TARGET"])
+
+    def test_supplier_credit_rejects_empty_duplicate_and_over_allocations(self):
+        for rows in ([], [{"name": "TARGET", "amount": 101}], [{"name": "TARGET", "amount": 0}],
+                     [{"name": "TARGET", "amount": "nan"}], [{"name": "TARGET", "amount": -1}],
+                     [{"name": "TARGET", "amount": 0.001}], [{"name": "TARGET", "amount": 1}] * 2,
+                     [{"name": "CREDIT", "amount": 1}]):
+            with self.assertRaises(ValueError):
+                self.credit_adjustment(allocations=rows)
+
+    def test_supplier_credit_checks_supplier_company_currency_and_available_amount(self):
+        for change in ({"company": "Other"}, {"supplier": "OTHER"}, {"currency": "USD"},
+                       {"docstatus": 0}, {"outstanding_amount": 0}, {"outstanding_amount": -49}):
+            with self.assertRaises(ValueError):
+                self.credit_adjustment(credit=change)
+        for change in ({"company": "Other"}, {"supplier": "OTHER"}, {"currency": "USD"},
+                       {"docstatus": 0}, {"is_return": 1}, {"credit_to": "Other payable"}, {"outstanding_amount": 0}):
+            with self.assertRaises(ValueError):
+                self.credit_adjustment(target=change)
+        with self.assertRaisesRegex(ValueError, "before"):
+            self.credit_adjustment(posting_date="2026-11-19")
+
+    def test_supplier_credit_permissions_and_retry(self):
+        with patch.object(self.api, "_require", side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                self.credit_adjustment()
+        previous = Document(name="JE-1", doctype="Journal Entry", total_debit=50, docstatus=1)
+        with patch.object(self.api, "_previous", return_value=previous):
+            self.assertEqual(self.credit_adjustment()["allocated_amount"], 50)
+        self.assertFalse(self.created)
+
+    def test_supplier_credit_supports_multiple_invoices_and_caps_the_combined_amount(self):
+        first = Document(name="A", company="Shop", supplier="SUP", currency="LKR", docstatus=1,
+                         posting_date="2026-11-20", credit_to="Payable", outstanding_amount=100, is_return=0)
+        second = Document(**{**first.__dict__, "name": "B"})
+        credit = Document(**{**first.__dict__, "name": "C", "outstanding_amount": -150, "is_return": 1})
+        original = self.frappe.get_doc.side_effect
+        self.frappe.get_doc.side_effect = lambda dt, name=None: {"A": first, "B": second, "C": credit}[name] if dt == "Purchase Invoice" else original(dt, name)
+        self.api.apply_supplier_credit("Till", "SUP", "C", [{"name": "A", "amount": 100}, {"name": "B", "amount": 50}], "multi")
+        self.assertEqual(len(self.created[-1].accounts), 3)
+        self.assertEqual(self.created[-1].accounts[-1]["credit_in_account_currency"], 150)
+        with self.assertRaisesRegex(ValueError, "available supplier credit"):
+            self.api.apply_supplier_credit("Till", "SUP", "C", [{"name": "A", "amount": 100}, {"name": "B", "amount": 51}], "over")
+
+    def test_buying_migration_adds_journal_retry_supplier_and_purchase_credit_fields(self):
+        captured = {}
+        tree = ast.parse(Path(__file__).parents[1].joinpath("install.py").read_text(encoding="utf-8"))
+        node = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "make_buying_fields")
+        namespace = {"create_custom_fields": lambda fields, **kwargs: captured.update(fields)}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "install.py", "exec"), namespace)
+        namespace["make_buying_fields"]()
+        fields = {field["fieldname"]: field for field in captured["Journal Entry"]}
+        self.assertTrue(fields["esafepos_buying_key"]["unique"])
+        self.assertEqual(fields["esafepos_buying_supplier"]["options"], "Supplier")
+        self.assertTrue(any(field["fieldname"] == "esafepos_supplier_credit_applied" for field in captured["Purchase Invoice"]))
+
+    def test_credit_adjustment_default_journal_permissions_are_manager_only(self):
+        tree = ast.parse(Path(__file__).parents[1].joinpath("install.py").read_text(encoding="utf-8"))
+        selected = [node for node in tree.body if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id in ("CUSTOMER_GRANTS", "SALE_GRANTS", "CORE_GRANTS") for target in node.targets)]
+        namespace = {}
+        exec(compile(ast.Module(body=selected, type_ignores=[]), "install.py", "exec"), namespace)
+        grants = namespace["CORE_GRANTS"]
+        self.assertTrue({"read", "write", "create", "submit"}.issubset(grants["EsafePOS Manager"]["Journal Entry"]))
+        self.assertNotIn("Journal Entry", grants["EsafePOS Cashier"])
+
+    def test_new_purchase_credit_opt_in_is_atomic_and_records_applied_amount(self):
+        with patch.object(self.api, "_apply_available_supplier_credit", return_value=25) as allocate:
+            result = self.invoice(apply_available_credit=1)
+            self.assertEqual(result["credit_applied"], 25)
+            allocate.assert_called_once()
+        with patch.object(self.api, "_apply_available_supplier_credit", side_effect=ValueError("Credit changed")):
+            with self.assertRaisesRegex(ValueError, "Credit changed"):
+                self.invoice(apply_available_credit=1)
+        with patch.object(self.api, "_apply_available_supplier_credit") as allocate:
+            self.invoice()
+            allocate.assert_not_called()
+
+    def test_new_purchase_credit_retry_does_not_reallocate(self):
+        previous = Document(name="PI-OLD", doctype="Purchase Invoice", docstatus=1, esafepos_supplier_credit_applied=30)
+        with patch.object(self.api, "_previous", return_value=previous), patch.object(self.api, "_apply_available_supplier_credit") as allocate:
+            result = self.invoice(apply_available_credit=1)
+            self.assertEqual(result["credit_applied"], 30)
+            allocate.assert_not_called()
+
+    def test_future_purchase_uses_multiple_credits_and_leaves_surplus(self):
+        invoice = Document(name="NEW", posting_date="2026-11-26", credit_to="Payable", outstanding_amount=80)
+        credits = {"A": Document(name="A", outstanding_amount=-30), "B": Document(name="B", outstanding_amount=-100)}
+        self.frappe.get_list.return_value = list(credits.values())
+        self.frappe.get_doc.side_effect = lambda dt, name=None: invoice if name == "NEW" else credits[name]
+        def apply(profile, supplier, credit, allocations, key, **kwargs):
+            amount = allocations[0]["amount"]
+            invoice.outstanding_amount -= amount
+            credits[credit].outstanding_amount += amount
+        with patch.object(self.api, "apply_supplier_credit", side_effect=apply) as allocate:
+            applied = self.api._apply_available_supplier_credit(self.profile, "SUP", "LKR", invoice, "request")
+        self.assertEqual(applied, 80)
+        self.assertEqual(credits["B"].outstanding_amount, -50)
+        self.assertEqual(invoice.outstanding_amount, 0)
+        self.assertEqual(allocate.call_count, 2)
+        filters = self.frappe.get_list.call_args.kwargs["filters"]
+        self.assertEqual(filters["credit_to"], "Payable")
+        self.assertEqual(filters["currency"], "LKR")
 
     def test_options_exclude_foreign_and_incompatible_payment_accounts(self):
         modes = [Document(name="Cash", type="Cash"), Document(name="Foreign", type="Bank"), Document(name="Wrong type", type="Bank")]

@@ -17,13 +17,6 @@
             :aria-label="navOpen ? t('Close menu') : t('Open menu')" @click="toggleNavigation">
             <Icon :name="navOpen ? 'close' : 'menu'" :size="20" />
           </button>
-          <div class="brand-lockup">
-            <span class="brand-identity">
-              <PosBrandMark class="mobile-brand" />
-              <span class="brand-wordmark">ESAFE ERP POS</span>
-            </span>
-          </div>
-          <span class="brand-divider" aria-hidden="true"></span>
           <div class="topbar-title">{{ pageTitle }}</div>
 
         </div>
@@ -48,7 +41,7 @@
             </div>
             <button v-else-if="appUpdateRevision" type="button" class="update-reminder" @click="appUpdateDeferred = false">{{ t('POS update available') }}</button>
           </ConnectionMenu>
-          <details ref="toolsMenu" class="pos-tools" @keydown.esc.stop.prevent="closeTools(true)">
+          <details v-origin ref="toolsMenu" class="pos-tools" @keydown.esc.stop.prevent="closeTools(true)">
             <summary ref="toolsTrigger" :aria-label="t('POS tools')"><Icon name="grid" /><span class="tools-label">{{ t('Tools') }}</span></summary>
             <section class="tools-panel" :aria-label="t('POS tools')">
               <div class="tools-info"><AppVersion />
@@ -60,9 +53,12 @@
               </div>
               <div class="tools-actions" @click="afterToolAction">
                 <div v-if="route.path === '/'" id="sell-header-tools" class="topbar-tools"></div>
-                <button type="button" class="lang-pill topbar-icon" :title="themeAction" :aria-label="themeAction" @click="toggleTheme">
-                  <Icon :name="theme === 'dark' ? 'sun' : 'moon'" />
-                </button>
+                <label class="theme-picker">
+                  <span>{{ t('Theme') }}</span>
+                  <select :value="theme" :aria-label="t('Theme')" @change="setTheme($event.target.value)">
+                    <option v-for="option in themeOptions" :key="option.value" :value="option.value">{{ t(option.label) }}</option>
+                  </select>
+                </label>
                 <!-- Help for this screen (0.58.0, Settings, General, Help for staff). -->
                 <button
                   v-if="help.inTill"
@@ -210,6 +206,7 @@
 </template>
 
 <script setup>
+import { closeOrigin } from './motion'
 import { startTerminalHealth } from './terminalHealth'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -231,8 +228,7 @@ import { ensurePersistentStorage } from './offline'
 import { printManager } from './printing/index.js'
 onBeforeUnmount(() => printManager.dispose())
 import { t, locale, setLocale, offeredLanguages, LANGUAGES } from './i18n'
-import { theme, toggleTheme } from './theme'
-import PosBrandMark from './components/PosBrandMark.vue'
+import { theme, themeOptions, setTheme } from './theme'
 import AppVersion from './components/AppVersion.vue'
 import Icon from './components/Icon.vue'
 import NavRail from './components/NavRail.vue'
@@ -253,7 +249,6 @@ const catalog = useCatalogStore()
 const cart = useCartStore()
 let catalogSync = null
 onBeforeUnmount(() => catalogSync?.stop())
-const themeAction = computed(() => theme.value === 'dark' ? t('Switch to light mode') : t('Switch to dark mode'))
 
 // Switch the outlet this screen works on. The other outlet's shift stays as it
 // is; a sale half rung up here is cleared first, with the cashier's say-so.
@@ -397,6 +392,7 @@ async function openXReport() {
 
 // Push a fully-formatted cart snapshot to any open customer display.
 function publishDisplaySnapshot() {
+  void theme.value
   if (!session.settings?.enable_customer_display) {
     publishCart({ items: [] })
     return
@@ -454,7 +450,7 @@ function publishDisplaySnapshot() {
 }
 
 const toolsMenu = ref(null), toolsTrigger = ref(null)
-function closeTools(focus = false) { toolsMenu.value?.removeAttribute('open'); if (focus) toolsTrigger.value?.focus() }
+function closeTools(focus = false) { closeOrigin(toolsMenu.value); if (focus) toolsTrigger.value?.focus() }
 async function afterToolAction() {
   await nextTick()
   if ([...document.querySelectorAll('dialog[open], .modal-backdrop')].some(el => el.checkVisibility())) closeTools()
@@ -560,7 +556,7 @@ onMounted(async () => {
     }, { immediate: true, flush: 'post' }))
     displayCleanup.push(watch(() => [route.path, session.settings?.enable_customer_display, session.locked,
       displayPayment.value, displayReceipt.value, displayContactRequest.value, displayPresentation.value,
-      session.settings?.bank_transfer_display, session.posProfile], publishDisplaySnapshot))
+      session.settings?.bank_transfer_display, session.posProfile, theme.value], publishDisplaySnapshot))
     publishDisplaySnapshot()
     setupAutoLock()
     // Who sees the welcome, or what is new since their last visit.

@@ -11,6 +11,15 @@
         <img v-if="item.image" :src="item.image" :alt="item.item_name" />
         <p class="muted">{{ [item.item_code, item.brand, item.stock_uom || item.uom].filter(Boolean).join(' · ') }}</p>
         <p class="description">{{ plainText(item.description) || t('No description available.') }}</p>
+        <section class="item-availability" :aria-label="t('Warehouse availability')">
+          <h3>{{ t('Available by warehouse') }}</h3>
+          <p v-if="loadingStock" role="status">{{ t('Checking warehouses…') }}</p>
+          <p v-else-if="stockError" role="status">{{ stockError }}</p>
+          <dl v-else-if="warehouseStock.length"><template v-for="row in warehouseStock" :key="row.warehouse"><dt>{{ row.warehouse }}<small v-if="row.is_here"> · {{ t('This till') }}</small></dt><dd>{{ row.available_qty }} {{ stockUnit }}</dd></template></dl>
+          <p v-else class="muted">{{ t('No warehouse quantities available for this item and your permissions.') }}</p>
+          <div v-if="productUrl" class="product-share"><a class="btn btn-outline" :href="productUrl" target="_blank" rel="noopener noreferrer">{{ t('Open product page') }}</a><button type="button" class="btn btn-outline" @click="shareProduct">{{ t('Share product link') }}</button></div>
+          <p v-else class="muted small">{{ t('A public product link is available after publishing its Website Item.') }}</p>
+        </section>
         <p v-if="loadingPrices" class="muted" role="status">{{ t('Confirming customer prices…') }}</p>
         <p v-if="priceError" class="price-error" role="alert">{{ priceError }} <button type="button" class="btn btn-outline" @click="loadPrices">{{ t('Retry') }}</button></p>
         <div class="item-edit">
@@ -64,6 +73,28 @@ const props = defineProps({ item: { type: Object, required: true }, line: Object
 const emit = defineEmits(['close', 'save'])
 const cart = useCartStore()
 const session = useSessionStore()
+const warehouseStock = ref([]), loadingStock = ref(false), stockError = ref(''), productUrl = ref('')
+let stockRequest = 0
+watch(() => [props.item.item_code,session.posProfile,session.offline], async () => {
+  const request = ++stockRequest
+  warehouseStock.value = []; productUrl.value = ''; stockError.value = ''
+  if (session.offline) { stockError.value = t('Reconnect to check current warehouse availability and product links.'); return }
+  loadingStock.value = true
+  const results = await Promise.allSettled([
+    call('esafepos.api.catalog.stock_by_warehouse',{item_code:props.item.item_code,pos_profile:session.posProfile}),
+    call('esafepos.api.catalog.product_public_link',{item_code:props.item.item_code,pos_profile:session.posProfile}),
+  ])
+  if (request !== stockRequest) return
+  if (results[0].status === 'fulfilled') warehouseStock.value = Array.isArray(results[0].value) ? results[0].value : []
+  else stockError.value = results[0].reason.message
+  if (results[1].status === 'fulfilled' && /^https?:\/\//i.test(results[1].value?.url || '')) productUrl.value = results[1].value.url
+  loadingStock.value = false
+}, {immediate:true})
+async function shareProduct() {
+  try { await navigator.clipboard.writeText(productUrl.value); session.notify(t('Product link copied')) }
+  catch { session.notify(t('Copy was blocked. Open the product page and copy its address.'),true) }
+}
+onBeforeUnmount(() => { stockRequest++ })
 const canDiscount = computed(() => session.permissions?.can_edit_price !== false)
 const stockUnit = props.item.stock_uom || props.item.uom || ''
 const prices = ref(null)
@@ -157,6 +188,8 @@ function save() {
 .item-detail-body img { display: block; width: 100%; height: min(32vh, 280px); object-fit: contain; background: var(--surface-2); border-radius: 8px; }
 .description { white-space: pre-wrap; line-height: 1.55; overflow-wrap: anywhere; }
 .price-error { color: var(--red); line-height: 1.5; }
+.item-availability { padding:12px; margin-block:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); }
+.item-availability h3 { font-size:13px; margin:0 0 8px; }.item-availability dl { display:grid; grid-template-columns:1fr auto; gap:6px; font-size:12px; }.item-availability dd { margin:0; font-weight:700; }.product-share { display:flex; gap:6px; flex-wrap:wrap; }.product-share .btn { font-size:11px; padding:7px; }
 .item-edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .item-edit label { display: block; }
 .item-edit input, .item-edit select { display: block; width: 100%; margin-top: 5px; }

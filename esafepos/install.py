@@ -68,6 +68,13 @@ CORE_GRANTS = {
         "Payment Reconciliation": ["read", "write"],
         "Journal Entry": ["read", "write", "create", "submit", "print"],
         "Bank Clearance": ["read", "write"],
+        "Material Request": ["read", "write", "create", "submit", "print"],
+        "Request for Quotation": ["read", "write", "create", "submit", "print"],
+        "Supplier Quotation": ["read", "write", "create", "submit", "print"],
+        "Purchase Order": ["read", "write", "create", "submit", "print"],
+        "Purchase Receipt": ["read", "write", "create", "submit", "print"],
+        "Landed Cost Voucher": ["read", "write", "create", "submit", "print"],
+        "Blanket Order": ["read", "write", "create", "submit", "print"],
         "Supplier": ["read", "write", "create"],
         "Supplier Group": ["read"],
         "Purchase Invoice": ["read", "write", "create", "submit", "print"],
@@ -822,7 +829,9 @@ def grant_core_permissions():
 def make_buying_fields():
     """Native buying documents retain retry identities and outlet attribution."""
     fields = {}
-    for doctype in ("Supplier", "Purchase Invoice", "Payment Entry", "Journal Entry"):
+    for doctype in ("Supplier", "Purchase Invoice", "Payment Entry", "Journal Entry", "Material Request",
+                    "Request for Quotation", "Supplier Quotation", "Purchase Order", "Purchase Receipt",
+                    "Landed Cost Voucher", "Blanket Order"):
         fields[doctype] = [
             dict(fieldname="esafepos_buying_key", label="POS Buying Request ID", fieldtype="Data",
                  unique=1, read_only=1, no_copy=1, hidden=1, print_hide=1),
@@ -830,6 +839,10 @@ def make_buying_fields():
                  read_only=1, no_copy=1, hidden=1, print_hide=1),
         ]
         if doctype != "Supplier":
+            fields[doctype].extend([
+                dict(fieldname="esafepos_buying_last_key", label="POS Buying Last Action", fieldtype="Data", read_only=1, no_copy=1, hidden=1, allow_on_submit=1),
+                dict(fieldname="esafepos_buying_last_hash", label="POS Buying Last Details", fieldtype="Data", read_only=1, no_copy=1, hidden=1, allow_on_submit=1),
+            ])
             fields[doctype].append(dict(fieldname="esafepos_buying_profile", label="POS Buying Outlet",
                                         fieldtype="Link", options="POS Profile", read_only=1, no_copy=1))
     fields["Journal Entry"].append(dict(fieldname="esafepos_buying_supplier", label="POS Credit Supplier",

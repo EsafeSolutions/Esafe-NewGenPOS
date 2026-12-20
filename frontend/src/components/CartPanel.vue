@@ -2,30 +2,19 @@
      SPDX-License-Identifier: AGPL-3.0-only
      "EsafePOS" is a trademark of Esafe (PVT) LTD. See TRADEMARKS.md. -->
 <template>
-  <aside class="cart card">
-    <div class="cart-header">
-      <button type="button" class="customer-row" data-tour="cart-customer" aria-keyshortcuts="F3" @click="customerOpen = true">
-        <span class="avatar">{{ customerInitials }}</span>
-        <span class="customer-meta">
-          <span class="customer-name">{{ cart.customer?.customer_name || cart.receiptContact || t('Add a customer') }}</span>
-          <span v-if="cart.receiptContact" class="muted small">{{ t('Receipt contact') }}</span>
-          <span v-if="cart.customer" class="muted small">
-            <span v-if="cart.saleCurrency.foreign" class="ccy-tag">{{ cart.saleCurrency.currency }}</span>
-            {{ cart.customer.customer_group }}
-            <template v-if="cart.wallet">
-              <span v-if="cart.wallet.loyalty_points > 0"> · <Icon name="star" /> {{ cart.wallet.loyalty_points }} {{ t('pts') }}</span>
-              <span v-if="cart.wallet.store_credit > 0"> · {{ money(cart.wallet.store_credit) }} {{ t('credit') }}</span>
-              <span v-if="cart.wallet.cashback > 0"> · {{ money(cart.wallet.cashback) }} {{ t('cashback') }}</span>
-            </template>
-          </span>
-        </span>
-        <kbd class="key-hint" aria-hidden="true">F3</kbd>
+  <aside class="cart card" :class="{ 'cart-expanded': mobileExpanded }">
+    <button type="button" class="mobile-cart-toggle" :aria-expanded="mobileExpanded" @click="mobileExpanded = !mobileExpanded">
+      <span>{{ t(mobileExpanded ? 'Hide basket' : 'Show basket') }} · {{ cart.itemCount }}</span><Icon :name="mobileExpanded ? 'chevron-down' : 'chevron-up'" />
+    </button>
+    <div class="cart-heading"><h2>{{ t('Current sale') }}</h2>
+      <button type="button" class="customer-row customer-face" data-tour="cart-customer" aria-keyshortcuts="F3" :aria-label="cart.customer?.customer_name ? t('Change customer: {name}', { name: cart.customer.customer_name }) : t('Add a customer')" :title="cart.customer?.customer_name || cart.receiptContact || t('Add a customer (F3)')" @click="customerOpen = true">
+        <img v-if="customerImage && failedCustomerImage !== customerImage" :src="customerImage" alt="" @error="failedCustomerImage = customerImage" />
+        <Icon v-else name="person" :size="20" />
       </button>
       <button v-if="cart.customer" type="button" class="btn btn-ghost btn-icon" :aria-label="t('Remove customer')"
         :title="t('Remove customer')" @click="cart.setCustomer(null)"><Icon name="close" /></button>
       <button v-else-if="cart.receiptContact" type="button" class="btn btn-ghost btn-icon" :aria-label="t('Remove receipt contact')"
         :title="t('Remove receipt contact')" @click="cart.receiptContact = ''"><Icon name="close" /></button>
-      <slot name="header-actions" />
     </div>
 
     <!-- The customer is billed in a currency this till can't sell in: say so
@@ -99,96 +88,6 @@
           <option v-for="sp in session.salesPersons" :key="sp.name" :value="spLabel(sp)" />
         </datalist>
       </template>
-    </div>
-
-    <div class="cart-controls">
-      <!-- Coupon, order discount and note: one tap opens the field. A button
-           that holds something (a coupon, a discount, a note) stays lit. -->
-      <div class="cart-tools" data-tour="cart-tools">
-        <button
-          type="button"
-          class="tool btn-icon"
-          :class="{ on: tool === 'coupon' || cart.couponCodes.length }"
-          :title="t('Coupon')" :aria-label="t('Coupon')"
-          :aria-expanded="tool === 'coupon' ? 'true' : 'false'"
-          @click="toggleTool('coupon')"
-        >
-          <Icon name="ticket" />
-          <span v-if="cart.couponCodes.length" class="tool-count">{{ cart.couponCodes.length }}</span>
-        </button>
-        <button
-          v-if="session.settings.enable_order_discount"
-          type="button"
-          class="tool btn-icon"
-          :class="{ on: tool === 'discount' || cart.orderDiscountTotal > 0 }"
-          :title="discountLabel" :aria-label="discountLabel"
-          :disabled="!cart.lines.length"
-          :aria-expanded="tool === 'discount' ? 'true' : 'false'"
-          @click="toggleTool('discount')"
-        >
-          <Icon name="tag" />
-          <span v-if="cart.orderDiscountTotal > 0" class="tool-dot" />
-        </button>
-        <button
-          type="button"
-          class="tool btn-icon"
-          :class="{ on: tool === 'note' || cart.note }"
-          :title="cart.note || t('Note')" :aria-label="t('Note')"
-          :aria-expanded="tool === 'note' ? 'true' : 'false'"
-          @click="toggleTool('note')"
-        >
-          <Icon name="report" />
-          <span v-if="cart.note" class="tool-dot" />
-        </button>
-      </div>
-
-      <div v-if="tool === 'coupon'" class="tool-panel coupon-row">
-        <span v-for="code in cart.couponCodes" :key="code" class="coupon-chip">
-          <Icon name="ticket" /> {{ code }}
-          <button class="chip-x" @click="cart.removeCoupon(code)"><Icon name="close" /></button>
-        </span>
-        <form class="coupon-form" @submit.prevent="applyCoupon">
-          <input ref="toolInput" v-model="couponInput" :placeholder="t('Coupon code')" />
-          <button type="submit" class="btn btn-outline" :disabled="!couponInput.trim()">{{ t('Apply') }}</button>
-        </form>
-      </div>
-      <div v-if="tool === 'discount' && session.settings.enable_order_discount" class="tool-panel row order-discount-row">
-        <span class="muted">{{ t('Order discount') }}</span>
-        <span class="od-control">
-          <select :aria-label="t('Order discount method')" :value="cart.orderDiscountMethod" :disabled="session.permissions.can_edit_price === false" @change="cart.setOrderDiscount(0, $event.target.value)">
-            <option value="percent">%</option>
-            <option value="amount">{{ t('Direct') }}</option>
-          </select>
-          <input
-            ref="toolInput"
-            type="number"
-            min="0"
-            :max="cart.orderDiscountMethod === 'percent' ? 100 : undefined"
-            step="0.01"
-            :aria-label="t('Order discount value')"
-            inputmode="decimal"
-            class="od-input"
-            :value="(cart.orderDiscountMethod === 'amount' ? cart.orderDiscountAmount : cart.orderDiscountPercent) || ''"
-            placeholder="0"
-            :disabled="session.permissions.can_edit_price === false"
-            @input="cart.setOrderDiscount($event.target.value)"
-            @keydown.enter="tool = ''"
-          />
-          <span class="od-pct">{{ cart.orderDiscountMethod === 'amount' ? cart.saleCurrency.currency : '%' }}</span>
-          <span v-if="cart.orderDiscountTotal > 0" class="od-amt"
-            >-{{ cart.show(cart.orderDiscountTotal) }}</span
-          >
-        </span>
-      </div>
-      <div v-if="tool === 'note'" class="tool-panel cart-note">
-        <input
-          ref="toolInput"
-          v-model="cart.note"
-          :placeholder="t('Add a note for this sale (optional)')"
-          maxlength="280"
-          @keydown.enter="tool = ''"
-        />
-      </div>
     </div>
 
     <div class="lines" data-tour="cart-lines">
@@ -287,11 +186,8 @@
       </div>
     </div>
 
+    <div class="cart-bottom-tools">
     <div class="actions">
-      <button type="button" class="btn btn-outline btn-icon" data-tour="cart-park" :disabled="!cart.lines.length"
-        :title="t('Park')" :aria-label="t('Park')" aria-keyshortcuts="F6" @click="$emit('park')">
-        <Icon name="pause" /><kbd class="key-hint" aria-hidden="true">F6</kbd>
-      </button>
       <!-- Parking keeps a basket for later today. A HOLD keeps the goods for a
            customer who is paying for them over time. -->
       <button
@@ -317,17 +213,116 @@
       >
         <Icon name="gift" />
       </button>
+      <AutoReceiptToggle />
     </div>
+    <div class="cart-controls">
+      <!-- Coupon, order discount and note: one tap opens the field. A button
+           that holds something (a coupon, a discount, a note) stays lit. -->
+      <div class="cart-tools" data-tour="cart-tools">
+        <button
+          type="button"
+          class="tool btn-icon"
+          :class="{ on: tool === 'coupon' || cart.couponCodes.length }"
+          :title="t('Coupon')" :aria-label="t('Coupon')"
+          :aria-expanded="tool === 'coupon' ? 'true' : 'false'"
+          @click="toggleTool('coupon')"
+        >
+          <Icon name="ticket" />
+          <span v-if="cart.couponCodes.length" class="tool-count">{{ cart.couponCodes.length }}</span>
+        </button>
+        <button
+          v-if="session.settings.enable_order_discount"
+          type="button"
+          class="tool btn-icon"
+          :class="{ on: tool === 'discount' || cart.orderDiscountTotal > 0 }"
+          :title="discountLabel" :aria-label="discountLabel"
+          :disabled="!cart.lines.length"
+          :aria-expanded="tool === 'discount' ? 'true' : 'false'"
+          @click="toggleTool('discount')"
+        >
+          <Icon name="tag" />
+          <span v-if="cart.orderDiscountTotal > 0" class="tool-dot" />
+        </button>
+        <button
+          type="button"
+          class="tool btn-icon"
+          :class="{ on: tool === 'note' || cart.note }"
+          :title="cart.note || t('Note')" :aria-label="t('Note')"
+          :aria-expanded="tool === 'note' ? 'true' : 'false'"
+          @click="toggleTool('note')"
+        >
+          <Icon name="report" />
+          <span v-if="cart.note" class="tool-dot" />
+        </button>
+      </div>
+
+      <div v-if="tool === 'coupon'" class="tool-panel coupon-row">
+        <span v-for="code in cart.couponCodes" :key="code" class="coupon-chip">
+          <Icon name="ticket" /> {{ code }}
+          <button class="chip-x" @click="cart.removeCoupon(code)"><Icon name="close" /></button>
+        </span>
+        <form class="coupon-form" @submit.prevent="applyCoupon">
+          <input ref="toolInput" v-model="couponInput" :placeholder="t('Coupon code')" />
+          <button type="submit" class="btn btn-outline" :disabled="!couponInput.trim()">{{ t('Apply') }}</button>
+        </form>
+      </div>
+      <div v-if="tool === 'discount' && session.settings.enable_order_discount" class="tool-panel row order-discount-row">
+        <span class="muted">{{ t('Order discount') }}</span>
+        <span class="od-control">
+          <select :aria-label="t('Order discount method')" :value="cart.orderDiscountMethod" :disabled="session.permissions.can_edit_price === false" @change="cart.setOrderDiscount(0, $event.target.value)">
+            <option value="percent">%</option>
+            <option value="amount">{{ t('Direct') }}</option>
+          </select>
+          <input
+            ref="toolInput"
+            type="number"
+            min="0"
+            :max="cart.orderDiscountMethod === 'percent' ? 100 : undefined"
+            step="0.01"
+            :aria-label="t('Order discount value')"
+            inputmode="decimal"
+            class="od-input"
+            :value="(cart.orderDiscountMethod === 'amount' ? cart.orderDiscountAmount : cart.orderDiscountPercent) || ''"
+            placeholder="0"
+            :disabled="session.permissions.can_edit_price === false"
+            @input="cart.setOrderDiscount($event.target.value)"
+            @keydown.enter="tool = ''"
+          />
+          <span class="od-pct">{{ cart.orderDiscountMethod === 'amount' ? cart.saleCurrency.currency : '%' }}</span>
+          <span v-if="cart.orderDiscountTotal > 0" class="od-amt"
+            >-{{ cart.show(cart.orderDiscountTotal) }}</span
+          >
+        </span>
+      </div>
+      <div v-if="tool === 'note'" class="tool-panel cart-note">
+        <input
+          ref="toolInput"
+          v-model="cart.note"
+          :placeholder="t('Add a note for this sale (optional)')"
+          maxlength="280"
+          @keydown.enter="tool = ''"
+        />
+      </div>
+    </div>
+
+      <div class="cart-utility-actions"><slot name="header-actions" /></div>
+    </div>
+
     <div class="checkout-actions" :class="{ 'with-invoice': session.settings.enable_regular_invoices }">
+      <router-link v-if="canPrint" to="/printing" class="btn btn-outline btn-icon checkout-print" :title="t('Printing')" :aria-label="t('Printing')"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6zM17 12h1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></router-link>
+      <button type="button" class="btn btn-outline btn-icon" data-tour="cart-park" :disabled="!cart.lines.length"
+        :title="t('Park')" :aria-label="t('Park')" aria-keyshortcuts="F6" @click="$emit('park')">
+        <Icon name="pause" /><kbd class="key-hint" aria-hidden="true">F6</kbd>
+      </button>
       <button
-        type="button" class="btn btn-primary pay"
+        v-magnetic type="button" class="btn btn-primary pay"
         data-tour="cart-pay"
         aria-keyshortcuts="F4"
         :disabled="!cart.lines.length || !session.registerOpen || session.permissions.sell === false || !!session.sellBlockedBy || session.shiftComputerBlocked || (session.invoiceMode === 'Sales Invoice' && !session.settings.enable_regular_invoices)"
         :title="session.permissions.sell === false ? t('You do not have permission to make sales') : (session.invoiceMode === 'Sales Invoice' && !session.settings.enable_regular_invoices ? t('Regular Sales Invoices are turned off in Modules & Features') : '')"
         @click="$emit('pay')"
       >
-        {{ t('Pay') }}&nbsp;&nbsp;{{ cart.show(cart.total) }} <kbd class="key-hint" aria-hidden="true">F4</kbd>
+        <span>{{ t('Pay') }}&nbsp;&nbsp;{{ cart.show(cart.total) }}</span> <kbd class="key-hint" aria-hidden="true">F4</kbd>
       </button>
       <button
         v-if="session.settings.enable_regular_invoices"
@@ -361,6 +356,7 @@
 
 <script setup>
 import Icon from './Icon.vue'
+import AutoReceiptToggle from './AutoReceiptToggle.vue'
 import { ref, computed, nextTick } from 'vue'
 import { t } from '../i18n'
 import { useCartStore } from '../stores/cart'
@@ -376,7 +372,11 @@ const emit = defineEmits(['pay', 'park', 'hold', 'receipt', 'quotation', 'invoic
 const cart = useCartStore()
 const session = useSessionStore()
 const catalog = useCatalogStore()
+const canPrint = computed(() => session.permissions.settings || (!session.reportsOnly && (session.settings.esafe_printing?.silent || session.permissions.print_catalogue || session.settings.enable_labels && session.permissions.print_labels)))
+const customerImage = computed(() => cart.customer?.image || cart.customer?.customer_image || '')
+const failedCustomerImage = ref('')
 const customerOpen = ref(false)
+const mobileExpanded = ref(false)
 const couponInput = ref('')
 const giftCardOpen = ref(false)
 
@@ -625,7 +625,7 @@ function discard() {
   padding: 6px 12px;
   white-space: nowrap;
 }
-.exchange-btn:hover { color: var(--brand); border-color: var(--brand); }
+.exchange-btn:hover { color: var(--brand-dark); border-color: var(--brand); }
 
 .cart-note input { width: 100%; font-size: 13px; }
 .pricebook-note {
@@ -692,14 +692,14 @@ function discard() {
   border-radius: 9px;
   cursor: pointer;
 }
-.tool:hover:not(:disabled) { color: var(--brand); border-color: var(--brand); }
+.tool:hover:not(:disabled) { color: var(--brand-dark); border-color: var(--brand); }
 .tool:disabled { opacity: 0.5; cursor: default; }
 .tool.on {
   color: var(--brand-dark);
   background: rgba(19, 167, 149, 0.08);
   border-color: rgba(19, 167, 149, 0.35);
 }
-html[data-theme='dark'] .tool.on { color: #9fc0ff; background: rgba(47, 123, 255, 0.16); }
+html[data-theme='dark'] .tool.on { color: var(--brand-dark); background: color-mix(in srgb, var(--brand) 16%, transparent); }
 .tool-count {
   position: absolute;
   inset-block-start: -3px;
@@ -709,7 +709,7 @@ html[data-theme='dark'] .tool.on { color: #9fc0ff; background: rgba(47, 123, 255
   padding: 0 4px;
   border-radius: 999px;
   background: var(--brand);
-  color: #fff;
+  color: var(--on-brand);
   font-size: 10.5px;
   display: inline-flex;
   align-items: center;
@@ -735,10 +735,10 @@ html[data-theme='dark'] .tool.on { color: #9fc0ff; background: rgba(47, 123, 255
   padding: 2px 0;
   cursor: pointer;
 }
-.details-toggle:hover { color: var(--brand); }
+.details-toggle:hover { color: var(--brand-dark); }
 .chev { font-size: 10px; }
 .saved { font-size: 12px; font-weight: 700; color: var(--promo); }
-html[data-theme='dark'] .saved { color: #c9b0ff; }
+html[data-theme='dark'] .saved { color: var(--highlight-ink); }
 .equiv-values { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; }
 .suggestions {
   padding: 8px 16px 0;
@@ -762,7 +762,7 @@ html[data-theme='dark'] .saved { color: #c9b0ff; }
 .suggestion:hover { background: rgba(53, 104, 212, 0.2); }
 /* Dark mode: a lighter purple on a stronger tint stays legible. */
 html[data-theme='dark'] .suggestion {
-  color: #c9b0ff;
+  color: var(--highlight-ink);
   background: rgba(150, 100, 255, 0.2);
   border-color: rgba(150, 100, 255, 0.42);
 }

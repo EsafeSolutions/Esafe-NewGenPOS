@@ -5,7 +5,7 @@
   <!-- Where a rule applies (esafepos.scope): the whole group, one company, or
        outlets chosen by name. A site with one company keeps the plain list. -->
   <div class="scope-picker">
-    <div v-if="multi" class="segmented">
+    <div v-glide v-if="multi" class="segmented">
       <button
         v-for="m in MODES"
         :key="m.key"

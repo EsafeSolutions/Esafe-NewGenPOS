@@ -15,6 +15,7 @@
       @keydown.esc="open = false"
     />
     <button v-if="modelValue" class="clear" @click="clear" tabindex="-1"><Icon name="close" /></button>
+<OriginTransition :anchor="root">
     <div v-if="open && results.length" class="dropdown">
       <button
         v-for="(option, i) in results"
@@ -34,10 +35,12 @@
     <div v-else-if="open && typed && !loading" class="dropdown">
       <div class="option muted">{{ t('No match. Pick from the list, free text is not allowed') }}</div>
     </div>
+    </OriginTransition>
   </div>
 </template>
 
 <script setup>
+import OriginTransition from './OriginTransition.vue'
 import Icon from './Icon.vue'
 // Strict link autocomplete: the value is ONLY set by choosing a real record
 // from the dropdown (typed free text never becomes the value).

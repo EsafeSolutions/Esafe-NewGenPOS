@@ -9,16 +9,16 @@
     <div class="modal-body sound-options">
       <p class="muted">{{ t('Sound preferences for this browser.') }}</p>
       <label class="sound-choice">
-        <input type="checkbox" :checked="soundPreferences.clicks" @change="setSoundPreference('clicks', $event.target.checked)" />
+        <input class="squash-switch" role="switch" type="checkbox" :checked="soundPreferences.clicks" @change="setSoundPreference('clicks', $event.target.checked)" />
         <span>{{ t('Ordering click sounds') }}</span>
       </label>
       <label class="sound-choice">
-        <input type="checkbox" :checked="soundPreferences.greeting" @change="setSoundPreference('greeting', $event.target.checked)" />
+        <input class="squash-switch" role="switch" type="checkbox" :checked="soundPreferences.greeting" @change="setSoundPreference('greeting', $event.target.checked)" />
         <span>{{ t('Spoken thank-you greeting') }}</span>
       </label>
       <label class="sound-volume">
         <span>{{ t('Volume') }} <strong>{{ Math.round(soundPreferences.volume * 100) }}%</strong></span>
-        <input type="range" min="0" max="1" step="0.05" :value="soundPreferences.volume" @input="setSoundPreference('volume', $event.target.value)" />
+        <VelocitySlider :model-value="soundPreferences.volume" min="0" max="1" step="0.05" multiplier="100" suffix="%" :label="t('Volume')" @update:model-value="setSoundPreference('volume', $event)" />
       </label>
       <p class="muted small">{{ t('The greeting plays after you confirm the change or points and hand over the receipt. It uses an available English voice.') }}</p>
       <p v-if="!canSpeakGreeting() || greetingStatus === 'unavailable'" role="status" class="muted small">{{ t('Voice is unavailable on this device. The thank-you message will still appear.') }}</p>
@@ -34,6 +34,7 @@
 <script setup>
 import { onMounted, onBeforeUnmount, ref } from 'vue'
 import Icon from './Icon.vue'
+import VelocitySlider from './VelocitySlider.vue'
 import { t } from '../i18n'
 import { soundPreferences, setSoundPreference, playOrderSound, speakThankYou, stopGreeting, canSpeakGreeting, greetingStatus } from '../posSounds'
 

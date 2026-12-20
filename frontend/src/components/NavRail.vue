@@ -2,13 +2,9 @@
      SPDX-License-Identifier: AGPL-3.0-only
      "EsafePOS" is a trademark of Esafe (PVT) LTD. See TRADEMARKS.md. -->
 <template>
-  <nav id="pos-navigation" class="rail" :class="{ 'rail-open': mobileOpen }" :aria-label="t('POS navigation')"
+  <nav id="pos-navigation" class="rail" :class="{ 'rail-open': mobileOpen, 'rail-collapsed': collapsed && !mobileOpen }" :aria-label="t('POS navigation')"
     data-tour="nav-rail" @click="onNavClick">
-    <button type="button" class="rail-toggle" :aria-expanded="mobileOpen" :aria-label="t(mobileOpen ? 'Close menu' : 'Open menu')" @click="emit('toggle')">
-      <PosBrandMark class="rail-brand" />
-      <span v-if="mobileOpen" class="rail-menu-title">{{ t('Menu') }}</span>
-      <span v-if="mobileOpen" class="rail-menu-close" aria-hidden="true">×</span>
-    </button>
+    <div class="rail-brand"><EsafeLogo :compact="collapsed && !mobileOpen" /></div>
     <router-link v-if="!session.reportsOnly" to="/" class="rail-item" :title="t('Sell')" exact-active-class="active">
       <svg viewBox="0 0 24 24"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM3 2h2.5l3.1 11.6A2 2 0 0 0 10.5 15h8.2a2 2 0 0 0 1.9-1.4L23 6H6.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="rail-label">{{ t('Sell') }}</span>
@@ -59,7 +55,7 @@
       <span class="rail-label">{{ t('Items & stock') }}</span>
     </router-link>
     <!-- Barcode and price labels (0.67.0): the shop's switch and the person's permission. -->
-    <router-link v-if="session.permissions.settings || (!session.reportsOnly && (session.settings.esafe_printing?.silent || session.permissions.print_catalogue || session.settings.enable_labels && session.permissions.print_labels))" to="/printing" class="rail-item" :title="t('Printing')" active-class="active" data-tour="labels-rail">
+    <router-link v-if="route.path !== '/' && (session.permissions.settings || (!session.reportsOnly && (session.settings.esafe_printing?.silent || session.permissions.print_catalogue || session.settings.enable_labels && session.permissions.print_labels)))" to="/printing" class="rail-item" :title="t('Printing')" active-class="active" data-tour="labels-rail">
       <svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6zM17 12h1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="rail-label">{{ t('Printing') }}</span>
     </router-link>
@@ -82,6 +78,10 @@
       <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="rail-label">{{ t('Settings') }}</span>
     </router-link>
+    <button type="button" class="rail-toggle" :aria-expanded="mobileOpen || !collapsed" :aria-label="t(mobileOpen ? 'Close menu' : collapsed ? 'Expand menu' : 'Collapse menu')" @click="toggleRail">
+      <Icon v-if="!mobileOpen" name="chevron-right" class="rail-collapse-icon" :class="{ 'points-left': !collapsed }" />
+      <span v-if="mobileOpen" class="rail-menu-close" aria-hidden="true">×</span>
+    </button>
   </nav>
   <ApprovalsModal v-if="approvalsOpen" @close="onApprovalsClose" @changed="refreshPending" />
 </template>
@@ -92,12 +92,21 @@ import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useSessionStore } from '../stores/session'
 import { call } from '../api'
 import { t } from '../i18n'
-import PosBrandMark from './PosBrandMark.vue'
+import EsafeLogo from './EsafeLogo.vue'
+import { useRoute } from 'vue-router'
 import { hasInsights } from '../insightsAccess'
 import { backgroundPoll } from '../backgroundPoll'
 
-defineProps({ mobileOpen: Boolean })
+const route = useRoute()
+const props = defineProps({ mobileOpen: Boolean })
 const emit = defineEmits(['navigate', 'toggle'])
+const collapsed = ref(false)
+try { collapsed.value = localStorage.getItem('esafepos-menu-collapsed') === '1' } catch { /* Browser storage may be unavailable. */ }
+function toggleRail() {
+  if (props.mobileOpen || !matchMedia('(min-width:901px)').matches) { emit('toggle'); return }
+  collapsed.value = !collapsed.value
+  try { localStorage.setItem('esafepos-menu-collapsed', collapsed.value ? '1' : '0') } catch { /* Keep the current tab usable. */ }
+}
 
 function onNavClick(event) {
   if (event.target.closest('a')) emit('navigate')

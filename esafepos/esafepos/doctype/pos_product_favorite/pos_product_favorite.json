@@ -1,0 +1,18 @@
+{
+ "doctype": "DocType",
+ "name": "POS Product Favorite",
+ "module": "EsafePOS",
+ "engine": "InnoDB",
+ "autoname": "prompt",
+ "field_order": ["outlet", "item_code", "active", "revision"],
+ "fields": [
+  {"fieldname": "outlet", "label": "Outlet", "fieldtype": "Data", "reqd": 1, "read_only": 1},
+  {"fieldname": "item_code", "label": "Product", "fieldtype": "Link", "options": "Item", "reqd": 1, "read_only": 1},
+  {"fieldname": "active", "label": "Favorite", "fieldtype": "Check", "read_only": 1},
+  {"fieldname": "revision", "label": "Revision", "fieldtype": "Int", "read_only": 1}
+ ],
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 0
+}

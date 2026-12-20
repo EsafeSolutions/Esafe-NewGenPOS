@@ -3,7 +3,9 @@
      "EsafePOS" is a trademark of Esafe (PVT) LTD. See TRADEMARKS.md. -->
 <template>
   <div ref="gridWrap" class="grid-wrap" @scroll.passive="loadNearEnd">
-    <ProcessingProgress v-if="catalog.loading" :label="t('')" />
+    <div v-if="catalog.loading && !catalog.items.length" class="grid skeleton-grid" role="status" :aria-label="t('Loading products')">
+      <div v-for="n in 12" :key="n" class="skeleton-tile"><span /><i /><i /></div>
+    </div>
     <div v-if="!session.settings.enable_speed_add && !visibleItems.length && !catalog.hasMore" class="grid-empty">
       {{ catalog.loading ? t('') : catalog.items.length ? t('No products in stock') : t('No products found') }}
     </div>
@@ -12,12 +14,12 @@
     </div>
     <div v-else class="grid" :class="mode">
       <button v-if="session.settings.enable_speed_add" type="button" class="tile card btn btn-outline" :disabled="session.offline" @click="$emit('speed-add')"><Icon name="plus" /><strong>Speed add item</strong><small>Create and sell now</small></button>
-      <article v-for="item in visibleItems.slice(0, rendered)" :key="item.item_code" class="tile card">
-        <button type="button" class="tile-main" :class="{ 'tile-main--photo': mode === 'image' && item.image }"
+      <article v-for="item in visibleItems.slice(0, rendered)" :key="item.item_code" class="tile card" :class="{ 'content-handoff': handoff }">
+        <FavoriteHeart class="tile-favorite" :active="favorites.has(item.item_code)" :disabled="!favorites.ready" :label="t(favorites.has(item.item_code) ? 'Remove store favorite' : 'Add store favorite') + ': ' + item.item_name" @change="favorites.edit(item.item_code, $event, item)" />
+        <button type="button" class="tile-main"
           @click="$emit('inspect', item)">
           <div v-if="mode !== 'list'" class="tile-img">
-            <img v-if="item.image" :src="item.image" :alt="item.item_name" loading="lazy" />
-            <Icon v-else name="image" />
+            <DisplayProductIcon :item="item" />
           </div>
           <div class="tile-copy">
             <strong>{{ item.item_name }}</strong>
@@ -33,13 +35,13 @@
             </small>
           </div>
           <button type="button" class="btn btn-icon tile-add" :title="t('Add {item} to cart', { item: item.item_name })"
-            :aria-label="t('Add {item} to cart', { item: item.item_name })" @click="$emit('select', item)">
+            :aria-label="t('Add {item} to cart', { item: item.item_name })" @click="$emit('inspect', item)">
             <Icon name="plus" />
           </button>
         </div>
       </article>
     </div>
-    <button v-if="rendered < visibleItems.length || catalog.hasMore" class="btn btn-outline load-more" :disabled="catalog.loading" @click="loadMore">
+    <button v-if="rendered < visibleItems.length || (!favoritesOnly && catalog.hasMore)" class="btn btn-outline load-more" :disabled="catalog.loading" @click="loadMore">
       {{ catalog.loading ? t('') : t('Load more items') }}
     </button>
   </div>
@@ -49,32 +51,45 @@
 import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, ref, watch } from 'vue'
 import Icon from './Icon.vue'
+import FavoriteHeart from './FavoriteHeart.vue'
+import DisplayProductIcon from './DisplayProductIcon.vue'
+import { useFavoritesStore } from '../stores/favorites'
 import { useCatalogStore } from '../stores/catalog'
 import { useSessionStore } from '../stores/session'
 import { money, plainText } from '../format'
 import { t } from '../i18n'
 import { displayedStock, showsTotalStock } from '../itemStock'
 
-const props = defineProps({ mode: { type: String, default: 'image' } })
+const props = defineProps({ mode: { type: String, default: 'image' }, favoritesOnly: Boolean })
 defineEmits(['select', 'inspect', 'speed-add'])
 const catalog = useCatalogStore()
 const session = useSessionStore()
+const favorites = useFavoritesStore()
+
+const handoff = ref(false)
+watch(() => catalog.loading, (loading, wasLoading) => { if (wasLoading && !loading) handoff.value = true })
 const batch = computed(() => props.mode === 'detail' ? 12 : 60)
 const rendered = ref(batch.value)
 const gridWrap = ref(null)
 watch(() => session.settings.enable_item_stock_totals, () => { catalog.signalChange() })
-watch(() => [props.mode, catalog.search, catalog.brand, catalog.itemGroup, session.posProfile], () => {
+watch(() => [props.mode, props.favoritesOnly, catalog.search, catalog.brand, catalog.itemGroup, session.posProfile], () => {
   rendered.value = batch.value
   if (gridWrap.value) gridWrap.value.scrollTop = 0
 })
 
-const visibleItems = computed(() => session.settings?.show_out_of_stock
-  ? catalog.items
-  : catalog.items.filter((item) => !item.is_stock_item || item.actual_qty > 0))
+const visibleItems = computed(() => {
+  const items = props.favoritesOnly
+    ? Object.values(favorites.data.items || {}).filter(item => favorites.has(item.item_code)).map(item => catalog.items.find(row => row.item_code === item.item_code) || item)
+      .filter(item => !catalog.search || [item.item_code, item.item_name].some(value => String(value).toLowerCase().includes(catalog.search.toLowerCase())))
+      .filter(item => !catalog.brand || item.brand === catalog.brand)
+      .filter(item => !catalog.itemGroup || (session.itemGroupMembers?.[catalog.itemGroup] || [catalog.itemGroup]).includes(item.item_group))
+    : catalog.items
+  return session.settings?.show_out_of_stock ? items : items.filter(item => !item.is_stock_item || item.actual_qty > 0)
+})
 
 function loadMore() {
   if (rendered.value < visibleItems.value.length) rendered.value += batch.value
-  else if (catalog.hasMore && !catalog.loading) {
+  else if (!props.favoritesOnly && catalog.hasMore && !catalog.loading) {
     catalog.fetch(true).catch((error) => session.notify(error.message, true))
   }
 }
@@ -88,7 +103,9 @@ function loadNearEnd(event) {
 .grid-wrap { flex: 1; overflow-y: auto; margin-top: 6px; padding: 3px 4px 12px; }
 .grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); }
 .grid.list, .grid.detail { grid-template-columns: minmax(0, 1fr); }
-.tile { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.tile { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.tile-favorite { position: absolute; top: 8px; inset-inline-end: 8px; z-index: 2; }
+.list .tile-favorite,.detail .tile-favorite { position: static; align-self: center; margin-inline-start: 8px; flex: none; }
 @media (hover: hover) and (pointer: fine) {
   .tile:hover { border-color: var(--brand-soft); }
 }

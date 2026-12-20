@@ -6,10 +6,18 @@
 import { ref } from 'vue'
 
 const KEY = 'esafepos-theme'
+export const themeOptions = [
+  { value: 'light', label: 'Green glass' },
+  { value: 'lime', label: 'Lime glass' },
+  { value: 'blue', label: 'Blue and white' },
+  { value: 'white', label: 'Bright white' },
+  { value: 'dark', label: 'Metal black' },
+]
+const validTheme = value => themeOptions.some(option => option.value === value)
 
 function initial() {
   const saved = localStorage.getItem(KEY)
-  if (saved === 'light' || saved === 'dark') return saved
+  if (validTheme(saved)) return saved
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
@@ -19,16 +27,21 @@ export function applyTheme() {
   document.documentElement.setAttribute('data-theme', theme.value)
 }
 
-export function toggleTheme() {
-  theme.value = theme.value === 'dark' ? 'light' : 'dark'
+export function setTheme(value) {
+  if (!validTheme(value)) return
+  theme.value = value
   localStorage.setItem(KEY, theme.value) // explicit EsafePOS choice, wins over ERPNext
   applyTheme()
+}
+
+export function toggleTheme() {
+  setTheme(theme.value === 'dark' ? 'light' : 'dark')
 }
 
 // Follow the user's ERPNext desk theme (Light / Dark / Automatic) unless they
 // have explicitly toggled the theme inside EsafePOS on this device.
 export function syncFromErp(deskTheme) {
-  if (localStorage.getItem(KEY)) return
+  if (validTheme(localStorage.getItem(KEY))) return
   if (deskTheme === 'Dark') theme.value = 'dark'
   else if (deskTheme === 'Light') theme.value = 'light'
   else theme.value = window.matchMedia?.('(prefers-color-scheme: dark)').matches
@@ -39,3 +52,10 @@ export function syncFromErp(deskTheme) {
 
 // Apply immediately so there's no flash of the wrong theme.
 applyTheme()
+
+window.addEventListener('storage', event => {
+  if (event.key === KEY && validTheme(event.newValue)) { theme.value = event.newValue; applyTheme() }
+})
+export function applyDisplayTheme(value) {
+  if (validTheme(value)) { theme.value = value; applyTheme() }
+}

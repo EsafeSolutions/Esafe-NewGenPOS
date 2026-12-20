@@ -26,6 +26,8 @@ import HRView from './views/HRView.vue'
 import CustomerDisplayView from './views/CustomerDisplayView.vue'
 import TerminalManagerView from './views/TerminalManagerView.vue'
 import './styles.css'
+import './motion.css'
+import { glide, magnetic, originMenu } from './motion'
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -56,4 +58,5 @@ const router = createRouter({
 
 // A language outside the main bundle is fetched first, so the first screen is
 // already in it (English and Arabic resolve at once).
-ready.finally(() => createApp(App).use(createPinia()).use(router).mount('#app'))
+ready.finally(() => createApp(App).use(createPinia()).use(router)
+  .directive('glide', glide).directive('magnetic', magnetic).directive('origin', originMenu).mount('#app'))

@@ -1,5 +1,5 @@
 <template>
-  <details ref="root" class="connection-menu" @keydown.esc.stop.prevent="close(true)">
+  <details v-origin ref="root" class="connection-menu" @keydown.esc.stop.prevent="close(true)">
     <summary ref="trigger" :class="[status.tone, { disconnected: session.offline }]" :title="status.label" :aria-label="t('Connection, cache & sync')">
       <span class="status-dot" aria-hidden="true" />
       <span>{{ t('Connection') }}</span>
@@ -26,11 +26,12 @@ import { t } from '../i18n'
 import Icon from './Icon.vue'
 import ConnectivityStatus from './ConnectivityStatus.vue'
 import FullSyncButton from './FullSyncButton.vue'
+import { closeOrigin } from '../motion'
 const emit = defineEmits(['show-queue'])
 const session = useSessionStore(), root = ref(null), trigger = ref(null)
 const status = ref({ tone: 'checking', label: t('Connection not checked') })
 const updates = inject('posUpdates', null)
-function close(focus = false) { root.value?.removeAttribute('open'); if (focus) trigger.value?.focus() }
+function close(focus = false) { closeOrigin(root.value); if (focus) trigger.value?.focus() }
 function outside(event) { if (!root.value?.contains(event.target) && !event.target.closest('dialog')) close() }
 onMounted(() => document.addEventListener('pointerdown', outside))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))

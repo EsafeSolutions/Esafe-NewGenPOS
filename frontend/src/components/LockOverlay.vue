@@ -186,7 +186,7 @@ async function applyReset() {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: var(--topbar-bg, #0a0e1a);
+  background: var(--page-bg, #e9f7f4);
   display: flex;
   align-items: center;
   justify-content: center;

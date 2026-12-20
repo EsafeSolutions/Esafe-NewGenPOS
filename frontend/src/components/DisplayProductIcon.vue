@@ -1,6 +1,6 @@
 <template>
   <span class="product-art" :class="category">
-    <img v-if="item.image && failed !== item.image" :src="item.image" alt="" @error="failed = item.image" />
+    <img v-if="item.image && failed !== item.image" :src="item.image" alt="" loading="lazy" decoding="async" @error="failed = item.image" />
     <component v-else :is="icons[category]" aria-hidden="true" />
   </span>
 </template>
@@ -32,7 +32,7 @@ const category = computed(() => {
 </script>
 
 <style scoped>
-.product-art { display: grid; place-items: center; width: var(--product-art-size, 48px); height: var(--product-art-size, 48px); flex: none; border-radius: 12px; background: #e7effb; color: #245393; overflow: hidden; }
+.product-art { display: grid; place-items: center; width: var(--product-art-size, 48px); height: var(--product-art-size, 48px); flex: none; border-radius: 10px; background: var(--surface-2); color: var(--brand-dark); overflow: hidden; }
 .product-art svg { width: 52%; height: 52%; }
 .product-art img { width: 100%; height: 100%; object-fit: contain; }
 .produce { background: #e5f5df; color: #376038; }

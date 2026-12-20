@@ -6,16 +6,7 @@
     <!-- Left: searchable, paginated customer list -->
     <aside class="cust-list">
       <div class="list-head">
-        <div class="search-box">
-          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.3-4.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <input
-            :value="search"
-            :placeholder="t('Search name, phone, code, email…')"
-            :aria-label="t('Search customers')"
-            @input="onSearch($event.target.value)"
-          />
-          <button v-if="search" class="btn-ghost clear" @click="onSearch('')"><Icon name="close" /></button>
-        </div>
+        <ExpandSearch :model-value="search" :label="t('Search customers')" :placeholder="t('Search name, phone, code, email…')" @update:model-value="onSearch" />
         <select v-model="group" class="group-select" :aria-label="t('Customer group')" @change="reload">
           <option value="">{{ t('All groups') }}</option>
           <option v-for="g in groups" :key="g" :value="g">{{ g }}</option>
@@ -218,6 +209,7 @@
 </template>
 
 <script setup>
+import ExpandSearch from '../components/ExpandSearch.vue'
 import ProcessingProgress from '../components/ProcessingProgress.vue'
 import Icon from '../components/Icon.vue'
 import ReceiptModal from '../components/ReceiptModal.vue'

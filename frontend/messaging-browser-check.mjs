@@ -41,6 +41,7 @@ await page.route('**/api/method/**',async route=>{
   else if(method.endsWith('customer_groups'))message=['Individual']
   else if(method.endsWith('customer_detail'))message={name:'CUST',customer_name:'A Rahman',mobile_no:'0771234567',customer_group:'Individual',currency:'LKR',stats:{sales_count:12,net_spent:24500,returns_count:0},wallet:{loyalty_points:20,store_credit:0},can_edit_price_list:false}
   else if(method.endsWith('search_sales'))message=[]
+  else if(method.endsWith('receipt_share_link'))message={url:'https://shop.example.test/einvoice?t=P&i=ACC-PSINV-2026-00303&s=SIGNED'}
   else if(method.endsWith('messaging.compose'))message={customer:'CUST',mobile:'0771234567',url:args.invoice?'https://shop.example.test/einvoice?t=P&i=ACC-PSINV-2026-00303&s=SIGNED':'',message:args.invoice?'Hello A Rahman,\nYour invoice ACC-PSINV-2026-00303: https://shop.example.test/einvoice?t=P&i=ACC-PSINV-2026-00303&s=SIGNED':'Hello A Rahman,',template_values:{customer:'A Rahman',invoice:args.invoice||'',total:'1985.00',link:'https://shop.example.test/einvoice?SIGNED'},options}
   else if(method.endsWith('send_message')){
     if(requests.has(args.request_key))message={...requests.get(args.request_key),duplicate:true}
@@ -89,19 +90,31 @@ try{
 
   // Receipt composer renders the actual receipt to PNG and sends the media payload.
   await page.getByRole('button',{name:'Open sample receipt',exact:true}).click()
-  const receiptWhatsApp=page.getByRole('button',{name:'WhatsApp',exact:true})
+  const receiptWhatsApp=page.getByRole('tab',{name:'WhatsApp',exact:true})
   assert.equal(await receiptWhatsApp.locator('svg').count(),1)
   await page.screenshot({path:path.join(output,'whatsapp-receipt-desktop.png'),fullPage:true})
   await page.setViewportSize({width:390,height:940})
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
   await page.screenshot({path:path.join(output,'whatsapp-receipt-mobile.png'),fullPage:true})
   await page.setViewportSize({width:1440,height:1060})
+  const fit=await page.locator('.receipt-workspace').evaluate(e=>({width:e.clientWidth,overflow:e.scrollHeight-e.clientHeight}))
+  assert.ok(fit.width>900);assert.ok(fit.overflow<=1,'No outer receipt scroll')
+  await page.locator('.receipt-paper .receipt-invoice-qr img').waitFor()
+  assert.ok(await page.locator('#receipt-print .receipt-invoice-qr img').count(),'QR included in actual print source')
   const beforeWhatsApp=sends().length
   await receiptWhatsApp.click()
-  const receiptComposer=page.locator('.receipt-message-panel .message-composer')
+  await page.getByRole('button',{name:'Open WhatsApp desktop',exact:true}).waitFor()
+  await page.screenshot({path:path.join(output,'whatsapp-desktop-handoff.png')})
+  await page.evaluate(()=>{window.desktopLinks=[];const original=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.href.startsWith('whatsapp:'))window.desktopLinks.push(this.href);else original.call(this)}})
+  await page.getByRole('button',{name:'Open WhatsApp desktop',exact:true}).click()
+  await page.waitForFunction(()=>window.desktopLinks.length===1)
+  assert.match(await page.evaluate(()=>decodeURIComponent(window.desktopLinks[0])),/phone=94771234567.*ACC-PSINV-2026-00303/s)
+  await page.waitForFunction(()=>!document.querySelector('.whatsapp-launch').disabled)
+  await page.getByRole('tab',{name:'Send e-invoice',exact:true}).click()
+  const receiptComposer=page.locator('#receipt-panel-share .message-composer')
   await receiptComposer.getByLabel('Message',{exact:true}).waitFor()
-  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Customer mobile')
-  assert.equal(sends().length,beforeWhatsApp,'Opening receipt review must not send a message')
+  await receiptComposer.getByLabel('Customer mobile',{exact:true}).waitFor()
+  assert.equal(sends().length,beforeWhatsApp+1,'Only the explicit desktop handoff is recorded; opening review does not send')
   await receiptComposer.getByRole('button',{name:'WhatsApp popup',exact:true}).click()
   await page.waitForFunction(()=>window.popups.at(-1)?.url.includes('wa.me/94771234567'))
   assert.match(await page.evaluate(()=>decodeURIComponent(window.popups.at(-1).url)),/ACC-PSINV-2026-00303/)
@@ -127,12 +140,12 @@ try{
   assert.equal(sends().at(-1).args.delivery_type,'Template')
   assert.match(sends().at(-1).args.image_data,/^data:image\/png;base64,/)
   await receiptComposer.getByLabel('WhatsApp API format',{exact:true}).selectOption('Text')
-  await page.locator('.modal-body').evaluate(element=>{element.scrollTop=0})
+  await page.locator('.receipt-tab-panel:visible').evaluate(element=>{element.scrollTop=0})
   await page.screenshot({path:path.join(output,'receipt-messaging-desktop.png'),fullPage:true})
   await page.setViewportSize({width:390,height:940})
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
   await page.screenshot({path:path.join(output,'receipt-messaging-mobile.png'),fullPage:true})
-  await page.getByRole('button',{name:'Customer profile',exact:true}).click()
+  await page.getByRole('tab',{name:'Customer',exact:true}).click();await page.getByRole('button',{name:'Customer profile',exact:true}).click()
   await page.getByRole('heading',{name:'A Rahman',exact:true}).waitFor()
   assert.equal(await page.evaluate(()=>test.router.currentRoute.value.query.customer),'CUST')
   await page.getByRole('button',{name:'SMS / WhatsApp',exact:true}).click()

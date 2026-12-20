@@ -134,8 +134,8 @@ function typed(value) {
   color: var(--brand-dark);
 }
 html[data-theme='dark'] .vr-chip.on {
-  color: #9fc0ff;
-  background: rgba(47, 123, 255, 0.16);
+  color: var(--brand-dark);
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
 }
 .vr-missing {
   margin: 8px 0 0;

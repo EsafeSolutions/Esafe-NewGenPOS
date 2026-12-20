@@ -1,9 +1,21 @@
 <template>
-  <section class="message-composer card" :aria-label="t(invoice ? 'Send e-invoice' : 'Customer message')">
+  <section class="message-composer card" :class="{'whatsapp-composer':desktop}" :aria-label="t(desktop ? 'WhatsApp receipt' : invoice ? 'Send e-invoice' : 'Customer message')">
     <header><div><h3>{{ t(invoice ? 'Send e-invoice' : 'Customer message') }}</h3><p class="muted small">{{ t('Review the number and edit the message before sharing.') }}</p></div></header>
     <p v-if="loading" class="muted" role="status">{{ t('Preparing message…') }}</p>
     <div v-else-if="loadError" role="alert"><p>{{ loadError }}</p><button type="button" class="btn btn-outline" @click="load">{{ t('Retry') }}</button></div>
     <template v-else-if="details">
+      <template v-if="desktop">
+        <div class="whatsapp-heading"><Icon name="whatsapp" :size="24" /><div><strong>{{ t('Send with WhatsApp') }}</strong><small>{{ t('Review your receipt message') }}</small></div></div>
+        <label>{{ t('Customer mobile') }}<input v-model="mobile" type="tel" autocomplete="tel" :aria-label="t('Customer mobile')" placeholder="+94770000000" :disabled="busy" /></label>
+        <label class="whatsapp-bubble">{{ t('Message') }}<textarea v-model="message" rows="5" maxlength="4000" :aria-label="t('Message')" :disabled="busy" /></label>
+        <p v-if="!settings.enabled || !settings.whatsapp_enabled" class="notice">{{ t('Enable customer messaging and WhatsApp in POS Settings to share this receipt.') }}</p>
+        <button type="button" class="btn whatsapp-launch" :class="{working:sending}" :disabled="!canSend || !settings.whatsapp_enabled" @click="openDesktopWhatsApp"><Icon name="whatsapp" />{{ t(sending ? 'Preparing WhatsApp…' : 'Open WhatsApp desktop') }}</button>
+        <p class="muted small">{{ t('Opens the installed app with the number, message and invoice link prepared. Review and press Send in WhatsApp. Windows may ask permission to open the app.') }}</p>
+        <div class="message-actions"><button type="button" class="btn btn-outline" :disabled="!canSend" @click="openWhatsApp">{{ t('Use WhatsApp web instead') }}</button><button type="button" class="btn btn-outline" :disabled="!message.trim()" @click="copyText(message)">{{ t('Copy message') }}</button></div>
+        <p v-if="error" class="message-error" role="alert">{{ error }}</p>
+        <p v-if="desktopOpened" role="status" class="muted small">{{ t('WhatsApp handoff requested. Sending is confirmed in WhatsApp, not in POS.') }}</p>
+      </template>
+      <template v-else>
       <p v-if="!settings.enabled" class="notice">{{ t('Customer messaging is disabled in POS Settings.') }}</p>
       <p v-if="!details.options.ready" class="notice">{{ t('Run site migration to enable sending and message history.') }}</p>
       <label>{{ t('Customer mobile') }}<input ref="mobileInput" v-model="mobile" type="tel" autocomplete="tel" :aria-label="t('Customer mobile')" placeholder="e.g. +94770000000" :disabled="busy" /></label>
@@ -45,6 +57,7 @@
           </div>
         </template>
       </section>
+      </template>
     </template>
   </section>
 </template>
@@ -56,15 +69,17 @@ import { call } from '../api'
 import { newId } from '../offline'
 import { useSessionStore } from '../stores/session'
 import { t } from '../i18n'
-import { receiptImage, whatsappUrl } from '../customerMessaging'
+import { receiptImage, whatsappUrl, whatsappDesktopUrl } from '../customerMessaging'
 
-const props = defineProps({ invoice: String, customer: String, mobileNumber: String, imageSource: Function, focusOnLoad: Boolean })
+const props = defineProps({ invoice: String, customer: String, mobileNumber: String, imageSource: Function, focusOnLoad: Boolean, desktop:Boolean })
 const emit = defineEmits(['recorded'])
 const session = useSessionStore()
 const details = ref(null), loading = ref(false), loadError = ref(''), mobile = ref(''), message = ref(''), error = ref('')
 const mobileInput = ref(null)
 watch([loading, () => props.focusOnLoad], async () => { if (!loading.value && props.focusOnLoad) { await nextTick(); mobileInput.value?.focus() } })
 const sending = ref(false), result = ref(null), imageBusy = ref(false), image = ref(null), imageUrl = ref('')
+const desktopOpened = ref(false)
+const desktopReady = ref(false)
 const deliveryType = ref('Text'), sessionConfirmed = ref(false)
 const settings = computed(() => details.value?.options?.config || {})
 const busy = computed(() => sending.value || imageBusy.value)
@@ -82,7 +97,7 @@ let generation = 0, requests = new Map()
 const contextArgs = () => ({ pos_profile: session.posProfile, invoice: props.invoice || null, customer: props.customer || null })
 
 watch(() => [props.invoice, props.customer, props.mobileNumber, session.posProfile], load, { immediate: true })
-watch([mobile, message, deliveryType], () => { result.value = null; error.value = '' })
+watch([mobile, message, deliveryType], () => { result.value = null; error.value = ''; desktopReady.value = false; desktopOpened.value = false })
 function discardImage() { if (imageUrl.value) URL.revokeObjectURL(imageUrl.value); image.value = null; imageUrl.value = '' }
 onBeforeUnmount(() => { generation++; discardImage() })
 
@@ -92,9 +107,10 @@ async function load() {
   try {
     const response = await call('esafepos.api.messaging.compose', contextArgs())
     if (current !== generation) return
-    details.value = response
+    details.value = {...response, options:{ready:false, ...response.options, config:response.options?.config || {}}}
     mobile.value = response.mobile || props.mobileNumber || ''
     message.value = response.message || ''
+    if (props.desktop && response.url && !message.value.includes(response.url)) message.value += '\n' + response.url
   } catch (e) { if (current === generation) loadError.value = e.message }
   finally { if (current === generation) loading.value = false }
 }
@@ -129,6 +145,29 @@ async function openWhatsApp() {
     await record('WhatsApp')
     popup.location.replace(url)
   } catch (e) { popup?.close(); error.value = e.message }
+  finally { sending.value = false }
+}
+async function openDesktopWhatsApp() {
+  if (!canSend.value || !settings.value.whatsapp_enabled) return
+  error.value = ''; desktopOpened.value = false
+  try {
+    const url = whatsappDesktopUrl(mobile.value, message.value, settings.value.country_code)
+    if (!desktopReady.value) {
+      sending.value = true
+      await record('WhatsApp')
+      desktopReady.value = true
+      // A slow authorization can outlive the click's browser activation.
+      if (navigator.userActivation?.isActive === false) {
+        error.value = t('Message prepared. Select Open WhatsApp desktop again to open the app.')
+        return
+      }
+    }
+    // Browser/Windows owns protocol approval; no automatic API send is involved.
+    const anchor = document.createElement('a')
+    anchor.href = url
+    document.body.appendChild(anchor); anchor.click(); anchor.remove()
+    desktopOpened.value = true
+  } catch (e) { error.value = e.message }
   finally { sending.value = false }
 }
 async function sendSms() {
@@ -181,4 +220,18 @@ select { width: 100%; min-width: 0; } .window-check { display: flex; align-items
 .image-sharing { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
 .image-sharing img { display: block; max-width: 100%; max-height: 320px; object-fit: contain; object-position: top; margin-top: 12px; background: white; }
 @media (max-width: 500px) { .message-actions .btn { flex: 1 1 120px; } }
+</style>
+<style scoped>
+.whatsapp-composer { padding:0; border:0; box-shadow:none; background:transparent; }
+.whatsapp-composer > header { display:none; }
+.whatsapp-heading { display:flex; align-items:center; gap:10px; background:#075e54; color:#fff; padding:14px; border-radius:12px; }
+.whatsapp-heading small { display:block; margin-top:3px; color:#d6f7e9; }
+.whatsapp-bubble { padding:10px; background:var(--surface-2); border-radius:12px 12px 0 12px; }
+.whatsapp-bubble textarea { resize:none; background:var(--card-bg); line-height:1.55; min-height:130px; }
+.whatsapp-launch { width:100%; margin-top:12px; background:#176b3a; color:#fff; min-height:44px; position:relative; overflow:hidden; }
+.whatsapp-launch:hover:not(:disabled) { background:#11542c; }
+.whatsapp-launch:disabled { opacity:1; color:var(--text-muted); background:var(--surface-2); }
+.whatsapp-launch.working::before { content:''; position:absolute; inset:0; width:35%; background:#ffffff24; animation:message-working 1s ease-in-out infinite; }
+@keyframes message-working { from { transform:translateX(-100%); } to { transform:translateX(300%); } }
+@media(prefers-reduced-motion:reduce) { .whatsapp-launch.working::before { animation:none; } }
 </style>

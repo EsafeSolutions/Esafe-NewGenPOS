@@ -2,7 +2,7 @@
   <form class="ocr-settings" @submit.prevent="save">
     <p class="muted">{{ t('Read supplier invoices from photos and PDFs, then check the detected items before filling a purchase draft. The selected document is sent to Google Gemini.') }}</p>
     <fieldset :disabled="busy || !loaded">
-      <label class="ocr-toggle"><input v-model="enabled" type="checkbox" />{{ t('Enable purchase invoice scanning') }}</label>
+      <label class="ocr-toggle"><input v-model="enabled" class="squash-switch" role="switch" type="checkbox" />{{ t('Enable purchase invoice scanning') }}</label>
       <label>{{ t('Gemini API key') }}<input v-model.trim="key" type="password" autocomplete="new-password" maxlength="256" :placeholder="configured ? t('Key saved. Leave blank to keep it.') : t('Paste your Gemini API key')" /></label>
       <label>{{ t('Gemini model') }}<input v-model.trim="model" required maxlength="90" placeholder="gemini-3.5-flash-lite" /></label>
       <label v-if="configured" class="ocr-toggle"><input v-model="clearKey" type="checkbox" />{{ t('Remove the saved key') }}</label>

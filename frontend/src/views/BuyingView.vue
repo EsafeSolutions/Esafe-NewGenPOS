@@ -3,7 +3,7 @@
   <section class="buying-workspace">
     <header class="buying-heading">
       <div><h1>{{ t('Buying') }}</h1><p class="muted">{{ t('Receive stock, track supplier balances and make payments.') }}</p></div>
-      <div class="buying-heading-actions"><span class="muted">{{ options.company || session.company }}<br />{{ options.currency }}</span><button v-if="allowed && options.can_create_invoice" type="button" class="btn btn-primary" :disabled="locked || session.offline" @click="scanOpen = !scanOpen">{{ t('Scan supplier invoice') }}</button></div>
+      <div class="buying-heading-actions"><span class="muted">{{ options.company || session.company }}<br />{{ options.currency }}</span><button v-if="allowed && options.can_create_invoice" type="button" class="btn btn-primary" :disabled="locked || buyingDocuments?.locked || session.offline" @click="toggleScanner">{{ t('Scan supplier invoice') }}</button></div>
     </header>
     <p v-if="!allowed" class="card buying-message" role="alert">{{ t('Buying is disabled or your account does not have buying access.') }}</p>
     <template v-else>
@@ -13,7 +13,14 @@
       <p v-if="success" class="buying-message buying-success" role="status">{{ success }}</p>
       <ProcessingProgress v-if="loading" class="buying-message" :label="t('')" />
       <PurchaseInvoiceScanner v-if="ready && scanOpen" :pos-profile="session.posProfile" :currency="options.currency" :supplier="supplier" :cost-accounts="options.cost_accounts" :tax-accounts="options.tax_accounts || []" :can-create-supplier="options.can_create_supplier" :disabled="locked || session.offline" @close="scanOpen = false" @apply="applyScan" @need-supplier="prepareSupplier" />
-      <div v-else-if="ready" class="buying-layout">
+      <nav v-if="ready && !scanOpen" class="buying-workspace-tabs" :aria-label="t('Buying workspaces')">
+        <button class="btn" :class="workspace === 'suppliers' ? 'btn-primary' : 'btn-outline'" :disabled="locked" @click="changeWorkspace('suppliers')">{{ t('Supplier accounts') }}</button>
+        <button class="btn" :class="workspace === 'invoices' ? 'btn-primary' : 'btn-outline'" :disabled="locked" @click="changeWorkspace('invoices')">{{ t('All purchase invoices') }}</button>
+        <button v-if="options.can_read_orders" class="btn" :class="workspace === 'orders' ? 'btn-primary' : 'btn-outline'" :disabled="locked" @click="changeWorkspace('orders')">{{ t('Purchase orders') }}</button>
+        <button class="btn" :class="workspace === 'documents' ? 'btn-primary' : 'btn-outline'" :disabled="locked" @click="changeWorkspace('documents')">{{ t('Buying workflow') }}</button>
+      </nav>
+      <BuyingDocuments v-if="ready && !scanOpen && workspace !== 'suppliers'" ref="buyingDocuments" :initial-type="workspace === 'orders' ? 'Purchase Order' : 'Purchase Invoice'" @supplier-account="openDocumentSupplier" />
+      <div v-else-if="ready && !scanOpen" class="buying-layout">
         <aside class="card supplier-directory" :class="{ 'has-selection': supplier && !showSuppliers }">
           <div class="section-heading"><h2>{{ t('Suppliers') }}</h2><button v-if="options.can_create_supplier" class="btn btn-outline" type="button" :disabled="locked" @click="showNewSupplier = !showNewSupplier">{{ t('Add supplier') }}</button></div>
           <form v-if="showNewSupplier" class="supplier-create" @submit.prevent="createSupplier">
@@ -239,6 +246,7 @@
                 </div>
               </fieldset>
             </form>
+            <button class="btn btn-outline" type="button" :disabled="locked" @click="openBuyingDocument('Purchase Invoice', detail.name)">{{ t('View buying flow') }}</button>
             <a class="invoice-link" :href="documentUrl('purchase-invoice', detail.name)" target="_blank" rel="noopener">{{ t('Open in ERPNext') }}</a>
           </section>
         </main>
@@ -259,11 +267,34 @@ import { useSessionStore } from '../stores/session'
 import { t } from '../i18n'
 import PurchaseInvoiceScanner from '../components/PurchaseInvoiceScanner.vue'
 import BuyingItemCreateDialog from '../components/BuyingItemCreateDialog.vue'
+import BuyingDocuments from '../components/BuyingDocuments.vue'
 
 const session = useSessionStore()
 const allowed = computed(() => session.settings.enable_buying && session.permissions.buying && !session.reportsOnly)
 const options = ref({})
 const scanOpen = ref(false)
+const workspace = ref('suppliers')
+const buyingDocuments = ref(null)
+function toggleScanner() {
+  if (buyingDocuments.value && !buyingDocuments.value.canLeave()) return
+  scanOpen.value = !scanOpen.value
+}
+function changeWorkspace(value) {
+  if (value === workspace.value || locked.value) return
+  if (buyingDocuments.value && !buyingDocuments.value.canLeave()) return
+  workspace.value = value
+}
+function openDocumentSupplier(row) {
+  if (buyingDocuments.value && !buyingDocuments.value.canLeave()) return
+  workspace.value = 'suppliers'
+  if (supplier.value?.name === row.name) loadAccount()
+  else selectSupplier(row)
+}
+async function openBuyingDocument(doctype, name) {
+  changeWorkspace('documents')
+  await nextTick()
+  buyingDocuments.value?.openDocument(doctype, name)
+}
 const ready = ref(false)
 const loading = ref(false)
 const busy = ref(false)
@@ -578,7 +609,7 @@ function applyScan(result) {
   selectSupplier(result.supplier)
   draft.value = { ...draft.value, billNo: result.billNo, billDate: result.billDate, dueDate: result.dueDate || options.value.today,
     items: result.items.map(row => ({ ...row, id: newId() })), costs: result.costs.map(row => ({ ...row, id: newId() })) }
-  scanOpen.value = false; tab.value = 'invoice'; success.value = t('Invoice draft filled. Check the warehouse and details before submitting.')
+  scanOpen.value = false; workspace.value = 'suppliers'; tab.value = 'invoice'; success.value = t('Invoice draft filled. Check the warehouse and details before submitting.')
 }
 async function viewInvoice(name) {
   const context = contextVersion, selectedSupplier = supplier.value?.name
@@ -593,6 +624,8 @@ onUnmounted(() => { ++contextVersion; clearTimeout(supplierTimer); clearTimeout(
 </script>
 
 <style scoped>
+.buying-workspace-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.buying-workspace-tabs .btn { font-size: 13px; }
 .buying-workspace { flex: 1; width: 100%; min-width: 0; height: 100%; min-height: 0; overflow: auto; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
 .account-retry { padding: 26px 12px; text-align: center; }
 .buying-heading, .supplier-header, .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -697,5 +730,7 @@ textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid
 @media (max-width: 1250px) { .purchase-layout { grid-template-columns: minmax(0, 1fr); } .purchase-summary { position: static; } }
 @media (max-width: 700px) { .buying-heading { align-items: flex-start; flex-direction: column; }.buying-heading-actions { width: 100%; justify-content: space-between; }.buying-heading-actions > span { text-align: start; }.cost-row > label:nth-child(3) { grid-column: 1; }.cost-row > .remove-row { grid-column: 2; grid-row: 1 / 5; } }
 @media (max-width: 1000px) { .buying-layout { grid-template-columns: 210px minmax(0, 1fr); gap: 12px; } .account-overview { gap: 18px; } .purchase-line { grid-template-columns: minmax(0, 1fr) 65px 95px 26px; } .line-amount { grid-column: 1 / 4; text-align: start; padding: 0; } .purchase-line .remove-row { grid-column: 4; grid-row: 1 / 3; align-self: center; } .cost-row { grid-template-columns: 1fr 1fr 26px; } .cost-row > label:nth-child(3) { grid-column: 1 / 3; } .cost-row > button { grid-column: 3; grid-row: 1 / 3; align-self: center; } }
-@media (max-width: 700px) { .buying-workspace { padding: 12px; gap: 12px; } .buying-heading h1 { font-size: 21px; } .buying-heading p { font-size: 12px; max-width: 250px; } .buying-layout { grid-template-columns: minmax(0, 1fr); } .supplier-directory { position: static; } .supplier-directory.has-selection { display: none; } .supplier-list { max-height: 300px; } .change-supplier { display: inline-flex; } .supplier-header { flex-wrap: wrap; } .supplier-header > div { flex-basis: 100%; } .account-panel, .purchase-editor, .purchase-summary, .invoice-detail { padding: 14px; } .account-overview > div { min-width: 140px; } .account-overview strong { font-size: 23px; } .account-overview > button { width: 100%; } .form-grid { gap: 12px; } .buying-tabs { gap: 16px; } .buying-tabs button { font-size: 12px; } .purchase-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 30px; gap: 12px; } .purchase-line-name { grid-column: 1 / 3; } .purchase-line label:not(.batch-field) { grid-row: 2; } .purchase-line .batch-field { grid-column: 1 / 3; } .purchase-line .remove-row { grid-column: 3; grid-row: 1 / 4; } .line-amount { grid-column: 1 / 3; } .cost-row { grid-template-columns: minmax(0, 1fr) 30px; } .cost-row > label, .cost-row > label:nth-child(3) { grid-column: 1; } .cost-row > button { grid-column: 2; grid-row: 1 / 4; } .buying-message .btn { margin: 10px 0 0; } .payment-form { padding: 12px; } }
+@media (max-width: 700px) { .buying-workspace-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.buying-workspace-tabs .btn { font-size: 13px; }
+.buying-workspace { padding: 12px; gap: 12px; } .buying-heading h1 { font-size: 21px; } .buying-heading p { font-size: 12px; max-width: 250px; } .buying-layout { grid-template-columns: minmax(0, 1fr); } .supplier-directory { position: static; } .supplier-directory.has-selection { display: none; } .supplier-list { max-height: 300px; } .change-supplier { display: inline-flex; } .supplier-header { flex-wrap: wrap; } .supplier-header > div { flex-basis: 100%; } .account-panel, .purchase-editor, .purchase-summary, .invoice-detail { padding: 14px; } .account-overview > div { min-width: 140px; } .account-overview strong { font-size: 23px; } .account-overview > button { width: 100%; } .form-grid { gap: 12px; } .buying-tabs { gap: 16px; } .buying-tabs button { font-size: 12px; } .purchase-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 30px; gap: 12px; } .purchase-line-name { grid-column: 1 / 3; } .purchase-line label:not(.batch-field) { grid-row: 2; } .purchase-line .batch-field { grid-column: 1 / 3; } .purchase-line .remove-row { grid-column: 3; grid-row: 1 / 4; } .line-amount { grid-column: 1 / 3; } .cost-row { grid-template-columns: minmax(0, 1fr) 30px; } .cost-row > label, .cost-row > label:nth-child(3) { grid-column: 1; } .cost-row > button { grid-column: 2; grid-row: 1 / 4; } .buying-message .btn { margin: 10px 0 0; } .payment-form { padding: 12px; } }
 </style>

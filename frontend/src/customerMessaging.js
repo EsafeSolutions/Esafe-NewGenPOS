@@ -14,6 +14,10 @@ export function whatsappUrl(mobile, message, countryCode) {
   return `https://wa.me/${messagingNumber(mobile, countryCode)}?text=${encodeURIComponent(message)}`
 }
 
+export function whatsappDesktopUrl(mobile, message, countryCode) {
+  return `whatsapp://send?phone=${messagingNumber(mobile, countryCode)}&text=${encodeURIComponent(message)}`
+}
+
 export async function receiptImage(node, invoice) {
   if (!node) throw new Error('Open the receipt preview before preparing an image.')
   const width = Math.ceil(node.getBoundingClientRect().width)

@@ -16,7 +16,7 @@ const receipt = { name: invoice, doctype: 'POS Invoice', company: 'Shop', pos_pr
   payments: [{ mode_of_payment: 'Cash', amount: 1500 }], receipt_settings: {}, docstatus: 1, status: 'Paid' }
 const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="app" style="height:100%"></div><script type="module">
 import { createApp } from 'vue'; import { createPinia } from 'pinia'; import { createRouter, createMemoryHistory } from 'vue-router';
-import HistoryView from '/src/views/HistoryView.vue'; import { useSessionStore } from '/src/stores/session.js'; import '/src/styles.css'; import { setCurrency } from '/src/format.js';
+import HistoryView from '/src/views/HistoryView.vue'; import { useSessionStore } from '/src/stores/session.js'; import '/src/styles.css'; import '/src/motion.css'; import { setCurrency } from '/src/format.js';
 const pinia = createPinia(), session = useSessionStore(pinia); setCurrency('LKR'); session.user = 'manager'; session.company = 'Shop'; session.currency = 'LKR'; session.posProfile = 'Till'; session.availableProfiles = ['Till']; session.registerSession = { name: 'REG-A' };
 session.permissions = { is_manager: !new URLSearchParams(location.search).has('cashier'), can_return: true, can_exchange: true, can_move_cash: false, can_reprint: true };
 session.paymentModes = [{ mode_of_payment: 'Cash', type: 'Cash' }]; session.settings = { receipt_template: 'Retail', receipt_show_payments: 1 }; session.notify = message => window.notices.push(message); window.notices = []; window.test = { session };
@@ -51,13 +51,14 @@ await page.route('**/api/method/**', async route => {
   await route.fulfill({ json: { message } })
 })
 const url = `http://127.0.0.1:${server.httpServer.address().port}/sale-delete-check.html`
+const holdDelete = async button => { await button.focus(); await page.keyboard.down('Space'); await page.waitForTimeout(1250); await page.keyboard.up('Space') }
 const openReceipt = async () => { await page.locator('.sale-open').first().click(); await page.getByRole('button', { name: 'Delete sale…', exact: true }).waitFor() }
 const openDelete = async () => { await openReceipt(); await page.getByRole('button', { name: 'Delete sale…', exact: true }).click() }
 try {
   await page.goto(url, { waitUntil: 'networkidle' })
   await openDelete()
   const dialog = page.getByRole('dialog', { name: 'Permanently delete sale', exact: true })
-  const remove = dialog.getByRole('button', { name: 'Permanently delete sale', exact: true })
+  const remove = dialog.getByRole('button', { name: 'Hold to delete sale — hold to confirm', exact: true })
   await remove.waitFor()
   assert.equal(await remove.isDisabled(), true)
   await page.getByLabel('Reason for deletion', { exact: true }).fill('Wrong duplicate sale')
@@ -80,12 +81,12 @@ try {
     await putShiftSale({ key: 'keep-local', name: 'OTHER-INVOICE', session: 'REG-A' })
   }, invoice)
   failDelete = true
-  await remove.click()
+  await holdDelete(remove)
   await dialog.getByRole('alert').filter({ hasText: 'ERPNext refused' }).waitFor()
   assert.equal(deleted, false)
   assert.equal(await page.getByLabel('Reason for deletion', { exact: true }).inputValue(), 'Wrong duplicate sale')
   failDelete = false
-  await remove.click()
+  await holdDelete(remove)
   await page.getByText('No sales match', { exact: true }).waitFor()
   const { _lang, ...sent } = calls.findLast(call => call.method.endsWith('permanently_delete_sale')).args
   assert.deepEqual(sent, { invoice, doctype: 'POS Invoice', reason: 'Wrong duplicate sale', confirm_invoice: invoice,
@@ -98,14 +99,14 @@ try {
   await page.reload({ waitUntil: 'networkidle' })
   await openDelete()
   await page.getByText('This sale cannot be deleted here', { exact: true }).waitFor()
-  assert.equal(await page.getByRole('button', { name: 'Permanently delete sale', exact: true }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: 'Hold to delete sale — hold to confirm', exact: true }).count(), 0)
   await page.screenshot({ path: path.join(output, 'blocked-mobile.png'), fullPage: true })
   await page.getByRole('button', { name: 'Back to receipt', exact: true }).click()
   await page.getByRole('button', { name: 'Delete sale…', exact: true }).waitFor()
   failCheck = true
   await page.getByRole('button', { name: 'Delete sale…', exact: true }).click()
   await page.getByRole('alert').filter({ hasText: 'delete permission' }).waitFor()
-  assert.equal(await page.getByRole('button', { name: 'Permanently delete sale', exact: true }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: 'Hold to delete sale — hold to confirm', exact: true }).count(), 0)
   failCheck = false
   await page.goto(`${url}?cashier`, { waitUntil: 'networkidle' })
   await page.locator('.sale-open').first().click()
@@ -118,7 +119,7 @@ try {
   await page.getByLabel('Type the exact invoice number to confirm', { exact: true }).fill(invoice)
   await page.getByRole('dialog').getByRole('checkbox').check()
   const before = calls.filter(call => call.method.endsWith('permanently_delete_sale')).length
-  await page.getByRole('button', { name: 'Permanently delete sale', exact: true }).click()
+  await holdDelete(page.getByRole('button', { name: 'Hold to delete sale — hold to confirm', exact: true }))
   await page.getByRole('alert').filter({ hasText: 'could not be confirmed' }).waitFor()
   await page.getByRole('button', { name: 'Check again', exact: true }).click()
   await page.getByText('No sales match', { exact: true }).waitFor()

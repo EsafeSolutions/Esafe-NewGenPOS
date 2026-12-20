@@ -156,3 +156,10 @@ Purchase posting and its credit adjustments are atomic: if a required adjustment
 **Setup:** the EsafePOS Manager role receives native journal permissions during migration; other staff require an explicit native permission grant. Run the site migration to add journal retry/supplier attribution and the purchase applied-credit field. Native Journal Entry read/write/create/submit and Account read permissions are required in addition to Buying access. Native journal workflows, mandatory accounting dimensions, posting-period restrictions and invoice permissions remain authoritative.
 
 Screenshots: [credit allocation, desktop](screenshots/buying/supplier-credit-allocation-desktop.png), [mobile](screenshots/buying/supplier-credit-allocation-mobile.png), [new purchase using credit, desktop](screenshots/buying/future-purchase-credit-desktop.png), [mobile](screenshots/buying/future-purchase-credit-mobile.png).
+
+
+## 8.0.16: All invoices, purchase orders and buying workflow
+
+The top-level **All purchase invoices** workspace lists documents across all suppliers in the outlet company under native permissions. **Purchase orders** opens the order register. **Buying workflow** exposes the supported native buying document types and their connected progress. Existing **Supplier accounts** retains purchasing, return, payment, refund and credit tools.
+
+See [Buying documents and transaction flow](buying-workflow.md) for native drafts/actions, order → receipt → invoice conversions, progress meanings, permission requirements and specialist native ERP links. Site migration is required for the new document retry/action fields and manager grants.

@@ -4,20 +4,21 @@
 <template>
   <dialog ref="paymentDialog" class="pay-overlay" aria-labelledby="payment-title" @cancel.prevent="closePayment">
     <header class="pay-header">
-      <button class="btn-ghost back" :disabled="cart.submitting || switching" @click="closePayment">‹ {{ t('Back to sale') }} <kbd aria-hidden="true">Esc</kbd></button>
+      <button class="btn-ghost back" :disabled="paymentBusy || switching" @click="closePayment">‹ {{ t('Back to sale') }} <kbd aria-hidden="true">Esc</kbd></button>
       <h2 id="payment-title" class="pay-title">{{ t('Amount to Pay') }}</h2>
       <div />
     </header>
 
-    <ProcessingProgress v-if="cart.submitting || switching" class="pay-progress" :label="cart.submitting ? exchange ? t('Completing exchange…') : t('Completing sale…') : t('Updating payment…')" :detail="t('Please wait for the result before starting another sale.')" />
-    <div class="pay-body" :class="{ 'cash-counting': cashCountOpen }" :inert="cart.submitting || switching || customerOpen || displayControlsOpen">
+    <ProcessingProgress v-if="paymentBusy || switching" class="pay-progress" :label="paymentBusy ? exchange ? t('Completing exchange…') : t('Completing sale…') : t('Updating payment…')" :detail="t('Please wait for the result before starting another sale.')" />
+    <div class="pay-body" :class="{ 'cash-counting': cashCountOpen }" :inert="paymentBusy || switching || customerOpen || displayControlsOpen">
       <div class="payment-tools">
-        <button type="button" class="btn btn-outline payment-customer" aria-keyshortcuts="F3" :disabled="cart.submitting || switching" @click="customerOpen = true">
+        <AutoReceiptToggle :disabled="paymentBusy || switching" />
+        <button type="button" class="btn btn-outline payment-customer" aria-keyshortcuts="F3" :disabled="paymentBusy || switching" @click="customerOpen = true">
           <Icon name="person" :size="18" /><span>{{ cart.customer?.customer_name || cart.customer?.name || t('Assign or add customer') }}</span><kbd aria-hidden="true">F3</kbd>
         </button>
-        <button v-if="cart.customer" type="button" class="btn btn-outline btn-icon" :title="t('Remove customer')" :aria-label="t('Remove customer')" :disabled="cart.submitting || switching" @click="selectCustomer(null)"><Icon name="close" /><kbd aria-hidden="true">Alt Del</kbd></button>
-        <CustomerDisplayQuickBar ref="displayQuickBar" v-if="session.settings.enable_customer_display" shortcut="F7" :disabled="cart.submitting || switching" @settings="displayControlsOpen = true" />
-        <button type="button" class="btn btn-outline payment-options-trigger" aria-keyshortcuts="F8" :disabled="cart.submitting || switching" @click="openOptions()"><Icon name="settings" /><span>{{ t('Options') }}</span><kbd aria-hidden="true">F8</kbd></button>
+        <button v-if="cart.customer" type="button" class="btn btn-outline btn-icon" :title="t('Remove customer')" :aria-label="t('Remove customer')" :disabled="paymentBusy || switching" @click="selectCustomer(null)"><Icon name="close" /><kbd aria-hidden="true">Alt Del</kbd></button>
+        <CustomerDisplayQuickBar ref="displayQuickBar" v-if="session.settings.enable_customer_display" shortcut="F7" :disabled="paymentBusy || switching" @settings="displayControlsOpen = true" />
+        <button type="button" class="btn btn-outline payment-options-trigger" aria-keyshortcuts="F8" :disabled="paymentBusy || switching" @click="openOptions()"><Icon name="settings" /><span>{{ t('Options') }}</span><kbd aria-hidden="true">F8</kbd></button>
       </div>
       <p v-if="customerNotice" class="muted small" role="status">{{ customerNotice }}</p>
       <p v-if="customerQuoteError" class="muted small" role="alert">{{ t('Could not confirm customer pricing. Go back to the sale and reopen payment to retry.') }}</p>
@@ -156,18 +157,24 @@
     <footer class="pay-footer" :inert="customerOpen || displayControlsOpen || optionsOpen || refundAsk">
       <button v-if="!referencesOk" type="button" class="btn btn-outline reference-needed" aria-keyshortcuts="F9" @click="focusReference()">{{ t('Add the required payment reference') }} <kbd aria-hidden="true">F9</kbd></button>
       <button
-        class="btn btn-primary btn-lg complete"
-        :disabled="!canComplete || cart.submitting || switching"
+        ref="completeButton" class="btn btn-primary btn-lg complete payment-morph"
+        :class="{ 'payment-working': submitPhase === 'saving', 'payment-saved': submitPhase === 'done' }"
+        :disabled="!canComplete || paymentBusy || switching"
+        :aria-busy="submitPhase === 'saving'"
         aria-keyshortcuts="F10"
         @click="complete"
       >
-        {{ exchange
+        <span class="payment-fill" aria-hidden="true" :style="{ transform: `scaleX(${coverage / 100})` }" />
+        <span v-if="submitPhase === 'saving'" class="complete-copy">{{ t('Completing sale…') }}</span>
+        <span v-else-if="submitPhase === 'done'" class="complete-copy">{{ t('Sale saved') }} · 100%</span>
+        <span v-else class="complete-copy">{{ exchange
               ? exchangeRefund > 0
                 ? t('Complete exchange, give back {amount}', { amount: money(exchangeRefund) })
                 : t('Complete exchange {amount}', { amount: money(payable) })
-              : t('Complete Sale {amount}', { amount: money(total, sale.currency) }) }}
-        <kbd aria-hidden="true">F10</kbd>
+              : t('Complete Sale {amount}', { amount: money(total, sale.currency) }) }} <b class="payment-percent">{{ coverage }}%</b></span>
+        <kbd v-if="submitPhase === 'idle'" aria-hidden="true">F10</kbd>
       </button>
+      <span class="sr-only" role="progressbar" :aria-label="submitPhase === 'idle' ? t('Payment allocated') : t('Saving sale')" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="submitPhase === 'saving' ? undefined : coverage" :aria-valuetext="submitPhase === 'saving' ? t('Waiting for sale confirmation') : undefined" />
       <!-- A sale in another currency is queued too, at the rate the shift
            fixed as it opened, for that currency's walk-in (cart._queueOffline). -->
       <p v-if="session.permissions.settings && session.offline" class="muted offline-note">
@@ -183,18 +190,18 @@
       </p>
     </footer>
     <dialog ref="optionsDialog" class="payment-options-dialog" aria-labelledby="payment-options-title" @cancel.prevent="closeOptions()" @close="optionsOpen = false">
-      <header><h2 id="payment-options-title">{{ t('Payment options') }}</h2><button type="button" class="btn btn-outline" :disabled="cart.submitting || switching" @click="closeOptions()">{{ t('Back to payment') }} <kbd aria-hidden="true">Esc</kbd></button></header>
-      <div class="payment-options-body" :inert="cart.submitting || switching || customerOpen || displayControlsOpen">
+      <header><h2 id="payment-options-title">{{ t('Payment options') }}</h2><button type="button" class="btn btn-outline" :disabled="paymentBusy || switching" @click="closeOptions()">{{ t('Back to payment') }} <kbd aria-hidden="true">Esc</kbd></button></header>
+      <div class="payment-options-body" :inert="paymentBusy || switching || customerOpen || displayControlsOpen">
         <p v-if="displayPayment?.bankAccounts?.length" class="bank-display-hint"><Icon name="monitor" /> {{ t('Bank account details and QR are showing on the customer display.') }}</p>
         <div v-if="canSwitchCurrency" class="sell-in">
           <span class="muted small">{{ t('Sell in') }}</span>
-          <div class="segmented">
+          <div v-glide class="segmented">
             <button
               v-for="code in currencyChoices"
               :key="code"
               class="seg-btn"
               :class="{ on: code === sale.currency }"
-              :disabled="switching || cart.submitting"
+              :disabled="switching || paymentBusy"
               @click="switchCurrency(code)"
             >
               {{ code }}
@@ -204,7 +211,7 @@
 
           <div v-if="tenderChoices.length > 1" class="tender-ccy">
             <span class="muted small">{{ t('Amount in') }}</span>
-            <div class="segmented">
+            <div v-glide class="segmented">
               <button
                 v-for="code in tenderChoices"
                 :key="code"
@@ -279,7 +286,7 @@
 
         <div v-if="remaining < 0 && !exchange && !sale.foreign && sale.currency === 'LKR'" class="change-points card">
           <label v-if="maxChangePoints > 0" class="change-points-choice">
-            <input type="checkbox" v-model="saveChange" :disabled="cart.submitting" />
+            <input type="checkbox" v-model="saveChange" :disabled="paymentBusy" />
             <span>
               <strong>{{ t('Save {amount} as {points} points', { amount: money(maxChangePoints, sale.currency), points: maxChangePoints }) }}</strong>
               <span class="muted small">{{ t('1 LKR = 1 point. Use these points on a later sale.') }}</span>
@@ -343,6 +350,7 @@
 <script setup>
 import ProcessingProgress from './ProcessingProgress.vue'
 import Icon from './Icon.vue'
+import AutoReceiptToggle from './AutoReceiptToggle.vue'
 import CustomerModal from './CustomerModal.vue'
 import CustomerDisplayQuickBar from './CustomerDisplayQuickBar.vue'
 import CustomerDisplayControls from './CustomerDisplayControls.vue'
@@ -394,7 +402,7 @@ async function focusReference() {
 }
 function paymentKey(event) {
   if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey ||
-      cart.submitting || switching.value || session.locked || session.permissions.sell === false || !session.registerOpen || session.sellBlockedBy || session.shiftComputerBlocked || customerOpen.value || displayControlsOpen.value || refundAsk.value ||
+      paymentBusy.value || switching.value || session.locked || session.permissions.sell === false || !session.registerOpen || session.sellBlockedBy || session.shiftComputerBlocked || customerOpen.value || displayControlsOpen.value || refundAsk.value ||
       !paymentDialog.value?.open) return
   const key = event.key.toLowerCase()
   if (document.activeElement?.tagName === 'SELECT' && key.startsWith('arrow')) return
@@ -531,6 +539,9 @@ const payable = computed(() => round2(Math.max(total.value - exchangeCredit.valu
 
 // Every payment row carries `amount` in the SALE's currency (what the server
 // posts) and what the tender really took, in its own money, for the screen.
+const completeButton = ref(null), submitPhase = ref('idle')
+const paymentBusy = computed(() => cart.submitting || submitPhase.value !== 'idle')
+const coverage = computed(() => submitPhase.value === 'done' ? 100 : payable.value > 0 ? Math.min(100, Math.max(0, Math.round((paid.value + loyaltyAmount.value) / payable.value * 100))) : 100)
 const paid = computed(() => payments.value.reduce((sum, p) => sum + p.amount, 0))
 const remaining = computed(() => round2(payable.value - paid.value - loyaltyAmount.value))
 const maxChangePoints = computed(() => {
@@ -605,11 +616,11 @@ onBeforeUnmount(() => { displayPayment.value = null; paymentDialog.value?.close(
 
 function closePayment() {
   if (customerOpen.value) { customerOpen.value = false; return }
-  if (!cart.submitting && !switching.value && !refundAsk.value && !customerOpen.value && !displayControlsOpen.value) emit('close')
+  if (!paymentBusy.value && !switching.value && !refundAsk.value && !customerOpen.value && !displayControlsOpen.value) emit('close')
 }
 
 const canComplete = computed(() => {
-  if (switching.value || optionsOpen.value || customerOpen.value || displayControlsOpen.value || customerQuoteError.value) return false
+  if (paymentBusy.value || switching.value || optionsOpen.value || customerOpen.value || displayControlsOpen.value || customerQuoteError.value) return false
   if (!referencesOk.value) return false
   if (exchange.value) {
     if (!cart.lines.length) return false
@@ -812,7 +823,16 @@ function countCash(value) {
 }
 
 onMounted(async () => {
+  const trigger = document.querySelector('[data-tour="cart-pay"]')?.getBoundingClientRect()
+  if (trigger && !matchMedia('(prefers-reduced-motion: reduce)').matches) paymentDialog.value.style.animation = 'none'
   paymentDialog.value?.showModal()
+  if (trigger && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const target = paymentDialog.value.getBoundingClientRect()
+    paymentDialog.value.animate([
+      {transform:`translate(${trigger.x+trigger.width/2-target.x-target.width/2}px,${trigger.y+trigger.height/2-target.y-target.height/2}px) scale(${trigger.width/target.width},${trigger.height/target.height})`,opacity:.35,borderRadius:'24px'},
+      {transform:'translate(0,0) scale(1,1)',opacity:1,borderRadius:'14px'},
+    ],{duration:340,easing:'cubic-bezier(.22,1,.36,1)'})
+  }
   amount.value = round2(Math.max(cart.inSale(cart.total), 0))
   amountInput.value?.focus()
   amountInput.value?.select()
@@ -1068,12 +1088,13 @@ function onRefundApproved(data) {
 }
 
 async function complete() {
-  if (!canComplete.value || cart.submitting || switching.value) return
+  if (!canComplete.value || paymentBusy.value || switching.value) return
   if (cart.exchange && exchangeApproval.value?.needs_approval && !cart.exchange.refundApproval) {
     refundAsk.value = true
     return
   }
   try {
+    submitPhase.value = 'saving'
     const itemImages = Object.fromEntries(cart.lines.map((line) => [line.item_code, line.image]))
     const itemGroups = Object.fromEntries(cart.lines.map((line) => [line.item_code, line.item_group]))
     const giftCards = payments.value
@@ -1090,15 +1111,26 @@ async function complete() {
       if (result.sale && session.settings?.enable_customer_display) {
         displayReceipt.value = receiptSnapshot(result.sale, itemImages, itemGroups)
       }
+      await showSaved()
       emit('done', result.sale)
       return
     }
     const receipt = await cart.submit(payments.value, redeemPoints.value, giftCards, savedChange.value)
     session.notify(t('Sale completed'))
     if (session.settings?.enable_customer_display) displayReceipt.value = receiptSnapshot(receipt, itemImages, itemGroups)
+    await showSaved()
     emit('done', receipt)
   } catch (e) {
+    submitPhase.value = 'idle'
     session.notify(e.message, true)
+  }
+}
+
+async function showSaved() {
+  submitPhase.value = 'done'
+  await nextTick()
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && completeButton.value) {
+    await completeButton.value.animate([{transform:'scaleY(.8)'},{transform:'scaleY(1)'}], {duration:160,easing:'cubic-bezier(.22,1,.36,1)'}).finished.catch(() => {})
   }
 }
 
@@ -1150,15 +1182,15 @@ function round2(n) {
 .pay-header {
   min-height: 52px;
   flex-shrink: 0;
-  background: var(--topbar-bg);
-  color: #fff;
+  background: var(--card-bg);
+  color: var(--text);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   padding: 0 18px;
 }
-.back { color: var(--on-pos-blue-muted); font-size: 14px; justify-self: start; }
-.back:hover { color: #fff; }
+.back { color: var(--brand-dark); font-size: 14px; justify-self: start; }
+.back:hover { color: var(--brand-dark); }
 .pay-title { margin: 0; font-weight: 700; font-size: 16px; }
 .pay-body {
   min-height: 0;
@@ -1192,7 +1224,7 @@ function round2(n) {
   color: var(--text-muted);
 }
 .seg-btn:hover:not(:disabled) { color: var(--text); }
-.seg-btn.on { background: var(--brand); color: #fff; }
+.seg-btn.on { background: var(--brand); color: var(--on-brand); }
 .seg-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .amount-due { text-align: center; }
 .due-label {
@@ -1203,7 +1235,7 @@ function round2(n) {
   color: var(--text-muted);
 }
 .due-value { font-size: clamp(32px, 6vw, 48px); font-weight: 800; overflow-wrap: anywhere; }
-.due-value.change { color: var(--brand); }
+.due-value.change { color: var(--brand-dark); }
 .due-sub { font-size: 17px; font-weight: 700; color: var(--text-muted); }
 .rate-note { margin-top: 4px; font-size: 12px; color: var(--text-muted); }
 .exchange-box { padding: 12px 16px; margin-bottom: 12px; }

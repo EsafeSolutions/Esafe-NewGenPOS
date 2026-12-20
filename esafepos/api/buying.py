@@ -182,6 +182,7 @@ def options(pos_profile):
                                            order_by="name", limit_page_length=0) if can_create_item else [],
             "stock_uoms": frappe.get_list("UOM", pluck="name", order_by="name",
                                           limit_page_length=0) if can_create_item else [],
+            "can_read_orders": bool(has("Purchase Order", "read")),
             "can_create_invoice": bool(has("Purchase Invoice", "create") and has("Purchase Invoice", "submit") and has("Account", "read") and has("Warehouse", "read") and has("Item", "read")),
             "can_apply_credit": bool(all(has("Journal Entry", action) for action in ("read", "write", "create", "submit")) and has("Account", "read")),
             "can_pay": bool(has("Payment Entry", "read") and has("Payment Entry", "create") and has("Payment Entry", "submit") and has("Account", "read") and has("Mode of Payment", "read"))}

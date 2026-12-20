@@ -13,7 +13,7 @@
         <label class="file-picker">{{ t('Invoice photo or PDF') }}<input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" :disabled="scanning || disabled" @change="chooseFile" /></label>
         <div v-if="file" class="source-file"><img v-if="preview && file.type.startsWith('image/')" :src="preview" :alt="t('Selected supplier invoice')" /><div><b>{{ file.name }}</b><small>{{ (file.size / 1024).toFixed(0) }} KB</small><a :href="preview" target="_blank" rel="noopener">{{ t('Open original invoice') }}</a></div></div>
         <p>{{ t('JPG, PNG, WebP or PDF, up to 8 MB. Use a clear, complete invoice. Selecting Read invoice sends this document to Google Gemini.') }}</p>
-        <button type="button" class="btn btn-primary" :disabled="!file || scanning || disabled" @click="scan">{{ t(scanning ? 'Reading invoice…' : 'Read invoice') }}</button>
+        <UploadProgress :phase="uploadPhase" :progress="uploadPercent" :href="preview" :disabled="!file || scanning || disabled" @start="scan" />
         <p v-if="scanning" class="scan-progress" role="status">{{ t('Reading supplier, dates, products and totals. This can take about a minute. You can close the scanner without posting anything.') }}</p>
       </div>
       <form v-if="review" class="scan-review" @submit.prevent="apply">
@@ -72,6 +72,7 @@
 </template>
 
 <script setup>
+import UploadProgress from './UploadProgress.vue'
 import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { call } from '../api'
@@ -80,6 +81,7 @@ import { t } from '../i18n'
 import PurchaseOcrSettings from './PurchaseOcrSettings.vue'
 const props = defineProps({ posProfile: String, currency: String, supplier: Object, costAccounts: { type: Array, default: () => [] }, taxAccounts: { type: Array, default: () => [] }, canCreateSupplier: Boolean, disabled: Boolean })
 const emit = defineEmits(['close', 'apply', 'need-supplier'])
+const uploadPhase = ref('idle'), uploadPercent = ref(0)
 const status = ref({}), loading = ref(true), showConfig = ref(false), scanning = ref(false), error = ref('')
 const file = ref(null), preview = ref(''), review = ref(null), reviewed = ref(false), originalCurrency = ref('')
 const supplierId = ref(''), supplierQuery = ref(''), extraSuppliers = ref([]), fileInput = ref(null)
@@ -112,7 +114,7 @@ async function loadStatus() {
 function chooseFile(event) {
   ++version; review.value = null; reviewed.value = false; error.value = ''
   if (preview.value) URL.revokeObjectURL(preview.value)
-  preview.value = ''; file.value = null
+  preview.value = ''; file.value = null; uploadPhase.value = 'idle'; uploadPercent.value = 0
   const selected = event.target.files?.[0]
   if (!selected) return
   if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(selected.type) || selected.size > (status.value.max_bytes || 8388608) || !selected.size) {
@@ -131,12 +133,14 @@ function fileData(selected) {
 async function scan() {
   if (!file.value || scanning.value || props.disabled) return
   const current = ++version
-  scanning.value = true; error.value = ''; review.value = null; reviewed.value = false
+  scanning.value = true; uploadPhase.value = 'reading'; uploadPercent.value = 0; error.value = ''; review.value = null; reviewed.value = false
   try {
     const data = await fileData(file.value)
     if (current !== version) return
-    const result = await call('esafepos.api.purchase_ocr.scan_invoice', { pos_profile: props.posProfile, file_data: data, mime_type: file.value.type, file_name: file.value.name }, { timeout: 90000 })
+    uploadPhase.value = 'upload'
+    const result = await call('esafepos.api.purchase_ocr.scan_invoice', { pos_profile: props.posProfile, file_data: data, mime_type: file.value.type, file_name: file.value.name }, { timeout: 90000, onUploadProgress: value => { if (current === version) { uploadPercent.value = value; if (value === 100) uploadPhase.value = 'reading' } } })
     if (current !== version) return
+    uploadPhase.value = 'done'
     originalCurrency.value = result.currency
     review.value = { ...result, duplicate_invoices: result.duplicate_invoices || [], printedTotal: result.total == null ? '' : String(result.total),
       items: result.items.map(row => ({ ...row, candidates: row.candidates || [], selected: row.matched_item || '', qty: row.quantity == null ? '' : String(row.quantity), rate: row.unit_price == null ? '' : String(row.unit_price), query: '', unitConfirmed: false })),
@@ -145,7 +149,7 @@ async function scan() {
     supplierId.value = result.matched_supplier || props.supplier?.name || ''
     if (props.supplier && result.matched_supplier && props.supplier.name !== result.matched_supplier) review.value.warnings.push(t('The scanned supplier differs from the supplier currently open. Check the supplier selection.'))
     await searchDuplicates()
-  } catch (e) { if (current === version) error.value = e.message }
+  } catch (e) { if (current === version) { error.value = e.message; uploadPhase.value = 'idle' } }
   finally { if (current === version) scanning.value = false }
 }
 function confirmUnit(row) { row.unitConfirmed = false; reviewed.value = false }

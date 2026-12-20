@@ -33,7 +33,7 @@ session.currency='LKR'; session.posProfile='Till'; session.priceList='Retail'; s
 const item={item_code:'FEED',item_name:'[Super Feed] premium dog food',description:'Sell loose by weight or choose a pack.',stock_uom:'Kg',whole_qty:false,price:1000,actual_qty:500,is_stock_item:1,selling_units:[{uom:'25 kg Pack',factor:25,price:4500,whole_qty:true}]}; catalog.items=[item]; catalog.fetch=async()=>{}; cart.prefetchQuote=()=>{};
 const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:SellView}]}); await router.push('/'); await router.isReady(); createApp(SellView).use(pinia).use(router).mount('#app'); window.test={cart,session,catalog,item}; window.ready=true;
 </script></body></html>`
-const server = await createServer({ root, base: '/', server: { port: 0, host: '127.0.0.1', open: false }, plugins: [{ name: 'quantity-amount-check', configureServer(s) {
+const server = await createServer({ cacheDir:'node_modules/.vite-quantity-check', root, base: '/', server: { port: 0, host: '127.0.0.1', open: false }, plugins: [{ name: 'quantity-amount-check', configureServer(s) {
   s.middlewares.use('/quantity-amount-check.html', async (req, res) => { res.setHeader('Content-Type', 'text/html'); res.end(await s.transformIndexHtml('/quantity-amount-check.html', html)) })
 } }] })
 await server.listen()
@@ -60,7 +60,8 @@ await page.route('**/api/method/**', async route => {
 const dialog = page.getByRole('dialog', { name: '[Super Feed] premium dog food', exact: true })
 const popupAmount = () => dialog.getByLabel('Amount (LKR)', { exact: true })
 const popupQty = () => dialog.getByLabel('Quantity (Kg)', { exact: true })
-const openItem = async () => { await page.locator('.tile-main').first().click(); await dialog.waitFor() }
+const openCartPricing = async () => { if(await page.locator('.line-drawer-leave-active').count()) await page.locator('.line-adjust-body').waitFor({state:'detached'}); if (await page.locator('.line-pricing').first().getAttribute('aria-expanded') !== 'true') await page.locator('.line-pricing').first().click() }
+const openItem = async () => { if(await page.locator('.line-pricing').first().count() && await page.locator('.line-pricing').first().getAttribute('aria-expanded')==='true') await page.locator('.line-adjust-body').getByRole('button',{name:'Done',exact:true}).click(); if(await page.locator('.line-adjust-body').count()) await page.locator('.line-adjust-body').waitFor({state:'detached'}); await page.locator('.tile-main').first().click(); await dialog.waitFor() }
 const cartQuantity = () => page.evaluate(() => test.cart.lines[0].qty)
 try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/quantity-amount-check.html`)
@@ -77,17 +78,19 @@ try {
   assert.equal(await page.evaluate(() => test.cart.lines[0].price_override ?? null), null)
   assert.equal(await page.evaluate(() => test.cart.total), 500)
 
-  await page.locator('.line-main').first().click()
+  await openCartPricing()
   const cartAmount = page.getByLabel('Amount (LKR)', { exact: true })
-  await cartAmount.fill('250')
+  await openCartPricing(); await cartAmount.fill('250')
   assert.equal(await cartQuantity(), 0.25)
-  await page.getByLabel('Quantity (Kg)', { exact: true }).fill('0.75')
-  await page.getByLabel('Quantity (Kg)', { exact: true }).press('Tab')
+  await page.locator('.line-adjust-body').getByRole('button',{name:'Done',exact:true}).click()
+  await page.locator('.line .inline-stepper input').first().fill('0.75')
+  await page.locator('.line .inline-stepper input').first().press('Tab')
+  await openCartPricing()
   assert.equal(await cartAmount.inputValue(), '750')
   await page.getByLabel('Unit price (LKR)', { exact: true }).fill('1200')
   await page.getByLabel('Unit price (LKR)', { exact: true }).press('Tab')
   assert.equal(await cartAmount.inputValue(), '900')
-  await cartAmount.fill('600')
+  await openCartPricing(); await cartAmount.fill('600')
   assert.equal(await cartQuantity(), 0.5)
   assert.equal(await page.evaluate(() => test.cart.lines[0].price_override), 1200)
   await page.locator('#line-discount-0').fill('10')
@@ -95,14 +98,14 @@ try {
   assert.equal(await cartAmount.inputValue(), '600')
   await page.evaluate(() => { test.session.permissions = {can_edit_price:false,can_change_price:false} })
   assert.equal(await page.getByLabel('Unit price (LKR)', { exact: true }).isDisabled(), true)
-  await cartAmount.fill('300')
+  await openCartPricing(); await cartAmount.fill('300')
   assert.equal(await cartQuantity(), 0.25)
   for (const value of ['', 'oops', '-1', '0', '0.01']) {
-    await cartAmount.fill(value)
+    await openCartPricing(); await cartAmount.fill(value)
     assert.equal(await cartQuantity(), 0.25)
     assert.equal(await cartAmount.getAttribute('aria-invalid'), 'true')
   }
-  await cartAmount.fill('600')
+  await openCartPricing(); await cartAmount.fill('600')
   await page.screenshot({ path: path.join(output, 'cart-desktop.png'), fullPage: true })
 
   // Popup editing changes only the selected line's quantity; invalid drafts cannot be saved.
@@ -135,8 +138,8 @@ try {
   assert.equal(await dialog.getByLabel('Quantity (25 kg Pack)').inputValue(), '2')
   await dialog.getByRole('button', { name: 'Add to cart', exact: true }).click()
   assert.deepEqual(await page.evaluate(() => [test.cart.lines[0].qty, test.cart.lines[0].conversion_factor, test.cart._basePayload().items[0].uom]), [2, 25, '25 kg Pack'])
-  await page.locator('.line-main').first().click()
-  await cartAmount.fill('13500')
+  await openCartPricing()
+  await openCartPricing(); await cartAmount.fill('13500')
   assert.equal(await cartQuantity(), 3)
 
   // Customer pricing is fetched before calculating a new popup quantity.
@@ -154,14 +157,14 @@ try {
   assert.equal(await page.evaluate(() => test.cart.total), 300)
   releasePrices(); holdPrices = null
   await page.waitForFunction(() => !test.cart._pricePending)
-  await page.locator('.line-main').first().click()
+  await openCartPricing()
   customerPrice = 800
   holdPrices = new Promise(resolve => { releasePrices = resolve })
   await page.evaluate(() => { test.cart.reprice() })
   assert.equal(await cartAmount.isDisabled(), true)
   releasePrices(); holdPrices = null
   await page.waitForFunction(() => !test.cart._pricePending && test.cart.lines[0].price === 800)
-  await cartAmount.fill('400')
+  await openCartPricing(); await cartAmount.fill('400')
   assert.equal(await cartQuantity(), 0.5)
   failPrices = true
   await openItem()
@@ -190,7 +193,7 @@ try {
     if (width === 390) await page.screenshot({ path: path.join(output, 'popup-mobile.png'), fullPage: true })
   }
   await dialog.getByRole('button', { name: 'Add to cart', exact: true }).click()
-  await page.locator('.line-main').first().click()
+  await openCartPricing()
   await cartAmount.scrollIntoViewIfNeeded()
   await page.screenshot({ path: path.join(output, 'cart-mobile.png'), fullPage: true })
 
@@ -200,7 +203,7 @@ try {
     test.session.multiCurrency={enabled:1,outlet_currency:'LKR',outlet_rate:1,currencies:[{currency:'USD',rate:30}]}
     test.cart.lines[0].price=1000
   })
-  await page.getByLabel('Amount (USD)', { exact: true }).fill('5')
+  await openCartPricing(); await page.getByLabel('Amount (USD)', { exact: true }).fill('5')
   assert.equal(await cartQuantity(), 0.15)
   await openItem()
   await dialog.getByLabel('Amount (USD)', { exact: true }).fill('5')
@@ -210,14 +213,14 @@ try {
 
   // Offline plain loose sales retain the calculated quantity in their receipt.
   await page.evaluate(() => { test.cart.customer=null; test.session.multiCurrency={enabled:0}; test.session.offline=true })
-  await cartAmount.fill('500')
+  await openCartPricing(); await cartAmount.fill('500')
   const receipt = await page.evaluate(async () => test.cart._queueOffline(test.cart._basePayload(), [{mode_of_payment:'Cash',amount:500}]))
   assert.equal(receipt.items[0].qty, 0.5)
   assert.equal(receipt.grand_total, 500)
 
   // Serial quantities and complete bundle recipes have no independent amount control.
   await page.evaluate(() => { test.cart.clear(); test.cart.addItem({...test.item,has_serial_no:1},'SERIAL-1') })
-  await page.locator('.line-main').first().click()
+  await openCartPricing()
   assert.equal(await page.locator('.line-edit .quantity-amount').count(), 0)
   await page.evaluate(() => { test.cart.lines[0].has_serial_no=0; test.cart.lines[0].bundle_key='BUNDLE'; test.cart.lines[0].bundle_qty=1 })
   assert.equal(await page.locator('.line-edit .quantity-amount').count(), 0)

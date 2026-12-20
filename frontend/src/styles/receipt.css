@@ -230,3 +230,6 @@
 .receipt .retail-items.without-mrp.without-discount th:last-child { width: 78% !important; }
 
 .rc-headerAlign .receipt-logo { display: inline-block; margin-inline: 0; }
+.receipt-invoice-qr { margin:10px auto; text-align:center; break-inside:avoid; color:#000; background:#fff; padding:6px; }
+.receipt-invoice-qr img { display:block; width:32mm; max-width:100%; height:auto; margin:0 auto 4px; image-rendering:pixelated; }
+.receipt-invoice-qr .mono { overflow-wrap:anywhere; }

@@ -5,6 +5,7 @@
       <span class="search-select-value" :class="{ placeholder: !modelValue }">{{ selectedLabel }}</span>
       <span class="search-select-chevron" aria-hidden="true">⌄</span>
     </button>
+<OriginTransition :anchor="root">
     <div v-if="open" class="search-select-menu">
       <label class="search-select-search">
         <Icon name="search" />
@@ -18,10 +19,12 @@
         <p v-if="!filtered.length" class="search-select-empty">{{ t('No matches') }}</p>
       </div>
     </div>
+    </OriginTransition>
   </div>
 </template>
 
 <script setup>
+import OriginTransition from './OriginTransition.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import Icon from './Icon.vue'
 import { t } from '../i18n'

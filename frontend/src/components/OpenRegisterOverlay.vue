@@ -407,7 +407,7 @@ function startPoll(name) { monitor.start(name) }
   padding: 3px 10px;
   cursor: pointer;
 }
-html[data-theme='dark'] .oe-go { color: #9fc0ff; background: rgba(47, 123, 255, 0.16); }
+html[data-theme='dark'] .oe-go { color: var(--brand-dark); background: color-mix(in srgb, var(--brand) 16%, transparent); }
 .oe-block { border-color: var(--red); }
 .oe-ask { flex-basis: 100%; font-size: 12px; font-weight: 600; opacity: 0.85; }
 .outlet-select {

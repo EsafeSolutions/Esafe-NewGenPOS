@@ -555,6 +555,25 @@ def blocked_payment_modes(pos_profile: str, item_codes: list | str):
 
 
 @frappe.whitelist()
+def product_public_link(item_code, pos_profile):
+    """Share only a product page already explicitly published on the website."""
+    from esafepos.api.permissions import assert_outlet
+    from frappe.utils import get_url
+
+    assert_outlet(pos_profile)
+    item = frappe.get_doc("Item", item_code)
+    item.check_permission("read")
+    if item.get("disabled"):
+        return {"url": ""}
+    route = ""
+    if frappe.db.exists("DocType", "Website Item"):
+        route = frappe.db.get_value("Website Item", {"item_code": item_code, "published": 1}, "route") or ""
+    elif item.meta.has_field("show_in_website") and item.get("show_in_website"):
+        route = item.get("route") or ""
+    return {"url": get_url("/" + route.lstrip("/")) if route else ""}
+
+
+@frappe.whitelist()
 def stock_by_warehouse(item_code: str, pos_profile: str | None = None):
     """Where else is this item in stock? Answers "do you have it at the other
     branch?" at the counter instead of a phone call.
@@ -946,7 +965,7 @@ def recent_customers(pos_profile: str, limit: int | str = 2000):
             filters={"name": ["in", ordered], "disabled": 0},
             fields=[
                 "name", "customer_name", "customer_group", "customer_type",
-                "mobile_no", "email_id", "tax_id", "default_currency",
+                "mobile_no", "email_id", "image", "tax_id", "default_currency",
             ],
         )
     }
@@ -983,7 +1002,7 @@ def search_customers(search: str = "", for_receipt: int | str = 0):
         or_filters=or_filters,
         fields=[
             "name", "customer_name", "customer_group", "customer_type",
-            "mobile_no", "email_id", "tax_id", "default_currency", "default_price_list",
+            "mobile_no", "email_id", "image", "tax_id", "default_currency", "default_price_list",
         ],
         order_by="customer_name asc",
         limit_page_length=20,
@@ -992,7 +1011,7 @@ def search_customers(search: str = "", for_receipt: int | str = 0):
 
 CUSTOMER_FIELDS = [
     "name", "customer_name", "customer_group", "customer_type",
-    "mobile_no", "email_id", "tax_id", "default_currency", "default_price_list",
+    "mobile_no", "email_id", "image", "tax_id", "default_currency", "default_price_list",
 ]
 
 # Mobile fields a HOST site may define on Customer in addition to the standard

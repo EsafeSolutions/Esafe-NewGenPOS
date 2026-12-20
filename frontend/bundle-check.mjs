@@ -79,11 +79,12 @@ try {
   await page.waitForFunction(() => test.cart.lines[0].qty === 100)
   assert.equal(await page.evaluate(() => test.cart.lines.length), 1)
   await total(17500)
-  await page.locator('.line-main').click()
-  const quantity = page.getByLabel('Packs', { exact: true })
+
+  const quantity = page.locator('.line .inline-stepper input').first()
   await quantity.fill('3'); await quantity.press('Tab'); await total(26250)
   await quantity.fill('1.5'); await quantity.press('Tab'); assert.equal(await quantity.inputValue(), '3')
   await quantity.fill('2'); await quantity.press('Tab')
+  await page.locator('.line-pricing').first().click()
   await page.getByLabel('Bundle discount', { exact: true }).fill('10'); await total(15750)
   await page.getByLabel('Bundle discount method').selectOption('amount')
   await page.getByLabel('Discount per bundle', { exact: true }).fill('250'); await total(17000)
@@ -94,13 +95,16 @@ try {
   await page.evaluate(() => { test.session.settings.discount_limit_percent = 2 })
   assert.equal(await page.evaluate(() => test.cart.needsDiscountApproval), true)
   await page.evaluate(() => { test.cart.discountPasscode = 'ok'; test.cart.discountRequest = 'ok' })
+  await page.locator('.line-adjust-body').getByRole('button',{name:'Done',exact:true}).click()
   await page.getByRole('button', { name: 'Increase bundle quantity' }).click()
   assert.deepEqual(await page.evaluate(() => [test.cart.discountPasscode, test.cart.discountRequest]), [null, null])
   await page.getByRole('button', { name: 'Decrease bundle quantity' }).click()
   await page.evaluate(() => { test.session.permissions.can_edit_price = false; test.cart.setBundleDiscount(test.cart.lines[0].bundle_key, 99) })
+  await page.locator('.line-pricing').first().click()
   assert.equal(await page.getByLabel('Discount per bundle', { exact: true }).isDisabled(), true)
   await total(17000)
   await page.evaluate(() => { test.session.permissions.can_edit_price = true; test.session.offline = false })
+  if(await page.locator('.line-adjust-body').count())await page.locator('.line-adjust-body').getByRole('button',{name:'Done',exact:true}).click()
   await pack50.getByRole('button', { name: 'Sell loose' }).click()
   await page.getByLabel('Selling unit').selectOption('25 kg Pack')
   await page.getByLabel('Quantity (25 kg Pack)').fill('2')
@@ -114,6 +118,7 @@ try {
   const payload = await page.evaluate(() => test.cart._basePayload())
   assert.equal(payload.items[1].uom, '25 kg Pack')
   assert.equal(payload.items[2].qty, 1.25)
+  await page.locator('.line-pricing').first().click()
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
@@ -125,6 +130,7 @@ try {
   }
   // Stock includes loose quantities and every selected selling UOM.
   const before = await page.evaluate(() => test.cart.lines[0].qty)
+  await page.locator('.line-adjust-body').getByRole('button',{name:'Done',exact:true}).click()
   await quantity.fill('11'); await quantity.press('Tab')
   assert.equal(await page.evaluate(() => test.cart.lines[0].qty), before)
   // Offline bundle receipts preserve the discount and multiplied stock quantity.

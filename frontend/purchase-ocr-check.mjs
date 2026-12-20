@@ -9,8 +9,8 @@ const root = path.dirname(fileURLToPath(import.meta.url))
 const output = path.join(root, '../docs/screenshots/buying-ocr')
 await mkdir(output, { recursive: true })
 const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Invoice scanner verification</title></head><body style="overflow:hidden"><header style="height:52px;background:var(--pos-blue);color:white;display:flex;align-items:center;justify-content:space-between;padding:0 20px"><b>ESAFE ERP POS / Buying</b><span>Weerakoon Agro</span></header><div id="app" style="height:calc(100dvh - 52px);display:flex;overflow:hidden"></div><script type="module">
-import {createApp} from 'vue'; import {createPinia} from 'pinia'; import BuyingView from '/src/views/BuyingView.vue'; import {useSessionStore} from '/src/stores/session.js'; import '/src/styles.css';
-const pinia=createPinia(),session=useSessionStore(pinia);session.posProfile='Main till';session.company='Weerakoon Agro';session.currency='LKR';session.settings.enable_buying=1;session.permissions={buying:true};window.test={session};createApp(BuyingView).use(pinia).mount('#app');</script></body></html>`
+import {createApp} from 'vue'; import {createPinia} from 'pinia'; import BuyingView from '/src/views/BuyingView.vue'; import {useSessionStore} from '/src/stores/session.js'; import '/src/styles.css'; import '/src/motion.css'; import {glide,magnetic,originMenu} from '/src/motion';
+const pinia=createPinia(),session=useSessionStore(pinia);session.posProfile='Main till';session.company='Weerakoon Agro';session.currency='LKR';session.settings.enable_buying=1;session.permissions={buying:true};window.test={session};createApp(BuyingView).use(pinia).directive('glide',glide).directive('magnetic',magnetic).directive('origin',originMenu).mount('#app');</script></body></html>`
 const server = await createServer({ root, base: '/', cacheDir: 'node_modules/.vite-ocr-check', server: { port: 0, host: '127.0.0.1', open: false }, plugins: [{ name: 'ocr-check', configureServer(s) { s.middlewares.use('/ocr-check.html', async (req,res) => {res.setHeader('Content-Type','text/html');res.end(await s.transformIndexHtml('/ocr-check.html',html))}) } }] })
 await server.listen()
 const browser = await chromium.launch({ headless:true, executablePath:process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
@@ -38,7 +38,7 @@ await page.route('**/api/method/**', async route=>{
   if(method==='search_items')message=[fertilizer]
   if(method==='check_invoice_reference')message=duplicate?[{name:'PINV-EXISTS',docstatus:1}]:[]
   if(method==='scan_invoice'){
-    if(failScan){failScan=false;await route.fulfill({status:429,contentType:'application/json',body:JSON.stringify({exc_type:'ValidationError',exception:'ValidationError: Gemini quota is temporarily unavailable. Check billing or try again later.'})});return}
+    if(failScan){failScan=false;await route.fulfill({status:417,contentType:'application/json',body:JSON.stringify({exc_type:'ValidationError',exception:'ValidationError: Gemini quota is temporarily unavailable. Check billing or try again later.'})});return}
     message={supplier_name:supplier.supplier_name,invoice_number:'GF-2959',invoice_date:'2026-11-25',due_date:'2026-12-25',currency:foreign?'USD':'LKR',total:2714,tax_amount:414,discount_amount:0,
       suppliers:[supplier],matched_supplier:supplier.name,duplicate_invoices:[],warnings:['Check the fertilizer bag size against the stock unit.'],
       items:[{description:seed.item_name,item_code:seed.name,unit:'Packet',quantity:10,unit_price:100,amount:1000,candidates:[seed],matched_item:seed.name},{description:'Organic fertilizer — 20 kg bag',item_code:'SUPPLIER-BAG',unit:'Bag',quantity:1,unit_price:1200,amount:1200,candidates:[],matched_item:''}],additional_costs:[{description:'Freight',amount:100}]}
@@ -70,9 +70,9 @@ try{
   assert.equal(calls.filter(row=>row.method==='scan_invoice').length,0)
   await upload.setInputFiles({name:'supplier-invoice.png',mimeType:'image/png',buffer:image})
   failScan=true
-  await page.getByRole('button',{name:'Read invoice',exact:true}).click()
+  await page.getByRole('button',{name:'Upload and read invoice',exact:true}).click()
   await page.getByRole('alert').filter({hasText:'quota'}).waitFor()
-  await page.getByRole('button',{name:'Read invoice',exact:true}).click()
+  await page.getByRole('button',{name:'Upload and read invoice',exact:true}).click()
   await page.getByText('Review detected invoice',{exact:true}).waitFor()
   const fill=page.getByRole('button',{name:'Fill purchase draft',exact:true})
   assert.equal(await fill.isDisabled(),true)
@@ -114,7 +114,7 @@ try{
   const pdf=Buffer.from('%PDF-1.7\nfixture')
   await page.getByLabel('Invoice photo or PDF',{exact:true}).setInputFiles({name:'foreign-invoice.pdf',mimeType:'application/pdf',buffer:pdf})
   foreign=true
-  await page.getByRole('button',{name:'Read invoice',exact:true}).click()
+  await page.getByRole('button',{name:'Upload and read invoice',exact:true}).click()
   await page.getByText(/The detected invoice uses another currency/).waitFor()
   assert.equal(await page.getByRole('button',{name:'Fill purchase draft',exact:true}).isDisabled(),true)
   await page.getByRole('button',{name:'Close scanner',exact:true}).click()

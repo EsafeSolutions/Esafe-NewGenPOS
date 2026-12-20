@@ -1,8 +1,206 @@
 {
-  "current_version": "8.0.8",
+  "current_version": "8.0.17",
   "tracking_started": "0.70.0",
   "previous_version": "0.69.5",
   "releases": [
+    {
+      "number": 19,
+      "version": "8.0.17",
+      "date": "2026-12-20",
+      "title": "Distinct basket, item drawer and synchronized display themes",
+      "changes": [
+        {
+          "id": "I-026",
+          "type": "improvement",
+          "title": "A distinct and compact selling workspace",
+          "text": "Highlight the basket independently in every theme, with sharp red line amounts, quantities and totals. Compact search and filters above the grid, remove card expansion, highlight the ESAFE logo and place the menu toggle at the lower edge. Theme selection remains inside Tools."
+        },
+        {
+          "id": "I-027",
+          "type": "improvement",
+          "title": "Edit in a left-sliding basket drawer",
+          "text": "Select an item card or its price, amount or discount to open an anchored editor over the catalog, leaving the basket row height unchanged and highlighting the selected item. Done, Escape or clicking outside closes it. Existing price, discount, batch, serial and bundle rules remain."
+        },
+        {
+          "id": "I-028",
+          "type": "improvement",
+          "title": "Payment origin motion and customer-display themes",
+          "text": "Payment transforms from the Pay button into the central dialog, respecting reduced motion. Theme changes reach paired customer displays and use readable semantic foregrounds there; the customer screen no longer forces light mode."
+        },
+        {
+          "id": "F-019",
+          "type": "feature",
+          "title": "Product details, warehouse stock and public product links",
+          "text": "The product or plus button opens the existing detail popup for descriptions and selling options. It checks permitted warehouse availability and offers a copyable product link when a Website Item is already published. Private items are not automatically published. Offline current stock and public-link lookup require reconnection."
+        }
+      ]
+    },
+    {
+      "number": 18,
+      "version": "8.0.16",
+      "date": "2026-12-20",
+      "title": "Buying documents, purchase orders and connected transaction flow",
+      "changes": [
+        {
+          "id": "F-018",
+          "type": "feature",
+          "title": "All purchase invoices and purchase orders in POS",
+          "text": "Buying adds company-wide all-supplier invoice browsing and a Purchase orders tab, with status/date/search filters and pagination. Core requests, enquiries, quotations, orders, receipts, invoices, supplier payments, landed costs and blanket orders use permission-aware native document forms, drafts, recalculation, submission, approval actions and supported follow-up conversions."
+        },
+        {
+          "id": "I-025",
+          "type": "improvement",
+          "title": "Follow the real buying transaction flow",
+          "text": "Document details show connected requests, quotations, orders, receipts, invoices, payments and credit journals using actual native references. Received/billed percentages and invoice outstanding amounts drive partial progress; missing optional stages are not falsely completed. Available specialist settings, supplier evaluations, inventory/pricing tools and reports open clearly labeled native ERP pages. Run site migration for document retry/action fields and manager grants. Custom ERP browser scripts do not run in the POS editor; native controller validations remain authoritative."
+        }
+      ]
+    },
+    {
+      "number": 17,
+      "version": "8.0.15",
+      "date": "2026-12-20",
+      "title": "Wide receipt workspace, WhatsApp desktop and invoice QR",
+      "changes": [
+        {
+          "id": "I-024",
+          "type": "improvement",
+          "title": "A wide receipt and action tabs",
+          "text": "Fit the receipt preview beside WhatsApp, e-invoice, Customer and More tabs. Keep Print beside the receipt, animate paper feed while preparing and sending, and retain a separate full-size print source. Long receipts fit the preview; advanced action panels and small screens retain necessary overflow."
+        },
+        {
+          "id": "F-016",
+          "type": "feature",
+          "title": "WhatsApp desktop receipt handoff",
+          "text": "A WhatsApp-styled composer opens the installed app with recipient, reviewed message and invoice link prefilled. Windows/browser approval and pressing Send remain with the cashier. A web fallback and copy action are available. Existing messaging settings and audit recording remain; app delivery cannot be confirmed by POS."
+        },
+        {
+          "id": "F-017",
+          "type": "feature",
+          "title": "Scan the receipt to open its e-invoice",
+          "text": "Online submitted receipts carry the existing protected customer invoice URL and print it as a local QR code on receipts and images. Queued offline sales receive no fabricated link; reopen after synchronization for a QR. Existing link access and expiry rules apply. QR/link preparation failure does not invalidate a posted sale."
+        }
+      ]
+    },
+    {
+      "number": 16,
+      "version": "8.0.14",
+      "date": "2026-12-20",
+      "title": "Metal black and quick automatic receipt printing",
+      "changes": [
+        {
+          "id": "I-022",
+          "type": "improvement",
+          "title": "Metal black with lime actions",
+          "text": "Replace Dark green glass with Metal black: charcoal metal surfaces, white text, lime action buttons and a white ESAFE logo. Existing saved dark preferences use the new palette."
+        },
+        {
+          "id": "F-015",
+          "type": "feature",
+          "title": "Auto print switch at the till",
+          "text": "A printer-icon spring switch beside Gift and on Payment controls automatic receipt printing for this browser and POS Profile. It starts from the outlet default and remembers local On/Off overrides. Enabling requires connected ESAFE Printer Manager, silent printing and an assigned receipt printer. A help dialog explains setup and offers explicit connection; incomplete setup leaves the switch off. Manual printing, cash drawer behavior and print job deduplication remain unchanged."
+        },
+        {
+          "id": "I-023",
+          "type": "improvement",
+          "title": "Split payment button-to-progress",
+          "text": "The Complete Sale pill fills with actual allocated payment coverage from 0–100%, morphs into a slim moving bar while saving, and returns to a saved 100% pill after success. Saving is indeterminate because the server does not report a percentage. Duplicate completion stays blocked; failure restores the editable payment screen. Reduced motion is respected."
+        }
+      ]
+    },
+    {
+      "number": 15,
+      "version": "8.0.13",
+      "date": "2026-12-20",
+      "title": "Lime glass and readable action states",
+      "changes": [
+        {
+          "id": "I-021",
+          "type": "improvement",
+          "title": "Lime glass theme",
+          "text": "Choose Lime glass from the theme selector for pale lime surfaces, bright lime buttons and dark olive text. The till remembers this choice alongside the existing four themes."
+        },
+        {
+          "id": "X-006",
+          "type": "fix",
+          "title": "Readable text while interacting",
+          "text": "Keep action text paired with its fill through hover, press and focus, including the magnetic Pay button. Darken blue action fills, retain readable disabled text, and strengthen focus outlines. Price and cart tool accents and payment/printing selected controls use semantic foreground colours."
+        }
+      ]
+    },
+    {
+      "number": 14,
+      "version": "8.0.12",
+      "date": "2026-12-20",
+      "title": "In-card adjustments and selectable glass themes",
+      "changes": [
+        {
+          "id": "I-019",
+          "type": "improvement",
+          "title": "Adjust items in their own card",
+          "text": "Price, amount, batch and discount editing opens smoothly inside the item card. Discount swells and highlights its editing area. Customer selection uses a face icon or available customer photo; existing pricing permissions and bundle rules remain."
+        },
+        {
+          "id": "I-020",
+          "type": "improvement",
+          "title": "Choose a till theme",
+          "text": "Choose Green glass, Blue and white, Bright white or Dark green glass from Tools. The device remembers the selection. Light themes show the coloured ESAFE logo; dark mode shows white. Cards and buttons share glass surfaces, and dialogs and Printing form smoothly with reduced-motion support."
+        }
+      ]
+    },
+    {
+      "number": 13,
+      "version": "8.0.11",
+      "date": "2026-12-20",
+      "title": "Simple cart controls and light glass surfaces",
+      "changes": [
+        {
+          "id": "I-017",
+          "type": "improvement",
+          "title": "Edit cart items without expanding rows",
+          "text": "Quantity minus/plus, direct quantity entry, line amount and remove actions stay visible on each cart row. Select the unit price or amount to open a compact pricing dialog for amount, unit price, discounts and batch selection. Existing price permissions, serial counts and bundle rules remain enforced."
+        },
+        {
+          "id": "I-018",
+          "type": "improvement",
+          "title": "A cleaner cart header and glass controls",
+          "text": "Move the customer action into the Current sale heading and the coupon, discount, note and utility controls to the cart bottom. Printing and Park sit beside Pay. On Sell, Printing leaves the sidebar; it remains available there on other screens. Remove the duplicate desktop header logo/menu button, retain the mobile menu trigger, and apply light translucent glass surfaces to cards and buttons with dark-theme and solid-color fallbacks."
+        }
+      ]
+    },
+    {
+      "number": 12,
+      "version": "8.0.10",
+      "date": "2026-12-20",
+      "title": "Green curved navigation and a right-side cart",
+      "changes": [
+        {
+          "id": "I-016",
+          "type": "improvement",
+          "title": "A focused Sell workspace with ESAFE branding",
+          "text": "Move the desktop cart to the right and remove the four Sell overview cards, giving products more vertical room. Navigation uses a green gradient, curved active item and a compact icon mode with a saved desktop preference. The official ESAFE logo appears in white in the menu, replacing the POS icon. Cart thumbnails, larger product cards, expandable descriptions and the mobile basket remain available."
+        }
+      ]
+    },
+    {
+      "number": 11,
+      "version": "8.0.9",
+      "date": "2026-12-20",
+      "title": "Teal and orange POS with shared offline favorites",
+      "changes": [
+        {
+          "id": "I-015",
+          "type": "improvement",
+          "title": "A balanced POS layout with responsive motion",
+          "text": "A solid muted-teal sidebar replaces blue, with a pale gray canvas, white/slate panels, subtle orange highlights, live basket overview cards, a left-hand desktop sale with product thumbnails and a right-hand catalog with larger cards and expandable descriptions, consistent workspace navigation and an expandable mobile basket that keeps totals and Pay visible. Spring switches, hold-to-delete, magnetic primary actions, gliding tabs, skeleton reveals, real invoice upload progress, trigger-origin menus, expanding customer search, velocity slider bubbles and liquid favorite hearts support touch, keyboard and reduced motion. Existing deletion checks and checkout shortcuts remain in place."
+        },
+        {
+          "id": "F-014",
+          "type": "feature",
+          "title": "Shared store favorites, including offline edits",
+          "text": "Every cashier can add or remove outlet-wide favorites directly on product cards and use the Store favorites filter. Offline changes persist on this browser and sync when connected. Conflicts offer Keep store choice or Apply my choice. Existing configured quick keys remain available separately. Requires site migration for POS Product Favorite. Offline data and pending edits belong to the signed-in user on this browser; other tills receive changes only after synchronization. Favorite products must be available in the saved catalog for offline sale."
+        }
+      ]
+    },
     {
       "number": 10,
       "version": "8.0.8",
@@ -79,13 +277,13 @@
           "id": "I-011",
           "type": "improvement",
           "title": "Remote assignments for approved printers",
-          "text": "Assign receipt, label, document and report printers and supported driver options remotely using the target till\u00e2\u20ac\u2122s reported inventory. Existing native grants are checked again locally; no new printer approval is created. Changing the receipt printer disables its old drawer policy/calibration for local review."
+          "text": "Assign receipt, label, document and report printers and supported driver options remotely using the target tillâ€™s reported inventory. Existing native grants are checked again locally; no new printer approval is created. Changing the receipt printer disables its old drawer policy/calibration for local review."
         },
         {
           "id": "F-010",
           "type": "feature",
           "title": "Measured ERP server health and usage",
-          "text": "Admins can inspect API round-trip and database response time, site database size, host load/memory and this worker\u00e2\u20ac\u2122s CPU time/memory where hosting permits. Shared host/process values are labeled separately from billed cloud compute; hosting quota data requires a provider connection."
+          "text": "Admins can inspect API round-trip and database response time, site database size, host load/memory and this workerâ€™s CPU time/memory where hosting permits. Shared host/process values are labeled separately from billed cloud compute; hosting quota data requires a provider connection."
         }
       ]
     },

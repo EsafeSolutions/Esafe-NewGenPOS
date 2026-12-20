@@ -295,6 +295,11 @@
 
     </template>
     <footer class="receipt-foot muted small">
+      <div v-if="invoiceQr" class="receipt-invoice-qr">
+        <img :src="invoiceQr" :alt="t('Scan to open invoice {invoice}', { invoice:receipt.name })" />
+        <div>{{ t('Scan for your e-invoice') }}</div>
+        <div class="mono">{{ receipt.name }}</div>
+      </div>
       <div v-if="s.receipt_show_invoice_barcode !== 0 && invoiceBarcode" class="receipt-barcode" role="img"
         :aria-label="t('Barcode for invoice {invoice}', { invoice: receipt.name })">
         <div aria-hidden="true" v-html="invoiceBarcode"></div>
@@ -314,6 +319,7 @@ import { receiptDesignStyle } from '../receiptDesign'
 import { receiptOptionEnabled, receiptFooter } from '../receiptOptions'
 import { svg as barcodeSvg } from '../barcode'
 import { useSessionStore } from '../stores/session'
+import { bankQrSource } from '../bankDisplay'
 
 const props = defineProps({
   receipt: { type: Object, required: true },
@@ -326,6 +332,10 @@ const props = defineProps({
 })
 
 const session = useSessionStore()
+const invoiceQr = computed(() => {
+  const url = String(props.receipt.e_invoice_url || '')
+  return !props.receipt.offline && /^https?:\/\//i.test(url) ? bankQrSource({qr_payload:url}) : ''
+})
 // The receipt of the outlet that made the sale (sent with it), over this
 // till's own: a reprint of another outlet's sale shows that outlet's tax ID,
 // address and logo.

@@ -35,7 +35,12 @@
       <Icon name="warning" />
       {{ t('This shift belongs to {name}. Close it and open your own to sell.', { name: session.sellBlockedBy }) }}
     </div>
+    <div class="sell-workspace">
     <section class="catalog">
+      <div class="catalog-heading"><div><h1>{{ t('Make a sale') }}</h1><p>{{ session.myOutlet?.name || session.posProfile }}</p></div><span class="catalog-context">{{ t('Products') }}</span></div>
+      <div v-if="storeFavorites.pendingCount || storeFavorites.error" class="favorites-status" role="status"><span>{{ storeFavorites.error || t('{count} favorite changes waiting to sync', { count: storeFavorites.pendingCount }) }}</span><button class="btn btn-ghost" :disabled="storeFavorites.busy || session.offline" @click="storeFavorites.sync()">{{ t('Sync favorites') }}</button></div>
+      <div v-for="(message, code) in storeFavorites.data.failures" :key="'failed-' + code" class="favorite-conflict" role="alert"><p>{{ storeFavorites.data.items?.[code]?.item_name || code }}: {{ message }}</p><button class="btn btn-outline" @click="storeFavorites.discard(code)">{{ t('Discard favorite change') }}</button></div>
+      <div v-for="[code] in storeFavorites.conflicts" :key="code" class="favorite-conflict" role="status"><p>{{ t('Store favorites changed on another till') }}: <strong>{{ storeFavorites.data.items?.[code]?.item_name || code }}</strong><br />{{ t('Store choice') }}: {{ t(storeFavorites.data.states[code]?.active ? 'Favorite' : 'Not a favorite') }}. {{ t('Your choice') }}: {{ t(storeFavorites.data.pending[code]?.active ? 'Favorite' : 'Not a favorite') }}.</p><button class="btn btn-outline" @click="storeFavorites.resolve(code, false)">{{ t('Keep store choice') }}</button><button class="btn btn-primary" @click="storeFavorites.resolve(code, true)">{{ t('Apply my choice') }}</button></div>
       <!-- An exchange is open: the goods coming back are already picked, this
            cart is what the customer takes instead. Nothing has posted yet. -->
       <div v-if="cart.exchange" class="exchange-banner">
@@ -63,6 +68,7 @@
           <kbd class="key-hint" aria-hidden="true">F2</kbd>
         </div>
         <div class="group-bar" data-tour="sell-groups">
+          <button type="button" class="btn btn-outline store-favorites-filter" :class="{ active: showStoreFavorites }" :aria-pressed="showStoreFavorites" @click="showStoreFavorites = !showStoreFavorites; showFavourites = false; showBundles = false"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 21S2 15 2 8.5C2 2.5 9 1 12 6c3-5 10-3.5 10 2.5C22 15 12 21 12 21Z" fill="none" stroke="currentColor" stroke-width="1.8" /></svg>{{ t('Store favorites') }}</button>
           <button
             v-if="session.settings.enable_quick_keys"
             class="btn btn-outline btn-icon catalog-filter"
@@ -77,7 +83,7 @@
             class="btn btn-outline btn-icon catalog-filter"
             :class="{ active: showBundles }"
             :aria-pressed="showBundles" :title="t('Bundles')" :aria-label="t('Bundles')"
-            @click="showBundles = !showBundles; showFavourites = false"
+            @click="showBundles = !showBundles; showFavourites = false; showStoreFavorites = false"
           >
             <Icon name="gift" />
           </button>
@@ -119,7 +125,7 @@
         <ProcessingProgress v-if="favLoading" :label="t('')" />
         <div v-else-if="!favourites.length" class="muted">{{ t('No favourites configured. Add some in Settings → Features.') }}</div>
       </div>
-      <ProductGrid v-else @speed-add="speedOpen = true" :mode="itemMode" data-tour="sell-products" @select="addToCart" @inspect="inspectItem" />
+      <ProductGrid v-else :favorites-only="showStoreFavorites" @speed-add="speedOpen = true" :mode="itemMode" data-tour="sell-products" @select="addToCart" @inspect="inspectItem" />
     </section>
 
     <CartPanel @pay="onPay" @park="parkOpen = true" @hold="openHold" @quotation="createQuotation" @invoice="createCustomerInvoice" @receipt="showReceipt">
@@ -135,6 +141,7 @@
         </button>
       </template>
     </CartPanel>
+    </div>
 
     <div v-if="speedOpen" class="modal-backdrop" @click.self="!speedBusy && (speedOpen = false)">
       <form class="modal card speed-add-modal" role="dialog" aria-modal="true" aria-label="Speed add item" @submit.prevent="saveSpeedItem">
@@ -183,6 +190,7 @@
 </template>
 
 <script setup>
+import { useFavoritesStore } from '../stores/favorites'
 import ProcessingProgress from '../components/ProcessingProgress.vue'
 import Icon from '../components/Icon.vue'
 import SearchSelect from '../components/SearchSelect.vue'
@@ -403,11 +411,17 @@ function saveItemDetails(edits) {
   detailItem.value = null
 }
 
+const storeFavorites = useFavoritesStore(), showStoreFavorites = ref(false)
+let favoritesTimer
+watch(() => [session.user, session.posProfile, session.myOutlet?.outlet], () => { storeFavorites.open().catch(error => session.notify(error.message, true)) }, { immediate: true })
+watch(() => session.offline, offline => { if (!offline) storeFavorites.sync() })
+onMounted(() => { favoritesTimer = setInterval(() => storeFavorites.open().catch(() => {}), 15000) })
+onBeforeUnmount(() => clearInterval(favoritesTimer))
 const showBundles = ref(false)
 const showFavourites = ref(false)
 const favourites = ref([])
 const favLoading = ref(false)
-watch(() => favourites.value.map(item => item.item_code), codes => { catalog.liveExtraCodes = codes }, { immediate: true })
+watch(() => [...new Set([...favourites.value.map(item => item.item_code), ...Object.keys(storeFavorites.data.items || {})])], codes => { catalog.liveExtraCodes = codes }, { immediate: true })
 onBeforeUnmount(() => { catalog.liveExtraCodes = [] })
 
 // The favourites are read once, so their counts follow every sale and return
@@ -415,6 +429,7 @@ onBeforeUnmount(() => { catalog.liveExtraCodes = [] })
 // read with, and an item sold out and brought back stayed at 0 there.
 // (An action subscription made in setup ends with this screen.)
 catalog.$onAction(({ name, args }) => {
+  storeFavorites.applyCatalog(name, args[0])
   if (!favourites.value.length) return
   if (name === 'applyStock') {
     const levels = args[0] || {}
@@ -438,6 +453,7 @@ catalog.$onAction(({ name, args }) => {
 
 async function toggleFavourites() {
   showFavourites.value = !showFavourites.value
+  showStoreFavorites.value = false
   showBundles.value = false
   if (showFavourites.value && !favourites.value.length) await loadFavourites()
 }

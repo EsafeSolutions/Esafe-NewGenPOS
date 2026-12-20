@@ -329,7 +329,7 @@ try {
       customer_phone: '0770000000',
     } } })
   })
-  await page.getByRole('button', { name: 'Change customer name' }).click()
+  await page.getByRole('tab', { name: 'Customer',exact:true }).click(); await page.getByRole('button', { name: 'Change customer name' }).click()
   assert.equal(await page.getByLabel('Customer name', { exact: true }).count(), 0)
   await page.getByLabel('Contact number').fill('0770000000')
   await page.getByRole('button', { name: 'Save details' }).click()
@@ -387,6 +387,7 @@ try {
       await page.getByPlaceholder(/Invoice no, customer/).fill('0770000001')
       await page.getByRole('button', { name: /POS-001/ }).click()
     }
+    await page.getByRole('tab', { name: 'Customer',exact:true }).click()
     await page.getByRole('button', { name: 'Change customer name' }).click()
     const phone = page.getByLabel('Contact number')
     if (view === 'history') {
@@ -410,7 +411,7 @@ try {
   await historySearch.press('Enter')
   await page.getByRole('img', { name: 'Barcode for invoice ' + sample.name }).waitFor()
   console.log('PASS receipt scan opens the exact invoice in History')
-  await page.getByRole('button', { name: 'Add customer to invoice' }).click()
+  await page.getByRole('tab', { name: 'Customer',exact:true }).click(); await page.getByRole('button', { name: 'Add customer to invoice' }).click()
   await page.getByRole('button', { name: /Existing member/ }).click()
   await page.locator('#receipt-print').getByText(/Existing member/).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Add customer to invoice' }).count(), 0)
@@ -418,7 +419,7 @@ try {
   Object.assign(sample, { can_link_customer: true, linked_customer: null, receipt_name: '' })
   matchingMember = false
   await historySearch.press('Enter')
-  await page.getByRole('button', { name: 'Add customer to invoice' }).click()
+  await page.getByRole('tab', { name: 'Customer',exact:true }).click(); await page.getByRole('button', { name: 'Add customer to invoice' }).click()
   await page.getByRole('button', { name: /Create new customer/ }).click()
   await page.getByRole('button', { name: 'Create and link' }).click()
   await page.locator('#receipt-print').getByText('0770000001', { exact: true }).waitFor()

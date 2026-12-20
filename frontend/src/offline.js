@@ -124,6 +124,23 @@ export async function kvGet(key) {
   return request(database.transaction('kv').objectStore('kv').get(key))
 }
 
+// Atomic local updates keep favorites edits from two tabs from losing work.
+export async function kvUpdate(key, update) {
+  const database = await db()
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction('kv', 'readwrite')
+    const store = transaction.objectStore('kv'), read = store.get(key)
+    let value
+    read.onsuccess = () => {
+      try { value = update(read.result); store.put(JSON.parse(JSON.stringify(value)), key) }
+      catch (error) { transaction.abort(); reject(error) }
+    }
+    transaction.oncomplete = () => resolve(value)
+    transaction.onerror = () => reject(transaction.error)
+    transaction.onabort = () => reject(transaction.error || new Error('Local save was interrupted'))
+  })
+}
+
 // Unpaid offline drafts live separately from the upload queue. A read/write
 // transaction serializes park/take across tabs without a schema migration.
 const parkedKey = (user, profile) => 'local-parked:' + JSON.stringify([user, profile])

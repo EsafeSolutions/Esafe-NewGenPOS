@@ -77,7 +77,8 @@ async function request(method, args = {}, options = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), Math.max(1, deadline - Date.now()))
   try {
-    res = await fetch(`/api/method/${method}`, {
+    const transport = options.onUploadProgress ? (url, init) => uploadRequest(url, init, options.onUploadProgress) : fetch
+    res = await transport(`/api/method/${method}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -129,6 +130,25 @@ async function request(method, args = {}, options = {}) {
     serverConnection.retryAt = 0
   }
   return data.message
+}
+
+// XHR exposes real byte progress; response/error/CSRF policy stays in request().
+function uploadRequest(url, init, progress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const abort = () => xhr.abort()
+    xhr.open(init.method, url); xhr.withCredentials = true
+    for (const [key, value] of Object.entries(init.headers)) xhr.setRequestHeader(key, value)
+    xhr.upload.onprogress = event => { if (event.lengthComputable) progress(Math.min(100, Math.round(event.loaded / event.total * 100))) }
+    xhr.upload.onload = () => progress(100)
+    xhr.onload = () => resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status,
+      headers: { get: key => xhr.getResponseHeader(key) }, json: async () => JSON.parse(xhr.responseText) })
+    xhr.onerror = () => reject(new Error('Upload failed'))
+    xhr.onabort = () => reject(new Error('Upload cancelled'))
+    xhr.onloadend = () => init.signal.removeEventListener('abort', abort)
+    if (init.signal.aborted) { reject(new Error('Upload cancelled')); return }
+    init.signal.addEventListener('abort', abort, { once: true }); xhr.send(init.body)
+  })
 }
 
 function extractMessage(data) {

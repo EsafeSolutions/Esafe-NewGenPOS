@@ -194,7 +194,7 @@ function stockClass(m) {
   cursor: pointer;
   text-decoration: underline dotted;
 }
-.pc-where:hover { color: var(--brand); }
+.pc-where:hover { color: var(--brand-dark); }
 .pc-caret { margin-inline-start: 2px; }
 .pc-wh {
   list-style: none;
@@ -210,7 +210,7 @@ function stockClass(m) {
   margin-inline-start: 6px;
   font-size: 10.5px;
   font-weight: 700;
-  color: var(--brand);
+  color: var(--brand-dark);
 }
 .price-check { width: 460px; max-width: 94vw; }
 .modal-header { display: flex; align-items: center; gap: 8px; }

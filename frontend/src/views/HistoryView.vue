@@ -585,12 +585,12 @@ watch(
 .tag.red { color: #b5231f; background: rgba(226, 48, 48, 0.14); }
 .tag.amber { color: #9a6a0a; background: rgba(245, 166, 35, 0.18); }
 .tag.blue { color: var(--brand-dark); background: rgba(19, 167, 149, 0.12); }
-.tag.purple { color: #2d5bb4; background: rgba(53, 104, 212, 0.14); }
+.tag.purple { color: var(--brand-dark); background: rgba(53, 104, 212, 0.14); }
 /* Dark mode: faint tints + dark text are unreadable, brighten both. */
 html[data-theme='dark'] .tag.red { color: #ff9b9b; background: rgba(226, 48, 48, 0.26); }
 html[data-theme='dark'] .tag.amber { color: #ffce85; background: rgba(245, 166, 35, 0.26); }
 html[data-theme='dark'] .tag.blue { color: #b5ebe4; background: rgba(19, 167, 149, 0.30); }
-html[data-theme='dark'] .tag.purple { color: #aac5f0; background: rgba(53, 104, 212, 0.34); }
+html[data-theme='dark'] .tag.purple { color: var(--brand-soft); background: rgba(53, 104, 212, 0.34); }
 .sale-right { flex: none; padding: 10px 18px 10px 0; text-align: right; }
 .sale-amount { font-weight: 700; }
 .sale-amount.neg { color: var(--red); }

@@ -11,6 +11,7 @@
 // waiting for the next change).
 
 import { newId } from './offline'
+import { theme } from './theme'
 import { shallowRef } from 'vue'
 import { money } from './format'
 import { normalizePresentation, loadPresentation, storePresentation, targetDisplay } from './displayContent'
@@ -103,7 +104,7 @@ function chan() {
 
 export function publishCart(snapshot) {
   try {
-    chan()?.postMessage({ kind: 'cart', snapshot: { ...snapshot, terminalId: displayTerminalId } })
+    chan()?.postMessage({ kind: 'cart', snapshot: { ...snapshot, theme:theme.value, terminalId: displayTerminalId } })
   } catch {
     /* channel unavailable, ignore */
   }

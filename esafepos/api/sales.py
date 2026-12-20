@@ -2558,6 +2558,15 @@ def get_receipt(invoice: str):
     cashier = frappe.db.get_value("User", doc.owner, "full_name") or doc.owner
     can_edit_customer = _can_edit_receipt_customer(doc)
     can_link_customer = can_edit_customer and _can_link_receipt_customer(doc)
+    # Reuse the existing customer e-invoice link for the printed receipt QR.
+    e_invoice_url = ""
+    if cint(doc.docstatus) == 1:
+        try:
+            from esafepos.digital_receipts import share_details
+            e_invoice_url = share_details(doc)["url"]
+        except Exception:
+            # Link setup must not turn a successfully posted sale into an error.
+            frappe.log_error(title="Receipt e-invoice link unavailable", message=frappe.get_traceback())
 
     return {
         "name": doc.name,
@@ -2567,6 +2576,7 @@ def get_receipt(invoice: str):
         "printing_defaults": print_defaults(
             frappe.get_cached_doc("POS Profile", doc.pos_profile) if doc.get("pos_profile") else {}),
         "receipt_settings": receipt_settings,
+        "e_invoice_url": e_invoice_url,
         "custom_fields": resolve_receipt_custom_fields(doc),
         "note": _get_custom(doc, ("esafepos_note",)) or "",
         "is_return": doc.is_return,

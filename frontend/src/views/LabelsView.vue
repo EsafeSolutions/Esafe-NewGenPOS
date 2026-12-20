@@ -15,7 +15,7 @@
     </section>
     <div class="work">
       <section class="card preview-panel">
-        <div class="preview-toolbar"><div class="segmented"><button :class="{active:previewMode==='label'}" @click="previewMode='label'">{{ t('Label') }}</button><button :class="{active:previewMode==='media'}" @click="previewMode='media'">{{ t(stock.kind==='sheet' ? 'Sheet' : 'Roll') }}</button></div><label class="zoom">{{ t('Zoom') }}<input v-model.number="zoom" type="range" min="50" max="250" step="10" /><span>{{ zoom }}%</span></label></div>
+        <div class="preview-toolbar"><div v-glide class="segmented"><button :class="{active:previewMode==='label'}" @click="previewMode='label'">{{ t('Label') }}</button><button :class="{active:previewMode==='media'}" @click="previewMode='media'">{{ t(stock.kind==='sheet' ? 'Sheet' : 'Roll') }}</button></div><label class="zoom">{{ t('Zoom') }}<VelocitySlider v-model="zoom" min="50" max="250" step="10" suffix="%" :label="t('Zoom')" /><span>{{ zoom }}%</span></label></div>
         <div class="preview-surface"><span class="caption">{{ stock.w }} × {{ stock.h }} mm / {{ stock.columns }} {{ t('across') }}</span>
           <div v-if="previewMode==='label'" class="label-canvas" :style="{width:`${stock.w*3.7795*zoom/100}px`}" @pointermove="dragMove" @pointerup="drag=null" @pointercancel="drag=null"><div class="art" v-html="sampleScene.svg"></div><template v-if="advanced && tab==='design'"><button v-for="el in visibleElements" :key="el.id" class="element-hit" :class="{selected:selectedId===el.id}" :aria-label="`${t('Edit')} ${el.id}`" :style="hitStyle(el)" @pointerdown="dragStart($event,el)" @click="selectedId=el.id"><span>{{ el.id }}</span></button></template></div>
           <div v-else class="art media-art" :style="{width:`${Math.min(1200,(previewJob.geometry.pageW || 58)*3.7795*zoom/100)}px`}" v-html="mediaSvg"></div><p v-if="!rows.length" class="hint sample-note">{{ t('Sample product. Add items to preview your actual labels.') }}</p>
@@ -73,6 +73,7 @@
 </template>
 
 <script setup>
+import VelocitySlider from '../components/VelocitySlider.vue'
 import { computed,onMounted,onBeforeUnmount,ref,watch,nextTick } from 'vue'
 import { call } from '../api'
 import { t } from '../i18n'

@@ -69,7 +69,7 @@
           </div>
           <div class="seg-field">
             <span class="seg-label">{{ t('Type') }}</span>
-            <div class="segmented">
+            <div v-glide class="segmented">
               <button
                 v-for="opt in PROMO_TYPES"
                 :key="opt"
@@ -479,7 +479,7 @@
           <div class="sec-title"><Icon name="gift" /> {{ t('Cashback amount') }}</div>
           <div class="seg-field">
             <span class="seg-label">{{ t('Give back') }}</span>
-            <div class="segmented">
+            <div v-glide class="segmented">
               <button
                 class="seg-btn"
                 :class="{ on: cashbackForm.amount_type === 'Percentage' }"
@@ -1032,21 +1032,21 @@
         <p class="sec-note">{{ t('Goods put aside for a customer who pays for them over time, and how the money they hand over is treated until the goods leave the shop.') }}</p>
         <div class="setting-list">
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_layaway" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_layaway" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Enable holds and deposits') }}</span>
               <span class="setting-desc">{{ t('Off: the till shows nothing about holds, no button and no screen. A shop that never puts goods aside for a customer does not need it.') }}</span>
             </span>
           </label>
           <label class="setting-row" v-if="generalForm.enable_layaway">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.layaway_reserve_stock" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.layaway_reserve_stock" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Reserve the goods on hold') }}</span>
               <span class="setting-desc">{{ t('Raises a Sales Order, so ERPNext shows the quantity as reserved and another till cannot sell the last one.') }}</span>
             </span>
           </label>
           <label class="setting-row" v-if="generalForm.enable_layaway">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.deposit_with_tax" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.deposit_with_tax" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Deposits are taxable when taken') }}</span>
               <span class="setting-desc">{{ t('Off (the default): the deposit carries no tax and the goods are taxed in full at hand-over. On: the deposit is taxed the moment it is taken, and that tax is deducted at hand-over instead of charged twice.') }}</span>
@@ -1075,7 +1075,7 @@
         <p class="sec-note">{{ t('A customer takes the goods now and pays later, all of it, or the rest after paying part.') }}</p>
         <div class="setting-list">
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.credit_sales_enabled" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.credit_sales_enabled" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Sell on account') }}</span>
               <span class="setting-desc">{{ t('Off (the default): the till shows nothing about it.') }}</span>
@@ -1184,7 +1184,7 @@
         <div class="sec-title"><Icon name="company" /> {{ t('Customer balances across companies') }}</div>
         <p class="sec-note">{{ t('Gift cards, cashback and store credit, on a site with more than one company. Shared: a customer spends their balance at any company of the group that keeps its books in the same currency, and each company\'s books are kept right by an Inter Company Journal Entry. Separate: a balance is spent only at the company that issued it.') }}</p>
         <p v-if="companies.length < 2" class="muted small">{{ t('This site has one company, so this applies once a second company has outlets.') }}</p>
-        <div class="segmented" style="margin: 6px 0 10px">
+        <div v-glide class="segmented" style="margin: 6px 0 10px">
           <button
             v-for="opt in BALANCE_MODES"
             :key="opt"
@@ -1306,14 +1306,14 @@
         <p class="sec-note">{{ t('Sell to customers who pay in another currency. A customer whose Billing Currency in ERPNext is another currency buys in it, and a walk-in can be switched to it at the till. Prices, offers and discounts stay in the outlet currency and are converted at the rate of the shift.') }}</p>
         <div class="setting-list">
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_multi_currency" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_multi_currency" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Sell in other currencies') }}</span>
               <span class="setting-desc">{{ t('Off: a customer billed in another currency is refused at the till, with the reason.') }}</span>
             </span>
           </label>
           <label v-if="generalForm.enable_multi_currency" class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.auto_rates_enabled" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.auto_rates_enabled" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Update exchange rates automatically') }}</span>
               <span class="setting-desc">{{ t('Once a day, from ExchangeRate-API (free), for the currencies set to Automatic below. The others keep the rate you set. A rate you type for today always wins.') }}</span>
@@ -1415,11 +1415,11 @@
             </select>
             <span class="setting-desc">{{ t('Per cashier lets several people share one counter, each with their own drawer and Z-report. On ERPNext 16 a register (POS Profile) sells with only one open shift, so there each cashier needs their own register. Registers that sell from the same warehouse are still one outlet.') }}</span>
           </label>
-          <label class="setting-row"><input type="checkbox" class="setting-toggle" :checked="generalForm.shift_scope === 'Per outlet'" @change="generalForm.shift_scope = $event.target.checked ? 'Per outlet' : 'Per cashier'" /><span class="setting-text"><span class="setting-title">{{ t('Allow different users to use the same shift') }}</span><span class="setting-desc">{{ t('Users assigned to the same register share its open shift and drawer. Each sale keeps the user who made it. Close existing shifts before changing this mode.') }}</span></span></label>
-          <label class="setting-row"><input type="checkbox" class="setting-toggle" v-model="generalForm.shift_multiple_computers" :true-value="1" :false-value="0" /><span class="setting-text"><span class="setting-title">{{ t('Use the same shift on multiple computers') }}</span><span class="setting-desc">{{ t('On: the same user can use their open shift on both computers. With shared-user mode, different users can also sell into that shift. Select the same register on every computer. Off: the shift is bound to one POS browser, and a manager can move it from Register.') }}</span></span></label>
-          <label class="setting-row"><input type="checkbox" class="setting-toggle" v-model="generalForm.shared_shift_management" :true-value="1" :false-value="0" :disabled="generalForm.shift_scope !== 'Per outlet'" /><span class="setting-text"><span class="setting-title">{{ t('Shared users may manage cash and close the shift') }}</span><span class="setting-desc">{{ t('Off: the opener or a manager manages the drawer. On: other assigned users can also manage it when their own cash and closing permissions allow. Sharing a shift never grants extra action permissions.') }}</span></span></label>
+          <label class="setting-row"><input type="checkbox" role="switch" class="setting-toggle squash-switch" :checked="generalForm.shift_scope === 'Per outlet'" @change="generalForm.shift_scope = $event.target.checked ? 'Per outlet' : 'Per cashier'" /><span class="setting-text"><span class="setting-title">{{ t('Allow different users to use the same shift') }}</span><span class="setting-desc">{{ t('Users assigned to the same register share its open shift and drawer. Each sale keeps the user who made it. Close existing shifts before changing this mode.') }}</span></span></label>
+          <label class="setting-row"><input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.shift_multiple_computers" :true-value="1" :false-value="0" /><span class="setting-text"><span class="setting-title">{{ t('Use the same shift on multiple computers') }}</span><span class="setting-desc">{{ t('On: the same user can use their open shift on both computers. With shared-user mode, different users can also sell into that shift. Select the same register on every computer. Off: the shift is bound to one POS browser, and a manager can move it from Register.') }}</span></span></label>
+          <label class="setting-row"><input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.shared_shift_management" :true-value="1" :false-value="0" :disabled="generalForm.shift_scope !== 'Per outlet'" /><span class="setting-text"><span class="setting-title">{{ t('Shared users may manage cash and close the shift') }}</span><span class="setting-desc">{{ t('Off: the opener or a manager manages the drawer. On: other assigned users can also manage it when their own cash and closing permissions allow. Sharing a shift never grants extra action permissions.') }}</span></span></label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.one_shift_per_user" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.one_shift_per_user" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('One open shift per person') }}</span>
               <span class="setting-desc">{{ t('On: nobody opens a new shift while they still have one open at another outlet, they close it first. Off (the default): a person may hold shifts at several outlets at once, and the till only reminds them.') }}</span>
@@ -1428,7 +1428,7 @@
           <!-- Only ERPNext 16 and later take sales on a shift opened the same
                day alone (register.roll_day). -->
           <label v-if="settingsInfo.same_day_shifts" class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.carry_shift_past_midnight" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.carry_shift_past_midnight" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Keep a shift open past midnight') }}</span>
               <span class="setting-desc">{{ t('ERPNext 16 takes sales only on a shift opened the same day. On (the default): at the first sale after midnight EsafePOS closes the day in ERPNext and opens the next one by itself, and the shift carries on and is counted once, at its own close. Off: a shift from an earlier day has to be closed before it can sell again.') }}</span>
@@ -1436,21 +1436,21 @@
           </label>
           <!-- esafepos.accounting_periods (0.58.1) -->
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.warn_locked_periods" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.warn_locked_periods" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Warn about locked accounting periods') }}</span>
               <span class="setting-desc">{{ t('When an ERPNext accounting period locks sales invoices, say so as a shift opens, and explain a close it stops. The system check lists such periods either way.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.variance_alert_enabled" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.variance_alert_enabled" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Email an alert on a large closing variance') }}</span>
               <span class="setting-desc">{{ t('Records and notifies, it never blocks the close.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.overdue_alert_enabled" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.overdue_alert_enabled" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Email an alert when a shift is left open') }}</span>
               <span class="setting-desc">{{ t('A till is never closed automatically, a close without a real cash count is worthless.') }}</span>
@@ -1508,42 +1508,42 @@
             <button class="btn btn-outline add-row" @click="generalForm.variance_reasons.push('')">{{ t('+ Add reason') }}</button>
           </div>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.offline_stock_only" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.offline_stock_only" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Cache only in-stock items for offline use') }}</span>
               <span class="setting-desc">{{ t('Smaller, faster cache, refresh the catalog after changing.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.offline_returns" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.offline_returns" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Returns without a connection') }}</span>
               <span class="setting-desc">{{ t('On (the default): without a connection, a sale this device made in the same shift can be taken back, refunded in cash or the way the customer paid, never to store credit, a gift card or cashback. The till works out the refund as ERPNext will, and the server checks it again when the connection is back.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.background_upload" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.background_upload" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Send queued sales in the background') }}</span>
               <span class="setting-desc">{{ t('On (the default): sales and returns made without a connection are sent as soon as the network is back, even with the till closed, where the browser allows it (Chrome, Edge, Android). The till still sends them itself whenever it is open.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.warn_unprotected_storage" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.warn_unprotected_storage" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Warn when offline sales are not protected') }}</span>
               <span class="setting-desc">{{ t('On (the default): the till shows a warning when the browser has not agreed to keep its offline data for good, which it may otherwise clear when space runs low, and asks the browser again on a tap.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.show_out_of_stock" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.show_out_of_stock" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Show out-of-stock items in the grid') }}</span>
               <span class="setting-desc">{{ t('Off = the sell grid shows only products with stock (services always show).') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.serial_scan_only" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.serial_scan_only" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Require scanning for serial numbers') }}</span>
               <span class="setting-desc">{{ t('Serial numbers must be scanned with a barcode scanner, manual typing is blocked. Turn off if no scanner is available.') }}</span>
@@ -1590,28 +1590,28 @@
         </div></section>
         <div class="setting-list">
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_order_discount" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_order_discount" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Order-level (whole-cart) discount') }}</span>
               <span class="setting-desc">{{ t('Adds one discount field on the cart, spread across every line. Still subject to the discount limit and edit-price role.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_price_checker" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_price_checker" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Price / stock checker') }}</span>
               <span class="setting-desc">{{ t('Adds a Price check button on the sell screen to look up an item\'s price and stock without selling it.') }}</span>
             </span>
           </label>
           <label class="setting-row" data-tour="settings-labels">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_labels" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_labels" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Barcode and price labels') }}</span>
               <span class="setting-desc">{{ t('Printing → Labels prints barcode and price labels from items, scans, stock documents or changed prices. Permissions → Print labels controls access. Receipt and printer setup remain available in Printing to whoever may edit Settings.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_scale_barcodes" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_scale_barcodes" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Weight-embedded scale barcodes') }}</span>
               <span class="setting-desc">{{ t('Read variable-weight barcodes from electronic scales (e.g. EAN-13 starting with 20–29 or 02) and automatically set item quantity to the scanned weight.') }}</span>
@@ -1647,91 +1647,91 @@
             <span class="setting-desc">{{ t('Salespeople are ERPNext\'s Sales Persons. The salesperson is saved on the invoice with ERPNext\'s commission rate, and the Salespeople page shows sales, returns and commission per person. Required is checked on the server too.') }}</span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_insights" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_insights" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Insights page') }}</span>
               <span class="setting-desc">{{ t('A statistics page for managers. With EsafePOS Reports installed it shows a full sales dashboard with filters.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.reports_in_insights" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.reports_in_insights" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Sales reports in Insights') }}</span>
               <span class="setting-desc">{{ t('Sales, products, profit, customers, outlets and cashiers, as tabs of Insights. Managers see them, and whoever you name under Permissions for See sales reports, See profit or See cashier performance.') }}</span>
             </span>
           </label>
           <label class="setting-row" data-tour="settings-reports-only">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.reports_without_till" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.reports_without_till" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Reports for management without a till') }}</span>
               <span class="setting-desc">{{ t('Give a user the EsafePOS Reports role in ERPNext and EsafePOS opens on these reports alone, for every outlet of their companies, with no POS Profile, shift or sales. Add the EsafePOS Cashier role as well to let them sell too.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_cashback" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_cashback" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Cashback') }}</span>
               <span class="setting-desc">{{ t('Customers earn cashback on qualifying sales (set the rules in the Cashback tab) and spend it as a payment method later.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_xreport" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_xreport" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('X-report (mid-shift read)') }}</span>
               <span class="setting-desc">{{ t('Adds an X-report button on the register screen, a read-only drawer snapshot that does NOT close the shift.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_service_charge" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_service_charge" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Service charge / tip') }}</span>
               <span class="setting-desc">{{ t('Adds a flat-percent charge to every sale, posted to the income account you choose below.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_quick_keys" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_quick_keys" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Quick keys / favourites') }}</span>
               <span class="setting-desc">{{ t('Show a Favourites grid of one-tap items on the sell screen.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_email_receipt" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_email_receipt" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Email receipt') }}</span>
               <span class="setting-desc">{{ t('Show an Email receipt button so a copy can be sent to the customer\'s email.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_customer_display" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_customer_display" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Customer-facing display') }}</span>
               <span class="setting-desc">{{ t('Shows the cart, savings, payment and receipt on a second screen.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_walk_in_codes" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_walk_in_codes" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Automatic walk-in customer codes') }}</span>
               <span class="setting-desc">{{ t('Finish sales without entering customer details. POS uses the outlet’s default customer or ESAFE POS Walk-in and adds a receipt code. Add contact details later from Sales History.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_receipt_customer_link" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_receipt_customer_link" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Add customers to walk-in receipts') }}</span>
               <span class="setting-desc">{{ t('Link submitted walk-in sales to customer accounts from the receipt. Linked sales appear in the customer’s POS transactions.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_till_lock" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_till_lock" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Lock screen (PIN to unlock)') }}</span>
               <span class="setting-desc">{{ t('Lock the till behind a PIN. A manager always unlocks, others use a manager/approver PIN, so set a Master passcode or approver PIN below first.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_audit_log" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_audit_log" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Audit log') }}</span>
               <span class="setting-desc">{{ t('Record sensitive actions to the audit log (viewable in the Audit Log tab).') }}</span>
@@ -1789,7 +1789,7 @@
         <p class="sec-note">{{ t('The EsafePOS Stock phone app counts stock, alone or with several phones at once, and makes stock entries and purchase receipts. It saves them as the person on the phone, so their ERPNext permissions apply. Who may use it is set under Permissions, Use the stock app.') }}</p>
         <div class="setting-list">
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.enable_stock_app" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.enable_stock_app" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('EsafePOS Stock app') }}</span>
               <span class="setting-desc">{{ t('Off: the app is refused on this site.') }}</span>
@@ -1805,7 +1805,7 @@
           </div>
           <template v-if="generalForm.enable_stock_app">
             <label v-for="row in stockAppRows" :key="row.field" class="setting-row">
-              <input type="checkbox" class="setting-toggle" v-model="generalForm[row.field]" :true-value="1" :false-value="0" />
+              <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm[row.field]" :true-value="1" :false-value="0" />
               <span class="setting-text">
                 <span class="setting-title">{{ row.title }}</span>
                 <span class="setting-desc">{{ row.desc }}</span>
@@ -1847,21 +1847,21 @@
         <p class="sec-note">{{ t('Help on every screen of the till, in the language each person picks. It only shows and explains: nothing is sold or changed.') }}</p>
         <div class="setting-list">
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.help_in_till" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.help_in_till" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Help in the till') }}</span>
               <span class="setting-desc">{{ t('A ? button on every screen opens that screen\'s help, with short tours over the real buttons.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.help_offer_tour" :true-value="1" :false-value="0" :disabled="!generalForm.help_in_till" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.help_offer_tour" :true-value="1" :false-value="0" :disabled="!generalForm.help_in_till" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Offer the tour to new staff') }}</span>
               <span class="setting-desc">{{ t('Someone who has not seen the help yet is offered a one-minute tour the first time they open the till.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.help_whats_new" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.help_whats_new" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Show what is new after an update') }}</span>
               <span class="setting-desc">{{ t('After an update, each person sees once what is new for them, with a Show me where a tour exists.') }}</span>
@@ -1998,14 +1998,14 @@
         <p class="sec-note">{{ t('How the money goes back to the customer.') }}</p>
         <div class="setting-list">
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.restrict_refund_to_paid_mode" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.restrict_refund_to_paid_mode" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Restrict refunds to the original payment method') }}</span>
               <span class="setting-desc">{{ t('A sale can only be refunded to a method the customer actually paid with. Add exceptions below.') }}</span>
             </span>
           </label>
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.allow_store_credit_refund" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.allow_store_credit_refund" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Allow refunding to Store Credit') }}</span>
               <span class="setting-desc">{{ t('Off = money back only. Credit the customer actually spent on that sale can always go back to credit.') }}</span>
@@ -2044,7 +2044,7 @@
         <p class="sec-note">{{ t('How long a customer has to bring something back, and the reasons the cashier picks from.') }}</p>
         <div class="setting-list">
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.restrict_returns_to_window" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.restrict_returns_to_window" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('Limit regular returns to a time window') }}</span>
               <span class="setting-desc">{{ t('Block returns after the window below. Past it, the cashier sends a return-approval request (approved by the Approver Role set under Discount approval).') }}</span>
@@ -2125,14 +2125,14 @@
           </div>
           <div class="setting-list">
             <label class="setting-row">
-              <input type="checkbox" class="setting-toggle" v-model="restrictionForm.allow_with_approval" :true-value="1" :false-value="0" />
+              <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="restrictionForm.allow_with_approval" :true-value="1" :false-value="0" />
               <span class="setting-text">
                 <span class="setting-title">{{ t('An approved request can still return it') }}</span>
                 <span class="setting-desc">{{ t('On: the cashier sends a return approval request and the approver decides. Off: nobody can return it.') }}</span>
               </span>
             </label>
             <label class="setting-row">
-              <input type="checkbox" class="setting-toggle" v-model="restrictionForm.enabled" :true-value="1" :false-value="0" />
+              <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="restrictionForm.enabled" :true-value="1" :false-value="0" />
               <span class="setting-text">
                 <span class="setting-title">{{ t('Rule is on') }}</span>
               </span>
@@ -2232,7 +2232,7 @@
         <p class="sec-note">{{ t('Money taken out of the drawer during a shift.') }}</p>
         <div class="setting-list">
           <label class="setting-row">
-            <input type="checkbox" class="setting-toggle" v-model="generalForm.cash_out_reason_required" :true-value="1" :false-value="0" />
+            <input type="checkbox" role="switch" class="setting-toggle squash-switch" v-model="generalForm.cash_out_reason_required" :true-value="1" :false-value="0" />
             <span class="setting-text">
               <span class="setting-title">{{ t('A reason for every cash out') }}</span>
               <span class="setting-desc">{{ t('On (the default): the cashier writes why the money is taken out. It is kept with the shift and in the audit log.') }}</span>

@@ -2,16 +2,19 @@
   <div ref="root" class="customer-display-menu">
     <button v-if="!inline" ref="trigger" :disabled="disabled" type="button" class="btn btn-icon display-menu-trigger" :class="{ 'with-shortcut': shortcut }" :title="t('Customer display')" :aria-label="t('Display')" :aria-keyshortcuts="shortcut" :aria-expanded="open" :aria-controls="menuId" @click="toggle()" @keydown="triggerKey"><Icon name="monitor" :size="18" /><kbd v-if="shortcut">{{ shortcut }}</kbd></button>
     <Teleport :to="host" :disabled="inline">
+<OriginTransition :anchor="trigger" :disabled="inline">
       <div v-if="inline || open" :id="menuId" ref="menu" class="display-icon-menu" :class="{ inline }" role="toolbar" :aria-label="t('Customer display quick switches')" :style="inline ? undefined : placement" @keydown="menuKey">
         <button v-for="(mode, index) in modes" :key="mode.value" type="button" class="btn-icon" :disabled="disabled" :aria-label="t(mode.label)" :title="t(mode.label)" :aria-pressed="active === mode.value" :tabindex="focused === index ? 0 : -1" @focus="focused = index" @click="choose(mode.value)"><Icon :name="mode.icon" :size="20" /></button>
         <button type="button" class="btn-icon" :disabled="disabled" :aria-label="t('Preview')" :title="t('Preview')" :aria-pressed="displayPreviewOpen" :tabindex="focused === 6 ? 0 : -1" @focus="focused = 6" @click="togglePreview"><Icon name="eye" :size="20" /></button>
         <button type="button" class="btn-icon" :aria-label="t('Open second display')" :title="t('Open second display')" :disabled="opening || disabled" :tabindex="focused === 7 ? 0 : -1" @focus="focused = 7" @click="project"><Icon name="monitor" :size="20" /></button>
         <button type="button" class="btn-icon" :disabled="disabled" :aria-label="t('Customer display settings')" :title="t('Customer display settings')" :tabindex="focused === 8 ? 0 : -1" @focus="focused = 8" @click="settings"><Icon name="settings" :size="20" /></button>
       </div>
+      </OriginTransition>
     </Teleport>
   </div>
 </template>
 <script setup>
+import OriginTransition from './OriginTransition.vue'
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { t } from '../i18n'
 import { DISPLAY_MODES } from '../displayContent'

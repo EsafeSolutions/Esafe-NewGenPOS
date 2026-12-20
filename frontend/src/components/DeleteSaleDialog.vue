@@ -13,7 +13,7 @@
           <b>{{ t('This sale cannot be deleted here') }}</b>
           <p>{{ check.blocker }}</p>
         </div>
-        <form v-if="check?.eligible" id="delete-sale-form" @submit.prevent="remove">
+        <form v-if="check?.eligible" id="delete-sale-form" @submit.prevent>
           <p>{{ t('ERPNext will cancel this invoice and reverse its native stock and accounting effects before removing the invoice and its lines.') }}</p>
           <div class="delete-impact">
             <b>{{ money(check.amount, check.currency) }}</b>
@@ -37,9 +37,7 @@
       <div class="modal-footer">
         <button class="btn btn-outline" :disabled="deleting" @click="close">{{ t('Back to receipt') }}</button>
         <button v-if="error || check && !check.eligible" class="btn btn-outline" :disabled="loading || deleting || session.offline" @click="load">{{ t('Check again') }}</button>
-        <button v-if="check?.eligible" class="btn btn-danger" type="submit" form="delete-sale-form" :disabled="!ready || deleting || session.offline">
-          {{ deleting ? t('Deleting…') : t('Permanently delete sale') }}
-        </button>
+        <HoldConfirm v-if="check?.eligible" :label="deleting ? t('Deleting…') : t('Hold to delete sale')" :disabled="!ready || deleting || session.offline" @confirm="remove" />
       </div>
     </section>
   </div>
@@ -49,6 +47,7 @@
 import ProcessingProgress from '../components/ProcessingProgress.vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import Icon from './Icon.vue'
+import HoldConfirm from './HoldConfirm.vue'
 import { call, OfflineError } from '../api'
 import { useSessionStore } from '../stores/session'
 import { forgetShiftSale } from '../offline'

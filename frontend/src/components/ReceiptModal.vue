@@ -1,19 +1,11 @@
-<!-- Copyright (c) 2026 Esafe (PVT) LTD
-     SPDX-License-Identifier: AGPL-3.0-only
-     "EsafePOS" is a trademark of Esafe (PVT) LTD. See TRADEMARKS.md. -->
+<!-- Receipt workspace keeps the unscaled print source separate from its fitted preview. -->
 <template>
   <div v-if="!deleteSaleOpen && !greetingOpen" class="modal-backdrop" @click.self="dismissReceipt">
-    <div class="modal" style="width: 440px">
-      <div class="modal-header">
-        {{
-          receipt.is_return
-            ? t('Refund complete')
-            : t('Sale complete')
-        }}
-        <button v-if="!canThankCustomer" class="btn-ghost" :aria-label="t('Close receipt')" @click="dismissReceipt"><Icon name="close" /></button>
-      </div>
-      <div class="modal-body">
-        <div v-if="session.permissions.settings && receipt.offline && receipt.is_return" class="offline-banner">
+    <div class="modal receipt-workspace" role="dialog" aria-modal="true" aria-labelledby="receipt-workspace-title">
+      <header class="modal-header"><div><strong id="receipt-workspace-title">{{ t(receipt.is_return ? 'Refund complete' : 'Sale complete') }}</strong><small>{{ receipt.name }}</small></div><button v-if="!canThankCustomer" class="btn-ghost" :aria-label="t('Close receipt')" @click="dismissReceipt"><Icon name="close" /></button></header>
+      <div class="receipt-workspace-body">
+        <section class="receipt-pane" :aria-label="t('Receipt preview')">
+          <div class="receipt-notices">        <div v-if="session.permissions.settings && receipt.offline && receipt.is_return" class="offline-banner">
           {{ t('Refund {amount} to the customer. This refund is saved on the till and will sync automatically.', { amount: money(Math.abs(receipt.grand_total), receipt.currency) }) }}
         </div>
         <div v-else-if="session.permissions.settings && receipt.offline" class="offline-banner">
@@ -45,21 +37,36 @@
         <div v-if="otherCompany && !receipt.is_return" class="company-note">
           {{ t('Sold by {company}. It can be returned or exchanged at one of its outlets.', { company: receipt.company }) }}
         </div>
-        <div v-if="shareOpen" class="receipt-message-panel">
-          <button type="button" class="btn-ghost" :aria-label="t('Close message')" @click="shareOpen = false">{{ t('Close message') }}</button>
-          <CustomerMessageComposer :invoice="receipt.name" :customer="profileCustomer" :mobile-number="receipt.customer_phone"
-            :focus-on-load="whatsappShare"
-            :image-source="() => receiptView?.$el" />
-        </div>
-        <form v-if="customerEditorOpen" class="share-card" @submit.prevent="saveCustomerDetails">
+</div>
+          <div class="receipt-printer" :class="{ 'printer-active': printAnimating }"><span class="printer-slot"/><span class="printer-light"/>{{ t(printAnimating ? 'Printing receipt…' : 'Receipt ready') }}</div>
+          <div ref="previewCanvas" class="receipt-canvas" :class="{ 'paper-feeding': printAnimating }">
+            <div ref="previewPaper" class="receipt-paper" :style="{transform:'translateX(-50%) scale('+previewScale+')'}"><ReceiptView :receipt="displayReceiptData" /></div>
+          </div>
+          <div class="receipt-print-actions">        <button v-if="!isReprint || mayReprint" class="btn btn-primary receipt-progress-button" :class="{working:printAnimating}" data-tour="receipt-print" :disabled="printing" @click="print()">
+          <Icon name="download" /><span>{{ t(printing ? 'Sending receipt…' : 'Print receipt') }}</span>
+        </button>
+        <button v-if="useSilent && (!isReprint || mayReprint)" class="btn btn-outline" :disabled="printing" @click="print(true)">{{ t('Browser print') }}</button>
+        <button v-if="useSilent && printManager.state.connection!=='connected'" class="btn btn-outline" :disabled="printing" @click="connectManager">{{ t('Connect Esafe Print Manager') }}</button>
+        <span v-if="isReprint && !mayReprint" class="muted small reprint-note">{{ t('Printing it again is kept to whoever may reprint a receipt.') }}</span>
+</div>
+          <p class="print-live-status" role="status">{{ printStatus }}</p>
+        </section>
+        <aside class="receipt-tools">
+          <div class="receipt-tabs" role="tablist" :aria-label="t('Receipt actions')">
+            <button v-for="tab in receiptTabs" :id="'receipt-tab-'+tab.key" :key="tab.key" type="button" role="tab" :aria-selected="receiptTab===tab.key" :aria-controls="'receipt-panel-'+tab.key" :tabindex="receiptTab===tab.key ? 0 : -1" :class="{on:receiptTab===tab.key, 'whatsapp-tab':tab.key==='whatsapp'}" @click="selectReceiptTab(tab.key)" @keydown="tabKey($event,tab.key)"><Icon :name="tab.icon" />{{ t(tab.label) }}</button>
+          </div>
+          <section v-for="tab in receiptTabs" :id="'receipt-panel-'+tab.key" :key="tab.key" v-show="receiptTab===tab.key" role="tabpanel" :aria-labelledby="'receipt-tab-'+tab.key" class="receipt-tab-panel">
+            <template v-if="tab.key==='whatsapp'"><CustomerMessageComposer v-if="receiptTab==='whatsapp' && canShareReceipt" desktop :invoice="receipt.name" :customer="profileCustomer" :mobile-number="receipt.customer_phone" :image-source="() => receiptView?.$el"/><p v-if="!canShareReceipt" class="muted">{{ t('Sync this receipt before sharing an e-invoice.') }}</p></template>
+            <template v-if="tab.key==='share'"><CustomerMessageComposer v-if="receiptTab==='share' && canShareReceipt" :invoice="receipt.name" :customer="profileCustomer" :mobile-number="receipt.customer_phone" :image-source="() => receiptView?.$el"/><p v-if="!canShareReceipt" class="muted">{{ t('Sync this receipt before sharing an e-invoice.') }}</p></template>
+            <template v-if="tab.key==='customer'">        <form v-if="customerEditorOpen" class="share-card" @submit.prevent="saveCustomerDetails">
           <label class="share-mobile">
             <span>{{ t('Contact number') }}</span>
-            <input ref="customerPhoneInput" v-model.trim="customerPhone" type="tel" inputmode="tel"
+            <input :ref="setPhoneInput" v-model.trim="customerPhone" type="tel" inputmode="tel"
               autocomplete="tel" maxlength="32" required :disabled="customerSaving" />
           </label>
           <label v-if="customerNameOpen" class="share-mobile">
             <span>{{ t('Customer name (optional)') }}</span>
-            <input ref="customerNameInput" v-model.trim="customerName" autocomplete="name"
+            <input :ref="setNameInput" v-model.trim="customerName" autocomplete="name"
               maxlength="140" :disabled="customerSaving" />
           </label>
           <div class="share-help muted small">{{ t('Leave the name blank to use the contact number on this invoice.') }}</div>
@@ -70,10 +77,17 @@
             <button class="btn btn-primary" :disabled="customerSaving">{{ t('Save details') }}</button>
           </div>
         </form>
-        <ReceiptView ref="receiptView" :receipt="receipt" printable />
-      </div>
-      <div class="modal-footer">
-        <button v-if="!receipt.offline && !receipt.is_return && session.permissions.warranties" class="btn btn-outline" @click="router.push({path:'/warranties',query:{invoice:receipt.name}}); emit('close')"><Icon name="shield" />{{ t('Warranty service') }}</button>
+<div class="receipt-customer-actions">        <button v-if="(receipt.can_edit_customer_details ?? receipt.can_edit_walk_in) && !session.offline && !receipt.offline"
+          class="btn btn-outline" :aria-expanded="customerEditorOpen" @click="openCustomerDetails">
+          {{ t('Change customer name') }}
+        </button>
+        <button v-if="receipt.can_link_customer && !session.offline && !receipt.offline"
+          class="btn btn-outline" @click="linkCustomerOpen = true">
+          {{ t('Add customer to invoice') }}
+        </button>
+        <button v-if="profileCustomer && session.permissions.customers && !receipt.offline" type="button" class="btn btn-outline" @click="openCustomerProfile">{{ t('Customer profile') }}</button>
+</div></template>
+            <div v-if="tab.key==='tools'" class="receipt-other-actions">        <button v-if="!receipt.offline && !receipt.is_return && session.permissions.warranties" class="btn btn-outline" @click="router.push({path:'/warranties',query:{invoice:receipt.name}}); emit('close')"><Icon name="shield" />{{ t('Warranty service') }}</button>
         <button
           v-if="!receipt.is_return && !receipt.offline && canRefund && !otherCompany"
           class="btn btn-outline refund-btn"
@@ -109,40 +123,23 @@
         >
           {{ t('Email receipt') }}
         </button>
-        <button v-if="(receipt.can_edit_customer_details ?? receipt.can_edit_walk_in) && !session.offline && !receipt.offline"
-          class="btn btn-outline" :aria-expanded="customerEditorOpen" @click="openCustomerDetails">
-          {{ t('Change customer name') }}
-        </button>
-        <button v-if="receipt.can_link_customer && !session.offline && !receipt.offline"
-          class="btn btn-outline" @click="linkCustomerOpen = true">
-          {{ t('Add customer to invoice') }}
-        </button>
-        <button v-if="profileCustomer && session.permissions.customers && !receipt.offline" type="button" class="btn btn-outline" @click="openCustomerProfile">{{ t('Customer profile') }}</button>
-        <button v-if="!receipt.offline" class="btn btn-outline" @click="toggleShare">
-          <Icon name="globe" /> {{ t('Send e-invoice') }}
-        </button>
-        <button v-if="!receipt.offline" type="button" class="btn btn-outline receipt-whatsapp" :disabled="session.offline"
-          :aria-expanded="shareOpen" :title="t(session.offline ? 'Reconnect to share this receipt' : 'Share receipt via WhatsApp')" @click="openWhatsAppShare">
-          <Icon name="whatsapp" :size="19" /> {{ t('WhatsApp') }}
-        </button>
-        <button v-if="!isReprint || mayReprint" class="btn btn-outline" data-tour="receipt-print" :disabled="printing" @click="print()">
-          {{ t('Print receipt') }}
-        </button>
-        <button v-if="useSilent && (!isReprint || mayReprint)" class="btn btn-outline" :disabled="printing" @click="print(true)">{{ t('Browser print') }}</button>
-        <button v-if="useSilent && printManager.state.connection!=='connected'" class="btn btn-outline" :disabled="printing" @click="connectManager">{{ t('Connect Esafe Print Manager') }}</button>
-        <span v-if="isReprint && !mayReprint" class="muted small reprint-note">{{ t('Printing it again is kept to whoever may reprint a receipt.') }}</span>
         <CashDrawerButton />
         <button v-if="allowPermanentDelete && isReprint && session.permissions.is_manager && session.permissions.can_delete_sales !== false && !receipt.offline"
           class="btn btn-outline" :disabled="session.offline || printing" @click="deleteSaleOpen = true">
           {{ t('Delete sale…') }}
         </button>
-        <button ref="finishButton" class="btn btn-primary" data-sales-finish aria-keyshortcuts="F10" :data-pos-sound="canThankCustomer ? 'off' : undefined" @click="finishReceipt">
+</div>
+          </section>
+        </aside>
+      </div>
+      <footer class="modal-footer receipt-finish"><button ref="finishButton" class="btn btn-primary" data-sales-finish aria-keyshortcuts="F10" :data-pos-sound="canThankCustomer ? 'off' : undefined" @click="finishReceipt">
           {{ canThankCustomer ? Number(receipt.change_amount) > 0 ? t('Change handed over') : t('Thank customer') : receipt.is_return ? t('Done') : t('New Sale') }}
           <kbd class="key-hint" aria-hidden="true">F10</kbd>
-        </button>
-      </div>
+        </button></footer>
+
     </div>
   </div>
+  <Teleport to="body">      <div v-if="!deleteSaleOpen && !greetingOpen" class="receipt-print-source" aria-hidden="true" :style="{width:receiptPaperWidth+'mm'}"><ReceiptView ref="receiptView" :receipt="displayReceiptData" printable /></div></Teleport>
   <SaleThankYou v-if="greetingOpen" :receipt="receipt" @close="$emit('close')" />
   <CustomerModal v-if="linkCustomerOpen" :invoice-receipt="receipt"
     @close="linkCustomerOpen = false" @linked="onCustomerLinked" />
@@ -161,7 +158,7 @@ import DeleteSaleDialog from './DeleteSaleDialog.vue'
 import SaleThankYou from './SaleThankYou.vue'
 import { playSaleGreeting } from '../posSounds'
 import { displayReceipt } from '../customerDisplay'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { call, OfflineError } from '../api'
 import { useSessionStore } from '../stores/session'
 import { money } from '../format'
@@ -169,6 +166,7 @@ import { t } from '../i18n'
 import { printReceipt } from '../receiptPrint'
 import { receiptLayoutFor } from '../receiptLayout.js'
 import { nativeReceipt, printManager, printStatusMessage, silentPrinting, cashDrawer } from '../printing/index.js'
+import { automaticReceiptEnabled } from '../printing/autoReceipt.js'
 
 const props = defineProps({
   showOpenInHistory: { type: Boolean, default: false },
@@ -184,6 +182,53 @@ const props = defineProps({
 const emit = defineEmits(['close', 'refund', 'exchange', 'open-in-history', 'updated', 'deleted'])
 
 const session = useSessionStore()
+const canShareReceipt = computed(() => !props.receipt.offline && !session.offline && navigator.onLine !== false)
+const receiptTab = ref(canShareReceipt.value ? 'whatsapp' : 'tools')
+const receiptTabs = [
+  {key:'whatsapp',label:'WhatsApp',icon:'whatsapp'},
+  {key:'share',label:'Send e-invoice',icon:'globe'},
+  {key:'customer',label:'Customer',icon:'person'},
+  {key:'tools',label:'More',icon:'settings'},
+]
+function selectReceiptTab(key) { receiptTab.value = key }
+function tabKey(event, key) {
+  const index = receiptTabs.findIndex(tab => tab.key === key)
+  const next = event.key === 'ArrowRight' ? (index+1)%4 : event.key === 'ArrowLeft' ? (index+3)%4 : event.key === 'Home' ? 0 : event.key === 'End' ? 3 : -1
+  if (next < 0) return
+  event.preventDefault(); receiptTab.value = receiptTabs[next].key
+  document.getElementById('receipt-tab-'+receiptTab.value)?.focus()
+}
+const shareUrl = ref(props.receipt.e_invoice_url || '')
+const displayReceiptData = computed(() => ({...props.receipt,e_invoice_url:shareUrl.value || props.receipt.e_invoice_url || ''}))
+let shareGeneration = 0
+watch(() => [props.receipt.name, props.receipt.e_invoice_url, props.receipt.offline], async () => {
+  const generation = ++shareGeneration
+  shareUrl.value = props.receipt.e_invoice_url || ''
+  if (shareUrl.value || !canShareReceipt.value) return
+  try {
+    const details = await call('esafepos.api.sales.receipt_share_link', {invoice:props.receipt.name}, {timeout:2500})
+    if (generation === shareGeneration) shareUrl.value = details.url || ''
+  } catch { /* Keep the receipt available when link preparation is offline. */ }
+}, {immediate:true})
+const receiptPaperWidth = computed(() => Number.parseFloat(props.receipt.receipt_settings?.receipt_paper_width) || 80)
+const previewCanvas = ref(null), previewPaper = ref(null), previewScale = ref(1)
+let previewObserver
+function fitPreview() {
+  const canvas = previewCanvas.value, paper = previewPaper.value
+  if (!canvas || !paper) return
+  previewScale.value = Math.min(1, (canvas.clientWidth-24)/paper.offsetWidth, (canvas.clientHeight-16)/paper.scrollHeight)
+}
+onMounted(async () => {
+  await nextTick()
+  previewObserver = new ResizeObserver(fitPreview)
+  if (previewCanvas.value) previewObserver.observe(previewCanvas.value)
+  if (previewPaper.value) previewObserver.observe(previewPaper.value)
+  fitPreview()
+})
+onBeforeUnmount(() => { shareGeneration++; previewObserver?.disconnect() })
+const receiptJob = computed(() => printManager.state.jobs.filter(job => job.role === 'receipt' && job.reference?.name === props.receipt.name).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0])
+const printAnimating = computed(() => printing.value || ['prepared','queued','preparing','submitting'].includes(receiptJob.value?.state))
+const printStatus = computed(() => printing.value ? t('Preparing and sending receipt…') : receiptJob.value ? t(printStatusMessage(receiptJob.value)) : t('Print or share this receipt.'))
 const router = useRouter()
 const receiptView = ref(null)
 const finishButton = ref(null)
@@ -229,6 +274,8 @@ const customerPhoneInput = ref(null)
 const customerName = ref('')
 const customerNameOpen = ref(false)
 const customerNameInput = ref(null)
+const setPhoneInput = element => { customerPhoneInput.value = element }
+const setNameInput = element => { customerNameInput.value = element }
 
 function onCustomerLinked(updated) {
   linkCustomerOpen.value = false
@@ -343,7 +390,7 @@ async function connectManager() {
 onMounted(async () => {
   if (canThankCustomer.value) finishButton.value?.focus()
   if (props.autoPrint && !props.reprint) {
-    if (outputActive && !greetingOpen.value && !deleteSaleOpen.value && !printedOnce.value && nativeConfig.value.automatic_receipt && (useSilent.value || offlinePrinting())) {
+    if (outputActive && !greetingOpen.value && !deleteSaleOpen.value && !printedOnce.value && automaticReceiptEnabled(props.receipt.pos_profile || session.posProfile, nativeConfig.value) && (useSilent.value || offlinePrinting())) {
       await nextTick()
       await print(false, true)
     } else {
@@ -553,4 +600,45 @@ async function print(forceBrowser = false, automatic = false) {
 @media (max-width: 460px) {
   .share-actions { grid-template-columns: 1fr; }
 }
+</style><style scoped>
+/* Wide, fitted receipt preview with a separate action workspace. */
+.receipt-workspace { width:min(1140px,calc(100vw - 32px)); height:min(840px,calc(100dvh - 32px)); max-height:calc(100dvh - 32px); overflow:hidden; }
+.receipt-workspace .modal-header { flex:none; padding:16px 20px; }
+.receipt-workspace .modal-header small { display:block; font-weight:400; color:var(--text-muted); font-size:11px; margin-top:4px; }
+.receipt-workspace-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(340px,.85fr); gap:22px; padding:16px 20px; flex:1; min-height:0; overflow:hidden; }
+.receipt-pane { min-width:0; min-height:0; display:flex; flex-direction:column; align-items:stretch; }
+.receipt-notices:empty { display:none; }
+.receipt-notices :is(.handover-note,.offline-banner,.company-note,.change-banner,.giftcard-banner) { padding:8px 10px; font-size:12px; margin-bottom:8px; }
+.receipt-printer { position:relative; flex:none; padding:14px 16px 8px; text-align:center; font-size:11px; color:var(--text-muted); background:linear-gradient(140deg,var(--surface-2),var(--card-bg)); border:1px solid var(--border); border-radius:14px 14px 0 0; }
+.printer-slot { position:absolute; inset:6px 12% auto; height:4px; border-radius:4px; background:#16181b; box-shadow:0 1px 0 #fff3; }
+.printer-light { display:inline-block; width:5px; height:5px; margin-inline-end:5px; background:var(--text-muted); border-radius:50%; }
+.printer-active .printer-light { background:var(--brand-dark); animation:printer-blink .8s ease-in-out infinite alternate; }
+.receipt-canvas { position:relative; flex:1; min-height:100px; overflow:hidden; background:color-mix(in srgb,var(--surface-2) 75%,var(--border)); border:1px solid var(--border); border-top:0; border-radius:0 0 12px 12px; }
+.receipt-paper,.receipt-print-source { --text:#202830; --text-muted:#536170; --border:#d4dbe2; --border-subtle:#e7edf2; --card-bg:#fff; --surface-2:#f4f6f8; --input-bg:#fff; --brand-dark:#1d5938; }
+.receipt-paper { position:absolute; left:50%; top:8px; width:360px; max-width:none; background:white; color:#202830; transform-origin:top center; box-shadow:0 8px 25px #0002; }
+.receipt-paper :deep(.receipt) { color:#202830; background:#fff; border:0; border-radius:0; }
+.receipt-paper :deep(.muted) { color:#536170; }
+.paper-feeding .receipt-paper :deep(.receipt) { animation:receipt-feed 1.3s ease-in-out infinite; }
+.receipt-print-actions { display:flex; gap:7px; justify-content:center; flex-wrap:wrap; padding-top:10px; }
+.receipt-print-actions .btn { min-height:38px; font-size:12px; }
+.print-live-status { flex:none; text-align:center; color:var(--text-muted); font-size:11px; margin:7px 0 0; }
+.receipt-tools { min-width:0; min-height:0; display:flex; flex-direction:column; }
+.receipt-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:4px; background:var(--surface-2); border:1px solid var(--border); border-radius:12px; flex:none; }
+.receipt-tabs button { padding:9px 4px; font-size:11px; display:flex; align-items:center; justify-content:center; gap:5px; border-radius:8px; color:var(--text-muted); }
+.receipt-tabs button.on { background:var(--card-bg); color:var(--text); box-shadow:var(--shadow-control); }
+.receipt-tabs button.whatsapp-tab.on { color:#146b38; background:#e6f6eb; }
+.receipt-tab-panel { margin-top:12px; min-height:0; overflow:auto; flex:1; }
+.receipt-other-actions,.receipt-customer-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; align-content:start; }
+.receipt-other-actions .btn,.receipt-customer-actions .btn { font-size:12px; min-height:42px; white-space:normal; }
+.receipt-finish { flex:none; justify-content:flex-end; }
+.receipt-print-source { position:fixed; left:-12000px; top:0; pointer-events:none; color:#202830; background:#fff; }
+.receipt-progress-button { position:relative; overflow:hidden; isolation:isolate; }
+.receipt-progress-button.working::after { content:''; position:absolute; inset:0; width:35%; background:#ffffff22; animation:receipt-button-progress 1s ease-in-out infinite; z-index:-1; }
+@keyframes receipt-button-progress { from { transform:translateX(-100%); } to { transform:translateX(300%); } }
+@media(prefers-reduced-motion:reduce) { .receipt-progress-button.working::after { animation:none; } }
+@keyframes receipt-feed { 0%,100% { transform:translateY(-3px); } 50% { transform:translateY(5px); } }
+@keyframes printer-blink { to { opacity:.35; } }
+@media(max-width:760px) { .receipt-workspace { width:calc(100vw - 16px); height:calc(100dvh - 16px); max-height:calc(100dvh - 16px); }.receipt-workspace-body { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(160px,1fr) minmax(160px,1fr); gap:12px; padding:10px; }.receipt-workspace .modal-header { padding:10px 14px; }.receipt-notices .handover-note { font-size:10px; padding:4px; }.receipt-tabs button { font-size:10px; }.receipt-print-actions { padding-top:6px; }.receipt-print-actions .btn { min-height:30px; padding:5px 8px; }.print-live-status { display:none; }.receipt-finish { padding:10px; } }
+@media(prefers-reduced-motion:reduce) { .printer-active .printer-light,.paper-feeding .receipt-paper :deep(.receipt) { animation:none; } }
+
 </style>

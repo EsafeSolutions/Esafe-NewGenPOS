@@ -116,6 +116,7 @@
 </template>
 
 <script setup>
+import { applyDisplayTheme } from '../theme'
 import { computed, ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { t } from '../i18n'
 import { connectContactChannel, onCart } from '../customerDisplay'
@@ -243,7 +244,7 @@ watch([latestIndex, () => snap.value.receipt], async () => {
 
 onMounted(() => {
   document.addEventListener('fullscreenchange', updateFullscreen)
-  document.documentElement.dataset.theme = 'light'
+
   channel = connectContactChannel(terminalId, (message) => {
     if (message?.kind === 'request-display-state') { publishVisual(); return }
     if (message?.kind === 'display-state' && isPreview) {
@@ -268,6 +269,7 @@ onMounted(() => {
     })
     if (changed >= 0) latestIndex.value = changed
     else if (latestIndex.value >= snapshot.items.length) latestIndex.value = Math.max(0, snapshot.items.length - 1)
+    applyDisplayTheme(snapshot.theme)
     snap.value = snapshot
     nextTick(publishVisual)
   })
@@ -339,7 +341,7 @@ onBeforeUnmount(() => {
 .cd-greeting, .cd-row, .cd-list-heading { display: flex; align-items: center; gap: 10px; }
 .cd-row { min-width: 0; padding: 6px 4px; justify-content: space-between; border-top: 1px solid var(--border-subtle); }
 .cd-row > :last-child { text-align: end; }
-.cd-paid { padding: 8px; border-radius: 8px; border-top: 0; background: var(--surface-2); color: var(--topbar-bg); }
+.cd-paid { padding: 8px; border-radius: 8px; border-top: 0; background: var(--surface-2); color: var(--brand-dark); }
 .cd-greeting strong { display: block; overflow-wrap: anywhere; }
 .cd-list-heading { justify-content: space-between; padding: 8px 10px; }
 .cd-row > * { overflow-wrap: anywhere; }
@@ -349,7 +351,7 @@ onBeforeUnmount(() => {
 .cd-latest-copy { flex: 1; min-width: 0; }
 .cd-latest-copy strong { font-size: clamp(18px, 2.25vw, 43px); line-height: 1.15; overflow-wrap: anywhere; }
 .cd-latest-price { text-align: end; }
-.cd-latest-price strong { border-radius: 8px; color: #123c7a; background: var(--card-bg); padding: 5px 10px; font-size: clamp(17px, 2.05vw, 39px); }
+.cd-latest-price strong { border-radius: 8px; color: var(--nav-bg); background: var(--card-bg); padding: 5px 10px; font-size: clamp(17px, 2.05vw, 39px); }
 .cd-items { display: grid; position: relative; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; overflow: auto; gap: 8px; }
 .cd-item { --product-art-size: clamp(42px, 3.15vw, 60px); display: flex; align-items: center; gap: 10px; min-width: 0; border-radius: 10px; padding: clamp(8px, .73vw, 14px) 12px; background: var(--card-bg); }
 .cd-item-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -359,14 +361,14 @@ onBeforeUnmount(() => {
 .cd-totals strong { font-size: clamp(18px, 2.14vw, 41px); overflow-wrap: anywhere; }
 .cd-saving, .cd-reward { color: #21624d; font-weight: 700; }
 .cd-totals .cd-saving { background: #e3f4ed; }
-.cd-totals .cd-grand { background: #174f9b; color: white; }
+.cd-totals .cd-grand { background: var(--brand-dark); color: white; }
 .cd-totals .cd-balance { background: #d9eafe; }
 .cd-receipt-brand { display: block; text-align: center; margin-top: 6px; }
 .cd-equivalent { text-align: end; }
 .cd-next { width: 100%; margin-top: 8px; }
 .cd-empty { margin: 12vh auto; text-align: center; color: var(--text-muted); font-size: 1.25rem; }
 .cd-welcome { width: 100%; flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: 1fr 1fr; }
-.cd-welcome-brand { background: var(--topbar-bg); color: #fff; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: clamp(18px, 5vw, 62px); border-radius: 16px 0 0 16px; }
+.cd-welcome-brand { background: var(--nav-bg); color: #fff; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: clamp(18px, 5vw, 62px); border-radius: 16px 0 0 16px; }
 .cd-welcome-brand img { width: 65px; height: 65px; object-fit: contain; background: white; padding: 7px; border-radius: 12px; }
 .cd-welcome-brand p { margin: 26px 0 0; font-size: clamp(18px, 3vw, 34px); }
 .cd-welcome-brand h1 { margin: 0; font-size: clamp(27px, 5vw, 68px); line-height: 1.02; overflow-wrap: anywhere; }
@@ -374,7 +376,7 @@ onBeforeUnmount(() => {
 .cd-welcome :deep(.keypad button) { font-size: clamp(24px, 2.4vw, 36px); }
 .cd-welcome :deep(input) { font-size: clamp(24px, 3vw, 42px); }
 .cd-welcome :deep(header h2) { font-size: clamp(24px, 2vw, 36px); }
-.cd-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 10px; background: color-mix(in srgb, var(--topbar-bg) 60%, transparent); }
+.cd-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 10px; background: color-mix(in srgb, var(--nav-bg) 60%, transparent); }
 .cd-dialog { width: min(440px, 100%); max-height: 100%; overflow: auto; border-radius: 16px; }
 @media (max-width: 900px) {
   .cd-items { grid-template-columns: minmax(0, 1fr); }
@@ -399,4 +401,11 @@ onBeforeUnmount(() => {
   .cd-welcome-brand p { margin-top: 10px; }
   .cd-welcome :deep(.contact-pad) { border-radius: 0 0 14px 14px; }
 }
+</style>
+<style scoped>
+/* Customer-facing surfaces use the same readable semantic colour pairs. */
+.cd-latest,.cd-totals .cd-grand,.cd-welcome-brand { background:var(--brand); color:var(--on-brand); }
+.cd-latest-price strong { color:var(--text); }
+.cd-totals .cd-saving,.cd-totals .cd-balance { background:var(--surface-2); color:var(--text); }
+
 </style>

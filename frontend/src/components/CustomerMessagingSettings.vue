@@ -8,11 +8,11 @@
     <template v-if="data">
       <p v-if="!data.ready" class="notice">{{ t('Run site migration to install customer messaging settings and history.') }}</p>
       <form class="card settings-card" @submit.prevent="saveConfig">
-        <label class="toggle"><input v-model="form.enabled" type="checkbox" :true-value="1" :false-value="0" /> {{ t('Enable customer messaging') }}</label>
+        <label class="toggle"><input v-model="form.enabled" class="squash-switch" role="switch" type="checkbox" :true-value="1" :false-value="0" /> {{ t('Enable customer messaging') }}</label>
         <div class="settings-grid">
-          <label class="toggle"><input v-model="form.sms_enabled" type="checkbox" :true-value="1" :false-value="0" /> {{ t('SMS messages') }}</label>
-          <label class="toggle"><input v-model="form.whatsapp_enabled" type="checkbox" :true-value="1" :false-value="0" /> {{ t('WhatsApp messages and drafts') }}</label>
-          <label class="toggle"><input v-model="form.image_enabled" type="checkbox" :true-value="1" :false-value="0" /> {{ t('Receipt image sharing') }}</label>
+          <label class="toggle"><input v-model="form.sms_enabled" class="squash-switch" role="switch" type="checkbox" :true-value="1" :false-value="0" /> {{ t('SMS messages') }}</label>
+          <label class="toggle"><input v-model="form.whatsapp_enabled" class="squash-switch" role="switch" type="checkbox" :true-value="1" :false-value="0" /> {{ t('WhatsApp messages and drafts') }}</label>
+          <label class="toggle"><input v-model="form.image_enabled" class="squash-switch" role="switch" type="checkbox" :true-value="1" :false-value="0" /> {{ t('Receipt image sharing') }}</label>
           <label>{{ t('Default country calling code') }}<input v-model="form.country_code" inputmode="numeric" placeholder="94" required /></label>
           <label>{{ t('SMS recipient number format') }}<select v-model="form.sms_number_format" :aria-label="t('SMS recipient number format')"><option value="As entered">{{ t('As entered (0771234567)') }}</option><option value="International digits">{{ t('International digits (94771234567)') }}</option><option value="International +">{{ t('International with + (+94771234567)') }}</option></select></label>
           <label>{{ t('Open WhatsApp in') }}<select v-model="form.whatsapp_target"><option value="Popup">{{ t('Separate popup window') }}</option><option value="Tab">{{ t('New tab') }}</option></select></label>
@@ -22,7 +22,7 @@
         <label>{{ t('Customer message template') }}<textarea v-model="form.customer_template" rows="3" maxlength="2000" required /></label>
         <div class="settings-grid"><label>{{ t('Approved Meta template name') }}<input v-model="form.whatsapp_template_name" placeholder="pos_receipt" /></label><label>{{ t('Template language code') }}<input v-model="form.whatsapp_template_language" placeholder="en" /></label></div>
         <label>{{ t('Meta template body parameters, in order') }}<input v-model="form.whatsapp_template_parameters" placeholder="customer,invoice,total,link" /></label>
-        <label class="toggle"><input v-model="form.whatsapp_template_image" type="checkbox" :true-value="1" :false-value="0" /> {{ t('This approved template has a receipt image header') }}</label>
+        <label class="toggle"><input v-model="form.whatsapp_template_image" class="squash-switch" role="switch" type="checkbox" :true-value="1" :false-value="0" /> {{ t('This approved template has a receipt image header') }}</label>
         <h4>{{ t('Roles allowed to send through WhatsApp API') }}</h4><div class="role-options"><label v-for="role in data.roles" :key="role" class="toggle"><input v-model="form.whatsapp_api_roles" type="checkbox" :value="role" /> {{ role }}</label></div>
         <p class="muted small">{{ t('Create and approve this template in WhatsApp Manager. The parameter order must match its numbered body variables. Templates can be used outside the 24-hour customer service window.') }}</p>
         <p class="muted small">{{ t('Placeholders') }}: <code>{customer} {invoice} {company} {currency} {total} {date} {link} {document}</code></p>
@@ -40,11 +40,11 @@
         <h3>{{ t('SMS gateway integration') }}</h3><p class="muted small">{{ t('These are ERPNext SMS Settings. Existing parameter values are kept when left blank. No message is sent when saving.') }}</p>
         <label>{{ t('SMS gateway URL') }}<input v-model="gateway.sms_gateway_url" type="url" required /></label>
         <div class="settings-grid"><label>{{ t('Message parameter') }}<input v-model="gateway.message_parameter" required /></label><label>{{ t('Recipient parameter') }}<input v-model="gateway.receiver_parameter" required /></label></div>
-        <label class="toggle"><input v-model="gateway.use_post" type="checkbox" :true-value="1" :false-value="0" /> {{ t('Use POST') }}</label>
+        <label class="toggle"><input v-model="gateway.use_post" class="squash-switch" role="switch" type="checkbox" :true-value="1" :false-value="0" /> {{ t('Use POST') }}</label>
         <div v-for="(row, index) in gateway.parameters" :key="row.name || index" class="parameter-row">
           <label>{{ t('Parameter') }}<input v-model="row.parameter" required /></label>
           <label>{{ t('Value') }}<input v-model="row.value" type="password" autocomplete="new-password" :placeholder="row.has_value ? t('Stored value kept') : t('Enter value')" :required="!row.has_value" /></label>
-          <label class="toggle"><input v-model="row.header" type="checkbox" :true-value="1" :false-value="0" /> {{ t('HTTP header') }}</label>
+          <label class="toggle"><input v-model="row.header" class="squash-switch" role="switch" type="checkbox" :true-value="1" :false-value="0" /> {{ t('HTTP header') }}</label>
           <button type="button" class="btn btn-outline" :aria-label="t('Remove SMS parameter {number}', { number: index + 1 })" @click="gateway.parameters.splice(index, 1)">×</button>
         </div>
         <button type="button" class="btn btn-outline" @click="gateway.parameters.push({parameter:'',value:'',header:0})">{{ t('Add gateway parameter') }}</button>

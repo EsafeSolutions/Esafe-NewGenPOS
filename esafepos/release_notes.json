@@ -1,8 +1,22 @@
 {
-  "current_version": "8.0.17",
+  "current_version": "8.0.18",
   "tracking_started": "0.70.0",
   "previous_version": "0.69.5",
   "releases": [
+    {
+      "number": 20,
+      "version": "8.0.18",
+      "date": "2026-12-21",
+      "title": "Automatic B2B credit-note loyalty repair",
+      "changes": [
+        {
+          "id": "X-007",
+          "type": "fix",
+          "title": "Submit credit notes without missing loyalty-program errors",
+          "text": "New and existing B2B credit-note drafts clear inherited loyalty redemption fields and use only the original invoice loyalty program before native validation. This prevents Loyalty Program None not found and avoids enrolling historical sales through current customer defaults. Reusable credit and later reconciliation remain unchanged. Deploy the server update before retrying an existing draft; native stock, accounting and loyalty restrictions still apply."
+        }
+      ]
+    },
     {
       "number": 19,
       "version": "8.0.17",

@@ -102,6 +102,7 @@ doc_events = {
         "on_cancel": "esafepos.api.catalog_sync.changed",
     },
     "Sales Invoice": {
+        "before_validate": "esafepos.api.b2b_returns.prepare_return_loyalty",
         "before_submit": ["esafepos.api.b2b_returns.validate_return", "esafepos.api.expiry.validate_sale_expiry"],
         "on_submit": ["esafepos.api.catalog_sync.changed", "esafepos.api.b2b_returns.consume_approval", "esafepos.api.warranties.sync_serial_warranty"],
         "on_cancel": "esafepos.api.catalog_sync.changed",

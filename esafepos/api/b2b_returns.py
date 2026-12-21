@@ -156,6 +156,7 @@ def _build(pos_profile, invoice, payload):
     doc.set("advances", [])
     doc.allocate_advances_automatically = 0
     doc.paid_amount, doc.base_paid_amount, doc.write_off_amount, doc.base_write_off_amount = 0, 0, 0, 0
+    _reset_return_loyalty(doc, source)
     doc.run_method("calculate_taxes_and_totals")
     return doc
 
@@ -193,6 +194,24 @@ def _review_total(doc, expected):
         frappe.throw(_("The credit amount changed. Review the return again."))
 
 
+def _reset_return_loyalty(doc, source):
+    # A return reverses the original earning through ERPNext; it is not a new
+    # redemption. Customer/profile defaults can otherwise enroll an old sale's
+    # return and make native posting look up a missing original program.
+    doc.loyalty_program = source.get("loyalty_program") or None
+    doc.redeem_loyalty_points = 0
+    doc.loyalty_points, doc.loyalty_amount = 0, 0
+    doc.loyalty_redemption_account, doc.loyalty_redemption_cost_center = None, None
+
+
+def prepare_return_loyalty(doc, method=None):
+    """Repair existing B2B drafts before native loyalty validation, also in Desk."""
+    if not cint(doc.get("is_return")) or not doc.get("esafepos_b2b_key") or not doc.get("esafepos_b2b_profile"):
+        return
+    source = _source(doc.esafepos_b2b_profile, doc.return_against)
+    _reset_return_loyalty(doc, source)
+
+
 def validate_return(doc, method=None):
     """Protect B2B return drafts submitted from either POS or native Desk."""
     if not cint(doc.get("is_return")) or not doc.get("esafepos_b2b_key") or not doc.get("esafepos_b2b_profile"):
@@ -223,6 +242,7 @@ def validate_return(doc, method=None):
     _policy(source, doc.items, doc.esafepos_b2b_profile, doc.get("esafepos_b2b_approval"))
     if doc.flags.get("b2b_reviewed_credit") is not None:
         _review_total(doc, doc.flags.b2b_reviewed_credit)
+    _reset_return_loyalty(doc, source)
 
 
 def consume_approval(doc, method=None):

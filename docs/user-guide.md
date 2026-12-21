@@ -1,6 +1,6 @@
 # ESAFE POS User Guide
 
-*Applies to EsafePOS v8.0.17. This document is updated with every feature change.*
+*Applies to EsafePOS v8.0.18. This document is updated with every feature change.*
 
 > **Note on this document.** Sections 1 to 17 below were written up to v0.17 and are
 > being brought forward release by release; the **changelog in section 18 is
@@ -1964,6 +1964,7 @@ The earlier entries below cover the shared release history inherited from the or
 | Version | Highlights |
 |---|---|
 | 8.0.16 | Buying adds All purchase invoices, Purchase orders and a native document workflow for requests, enquiries, quotations, receipts, invoices, supplier payments, landed costs and blanket orders. Linked-document progress shows partial receiving/billing/settlement. Standard drafts, recalculation, submission/approval and supported conversions stay in POS; specialist tools/reports use native ERP pages. Run migration; see [Buying workflow](buying-workflow.md). |
+| 8.0.18 | B2B credit notes automatically clear inherited loyalty redemption and use the original invoice's loyalty program. After deploying this update, reopen an existing failed draft and retry Submit; it need not be recreated. The Update Outstanding for Self message describes reusable credit for later reconciliation; that setting remains enabled. Native stock, accounting and loyalty restrictions still apply. |
 | 8.0.17 | Basket highlighting and red numeric values distinguish it in every theme. Click a basket item to edit in a left-sliding drawer; Done, Escape or outside click closes it. Product/plus opens details with warehouse availability and a shareable link for published website products. Filters are compact, the menu control sits at its lower edge, Theme is in Tools and also reaches the paired customer display. Pay opens from its button into the centre. |
 | 8.0.15 | Sale complete is a wide receipt workspace. Print stays beside the fitted preview; WhatsApp, e-invoice, Customer and More actions use right-side tabs. WhatsApp desktop prepares the recipient, text and invoice link for review and Send in the installed app, with web fallback. Scan the receipt QR to open the protected customer e-invoice; offline queued receipts need synchronization and reopening first. |
 | 8.0.14 | Complete Sale shows split-payment coverage, a slim saving bar and a confirmed 100% success pill. Dark mode is now Metal black with white text and lime buttons. Auto print beside Gift and on Payment remembers this till’s receipt preference. If enabling finds disconnected or incomplete ESAFE printing, follow the help popup and Connect and enable. Silent printing and an approved receipt printer must be configured in Printing first. Off does not disable manual receipt printing. |

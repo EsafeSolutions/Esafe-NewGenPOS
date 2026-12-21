@@ -1,13 +1,21 @@
 # ESAFE POS Project Logbook and Component Reference
 
 **Project:** ESAFE POS (Frappe app package `esafepos`)
-**Snapshot:** v8.0.17, repository and product guide updated 2026-12-20<br>
+**Snapshot:** v8.0.18, repository and product guide updated 2026-12-21<br>
 **Purpose:** engineering overview of the product, its features, modules, data model, release history, problems and fixes.
 **Audience:** maintainers, integrators, reviewers, and technical stakeholders.
 
 > This document records the features, engineering history, problems encountered, fixes and verification visible in this repository. For cashier procedures and settings instructions, use the [user guide](user-guide.md) and [website guide](website-guide.md). The [user guide changelog](user-guide.md#19-changelog) retains the operational release wording; this log also includes inherited history, source commits and unresolved deployment checks.
 
 **Find a record:** [Feature inventory](#2-product-features) · [Dated engineering log](#8-project-logbook--release-milestones) · [Historical releases](#historical-release-index) · [Problems and fixes](#problems-encountered-and-fixes) · [Remaining verification](#remaining-verification-and-known-limitations) · [Complete commit history](#complete-commit-history).
+
+## v8.0.18 — Automatic B2B credit-note loyalty repair (2026-12-21)
+
+New B2B credit notes and existing failed drafts clear inherited redeem_loyalty_points, loyalty_points, loyalty_amount and redemption account/cost-center fields. The credit note uses only the source invoice's loyalty_program, preserving native reversal of original earnings without enrolling historical sales through current customer/profile defaults. This addresses the native Loyalty Program None not found validation and return-posting paths. Reusable credit keeps update_outstanding_for_self enabled; the native advisory about later reconciliation does not require changing that accounting policy.
+
+Components: api/b2b_returns.py prepares mapped drafts, normalizes before endpoint submission and exposes a scoped Sales Invoice before_validate hook in hooks.py for Desk saves/submissions. Only marked B2B returns are normalized; unrelated invoices keep their loyalty behavior. No DocType, migration or direct ledger repair is added. Existing drafts can be reopened and submitted after deploying the server update. Native permission, stale-draft, quantity, stock, GL and loyalty restrictions remain authoritative; invalid configured programs are not silently discarded.
+
+Verification: 71 B2B return/allocation and document/payment tests pass, including mapped redemption cleanup, existing-draft submission, Desk prevalidation, preservation of the original program and isolation from unrelated native invoices. Production assets rebuilt and release metadata aligned to 8.0.18. No live ERPNext posting or mutation of ACC-SINV-2026-00451 was performed; live stock/GL/loyalty posting remains a deployment acceptance check.
 
 ## v8.0.16 — Buying documents and connected procurement flow (2026-12-20)
 

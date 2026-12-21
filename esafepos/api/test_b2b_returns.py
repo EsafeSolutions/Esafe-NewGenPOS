@@ -156,6 +156,53 @@ class ReturnTests(unittest.TestCase):
             self.api.submit_return("Outlet",doc.name,"v1",200)
         doc.submit.assert_not_called()
 
+    def test_new_return_drops_mapped_redemption_and_customer_program_defaults(self):
+        mapped = self.mapped("Sales Invoice", self.source.name)
+        mapped.loyalty_program = "New customer program"
+        mapped.redeem_loyalty_points = 1
+        mapped.loyalty_points, mapped.loyalty_amount = 10, 10
+        self.mapper.side_effect = None
+        self.mapper.return_value = mapped
+        doc = self.build()
+        self.assertIsNone(doc.loyalty_program)
+        self.assertEqual((doc.redeem_loyalty_points, doc.loyalty_points, doc.loyalty_amount), (0, 0, 0))
+
+    def test_existing_draft_is_repaired_before_native_submit(self):
+        doc = self.draft()
+        doc.redeem_loyalty_points = 1
+        doc.loyalty_points, doc.loyalty_amount = 20, 20
+        doc.loyalty_redemption_account = "Old expense"
+        doc.loyalty_redemption_cost_center = "Old center"
+
+        def native_submit():
+            self.assertIsNone(doc.loyalty_program)
+            self.assertEqual((doc.redeem_loyalty_points, doc.loyalty_points, doc.loyalty_amount), (0, 0, 0))
+            self.assertIsNone(doc.loyalty_redemption_account)
+            self.assertIsNone(doc.loyalty_redemption_cost_center)
+            doc.docstatus = 1
+
+        doc.submit.side_effect = native_submit
+        self.api.submit_return("Outlet", doc.name, "v1", 200)
+        self.assertEqual((doc.grand_total, doc.update_outstanding_for_self), (-200, 1))
+
+    def test_desk_prevalidation_uses_original_program_without_enrolling_old_sale(self):
+        doc = self.draft()
+        for program in (None, "Original Rewards"):
+            self.source.loyalty_program = program
+            doc.loyalty_program = "Customer's current program"
+            doc.redeem_loyalty_points = 1
+            self.api.prepare_return_loyalty(doc)
+            self.assertEqual(doc.loyalty_program, program)
+            self.assertEqual(doc.redeem_loyalty_points, 0)
+        self.source.loyalty_program = "Original Rewards"
+        self.assertEqual(self.build().loyalty_program, "Original Rewards")
+
+    def test_loyalty_preparation_does_not_change_unrelated_native_invoices(self):
+        doc = Doc(is_return=1, loyalty_program="Native", redeem_loyalty_points=1, loyalty_amount=10)
+        self.api.prepare_return_loyalty(doc)
+        self.assertEqual((doc.loyalty_program, doc.redeem_loyalty_points, doc.loyalty_amount), ("Native", 1, 10))
+        self.api.document.assert_not_called()
+
     def test_native_desk_hook_cannot_change_source_party_unit_price_or_stock_policy(self):
         doc=self.draft()
         for field,value in (("customer","OTHER"),("company","Other"),("update_stock",0),("update_outstanding_for_self",0)):

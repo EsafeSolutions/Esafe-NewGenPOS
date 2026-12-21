@@ -286,6 +286,14 @@ def check_invoice_reference(pos_profile, supplier, bill_no):
         "bill_no": reference, "docstatus": ["in", [0, 1]]}, fields=["name", "docstatus"], limit_page_length=5)
 
 
+def _supplier_warranty_days(row, item=None):
+    if row.get("esafepos_supplier_warranty_override") or row.get("esafepos_supplier_warranty_days") is not None:
+        return cint(row.get("esafepos_supplier_warranty_days"))
+    item = item or frappe.get_doc("Item", row.item_code)
+    item.check_permission("read")
+    return cint(item.get("esafepos_supplier_warranty_days"))
+
+
 @frappe.whitelist()
 def invoice_details(pos_profile, name):
     profile, currency = _context(pos_profile)
@@ -297,7 +305,7 @@ def invoice_details(pos_profile, name):
             "posting_date": doc.posting_date, "update_stock": doc.update_stock, "is_return": doc.is_return,
             "items": [{"name": row.name, "item_code": row.item_code, "item_name": row.item_name, "qty": row.qty,
                        "serial_no": row.get("serial_no"), "batch_no": row.get("batch_no"),
-                       "supplier_warranty_days": row.get("esafepos_supplier_warranty_days"),
+                       "supplier_warranty_days": _supplier_warranty_days(row),
                        "uom": row.uom, "rate": row.rate, "amount": row.amount, "valuation_rate": row.valuation_rate,
                        "stock_qty": row.stock_qty, "warehouse": row.warehouse} for row in doc.items],
             "costs": [{"name": row.name, "charge_type": row.charge_type, "rate": row.rate,
@@ -495,19 +503,21 @@ def pay_supplier(pos_profile, supplier, invoices, amount, payment_method, mode_o
 
 @frappe.whitelist(methods=["POST"])
 def return_to_supplier(pos_profile, supplier, invoice, items, idempotency_key, posting_date=None,
-                       charges=None, preview=0, review_hash=None):
+                       charges=None, preview=0, review_hash=None, return_type="standard"):
     """Native debit note: stock leaves the warehouse and reduces supplier payable."""
-    from erpnext.accounts.doctype.purchase_invoice.purchase_invoice import make_purchase_return
+    from erpnext.accounts.doctype.purchase_invoice.purchase_invoice import make_debit_note
 
     profile, currency = _context(pos_profile)
     _require("Purchase Invoice", "create")
     _require("Purchase Invoice", "submit")
+    if return_type not in ("standard", "warranty"):
+        frappe.throw(_("Choose a valid supplier return type."))
     selected = _rows(items, "return items")
     charges = _rows(charges or [], "return charges")
     preview = bool(cint(preview))
     identity, fingerprint = _identity("Purchase Invoice", idempotency_key,
         {"profile": pos_profile, "supplier": supplier, "invoice": invoice,
-         "items": selected, "charges": charges, "posting_date": posting_date, "operation": "supplier_return"})
+         "items": selected, "charges": charges, "posting_date": posting_date, "operation": "supplier_return", "return_type": return_type})
     _supplier(supplier, lock=True)
     prior = _previous("Purchase Invoice", identity, fingerprint, profile.company)
     if prior:
@@ -542,6 +552,10 @@ def return_to_supplier(pos_profile, supplier, invoice, items, idempotency_key, p
             frappe.throw(_("Return quantity exceeds the remaining purchase quantity."))
         item = frappe.get_doc("Item", originals[name].item_code)
         item.check_permission("read")
+        if return_type == "warranty":
+            days = _supplier_warranty_days(originals[name], item)
+            if days <= 0 or (getdate(posting) - getdate(source.posting_date)).days > days:
+                frappe.throw(_("This item has no active supplier warranty on the return date."))
         wh = frappe.get_doc("Warehouse", originals[name].warehouse)
         wh.check_permission("read")
         if wh.company != profile.company or wh.disabled or wh.is_group:
@@ -562,7 +576,7 @@ def return_to_supplier(pos_profile, supplier, invoice, items, idempotency_key, p
         quantities[name] = (qty, raw)
     if not quantities:
         frappe.throw(_("Select at least one product to return."))
-    doc = make_purchase_return(source.name)
+    doc = make_debit_note(source.name)
     kept = []
     for row in doc.items:
         original = row.get("purchase_invoice_item")
@@ -586,6 +600,8 @@ def return_to_supplier(pos_profile, supplier, invoice, items, idempotency_key, p
         kept.append(row)
     if len(kept) != len(quantities):
         frappe.throw(_("Some rows are no longer returnable. Review the purchase in ERPNext."))
+    if return_type == "warranty":
+        doc.remarks = "Supplier warranty return against {0}. {1}".format(source.name, doc.get("remarks") or "")
     doc.set("items", kept)
     doc.posting_date = posting
     doc.set_posting_time = 1

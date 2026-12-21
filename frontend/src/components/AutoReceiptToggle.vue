@@ -1,8 +1,8 @@
 <template>
-  <label class="auto-receipt" :title="t('Automatically print the receipt after a successful sale')">
+  <label class="auto-receipt" :title="modeDescription">
     <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6zM17 12h1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
-    <span>{{ t('Auto print') }}</span>
-    <input ref="switchInput" type="checkbox" role="switch" class="squash-switch" :checked="enabled" :disabled="disabled || busy" :aria-label="t('Auto print receipt')" @change="toggle" />
+    <span>{{ t(enabled ? 'Auto print: On' : 'Manual print: Off') }}</span>
+    <input ref="switchInput" type="checkbox" role="switch" class="squash-switch" :checked="enabled" :disabled="disabled || busy" :aria-label="t('Auto print receipt')" :aria-description="modeDescription" @change="toggle" />
   </label>
   <Teleport to="body">
     <dialog ref="helpDialog" class="auto-print-help" :aria-labelledby="titleId" @cancel.prevent="close" @close="restoreFocus">
@@ -32,6 +32,7 @@ defineProps({ disabled: Boolean })
 const session = useSessionStore()
 const titleId = 'auto-print-help-' + crypto.randomUUID()
 const enabled = computed(() => automaticReceiptEnabled(session.posProfile, session.settings.esafe_printing))
+const modeDescription = computed(() => t(enabled.value ? 'On: print the receipt automatically after a successful sale.' : 'Off: do not print automatically. Select Print receipt on the sale-complete screen to print manually.'))
 const switchInput = ref(null), helpDialog = ref(null), busy = ref(false), error = ref(''), notice = ref('')
 let generation = 0
 function restoreFocus() { switchInput.value?.focus() }

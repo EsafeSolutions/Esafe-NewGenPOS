@@ -1,8 +1,90 @@
 {
-  "current_version": "8.0.18",
+  "current_version": "8.0.23",
   "tracking_started": "0.70.0",
   "previous_version": "0.69.5",
   "releases": [
+    {
+      "number": 25,
+      "version": "8.0.23",
+      "date": "2026-12-21",
+      "title": "Submit produced credit notes and reuse customer credit",
+      "changes": [
+        {
+          "id": "I-031",
+          "type": "improvement",
+          "title": "Submit directly after producing a credit note",
+          "text": "The return popup keeps the produced credit note and its amount visible with an explicit Submit button. After successful submission, Use credit note opens the same customer payment screen with that credit selected. Failed submission retains the saved draft; drafts cannot be spent."
+        },
+        {
+          "id": "I-032",
+          "type": "improvement",
+          "title": "Use remaining credit on the next customer payment",
+          "text": "Receive payment displays the selected customer available credit and offers Use available credit. It prepares allocation against the selected invoice or oldest invoices, capped by outstanding balances. Confirm Apply credit note, then use Pay remaining balance to prepare collection from the refreshed outstanding amount; unused credit remains for later invoices. Native reconciliation permissions and customer/company/currency/account rules still apply."
+        }
+      ]
+    },
+    {
+      "number": 24,
+      "version": "8.0.22",
+      "date": "2026-12-21",
+      "title": "Receipt designer e-invoice QR controls",
+      "changes": [
+        {
+          "id": "I-030",
+          "type": "improvement",
+          "title": "Choose QR visibility and size",
+          "text": "Printing → Receipt adds an e-invoice QR on/off switch and a 20–48 mm size control (32 mm default). Save the default receipt or an outlet override. The preview, built-in native PDF, browser receipts and receipt images honor the design; size is capped by available paper width. Existing receipts remain QR-enabled unless explicitly switched off. The designer shows a sample QR; raw printers and external ERP Print Formats retain their own layout."
+        }
+      ]
+    },
+    {
+      "number": 23,
+      "version": "8.0.21",
+      "date": "2026-12-21",
+      "title": "Supplier return popup and warranty credits",
+      "changes": [
+        {
+          "id": "X-009",
+          "type": "fix",
+          "title": "Restore purchase returns in a popup",
+          "text": "Fix the ERPNext import by using make_debit_note. Invoice links open a keyboard accessible popup instead of details below the list."
+        },
+        {
+          "id": "F-024",
+          "type": "feature",
+          "title": "Warranty return to supplier",
+          "text": "Offer warranty returns when supplier warranty days exist. Validate coverage on the return date and record the reason on the debit note. Returns remove stock and create supplier credit; repair and replacement shipments are not tracked."
+        }
+      ]
+    },
+    {
+      "number": 22,
+      "version": "8.0.20",
+      "date": "2026-12-21",
+      "title": "Explicit manual or automatic receipt printing",
+      "changes": [
+        {
+          "id": "X-008",
+          "type": "fix",
+          "title": "Off means manual receipt printing",
+          "text": "New tills start in Manual print: Off even if an outlet automatic-print default is enabled. On explicitly opts this browser/POS Profile into printing after a successful sale. Off suppresses automatic paper output and leaves Print receipt available on sale completion. The state is shared between Sell, Payment and same-origin browser windows; existing explicit saved choices are retained."
+        }
+      ]
+    },
+    {
+      "number": 21,
+      "version": "8.0.19",
+      "date": "2026-12-21",
+      "title": "Expand navigation from the ESAFE logo",
+      "changes": [
+        {
+          "id": "I-029",
+          "type": "improvement",
+          "title": "Click the logo to expand the menu",
+          "text": "The existing ESAFE logo area is now a keyboard-accessible button that expands a collapsed menu. Clicking it while expanded keeps the menu open. The lower collapse control and current visual styling remain unchanged."
+        }
+      ]
+    },
     {
       "number": 20,
       "version": "8.0.18",

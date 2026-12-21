@@ -213,15 +213,18 @@
             </aside>
           </form>
 
-          <section v-if="detail" ref="detailPanel" class="card invoice-detail" tabindex="-1">
-            <div class="section-heading"><div><h3>{{ detail.name }}</h3><p class="muted">{{ detail.posting_date }} · {{ detail.bill_no }}</p></div><button class="btn btn-outline" type="button" @click="detail = null">{{ t('Close details') }}</button></div>
+          <Teleport to="body"><dialog ref="detailPanel" class="card invoice-detail supplier-return-dialog" :aria-label="t('Return products to supplier')" @cancel.prevent="closeInvoice"><template v-if="detail">
+            <div class="section-heading"><div><h3>{{ detail.name }}</h3><p class="muted">{{ detail.posting_date }} · {{ detail.bill_no }}</p></div><button class="btn btn-outline" type="button" :disabled="locked" @click="closeInvoice">{{ t('Close details') }}</button></div>
             <div class="buying-table-wrap"><table class="buying-table"><thead><tr><th>{{ t('Item') }}</th><th class="numeric">{{ t('Qty') }}</th><th class="numeric">{{ t('Unit cost') }}</th><th class="numeric">{{ t('Receipt valuation / stock unit') }}</th></tr></thead><tbody><tr v-for="(row, index) in detail.items" :key="index"><td>{{ row.item_name }}<small>{{ row.item_code }}</small><small v-if="row.batch_no">{{ t('Batch number') }}: {{ row.batch_no }}</small><small v-if="row.serial_no">{{ t('Serial numbers') }}: {{ row.serial_no }}</small><small v-if="row.supplier_warranty_days != null">{{ t('Supplier warranty days') }}: {{ row.supplier_warranty_days }}</small></td><td class="numeric">{{ row.qty }} {{ row.uom }}</td><td class="numeric">{{ money(row.rate, detail.currency) }}</td><td class="numeric">{{ money(row.valuation_rate, detail.currency) }}</td></tr></tbody></table></div>
             <p v-for="(cost, index) in detail.costs" :key="index" class="detail-cost">{{ cost.description }} <b>{{ money(cost.amount, detail.currency) }}</b> <span class="muted">{{ t(cost.category) }}</span></p>
             <form v-if="options.can_create_invoice && detail.update_stock && !detail.is_return" class="payment-form" @submit.prevent="returnProducts">
               <fieldset :disabled="locked || session.offline">
                 <h3>{{ t('Return products to supplier') }}</h3>
                 <p class="muted">{{ t('Enter quantities for the products being returned. Submitting removes stock and creates supplier credit or reduces the amount owed. Review tax and freight credits before submitting. Receive supplier cash refunds from available credits below.') }}</p>
+                <p v-if="error" class="buying-error" role="alert">{{ error }}</p>
                 <div class="return-controls">
+                  <label>{{ t('Return type') }}<select v-model="returnType"><option value="standard">{{ t('Supplier return and credit') }}</option><option v-if="detail.items.some(row => row.supplier_warranty_days > 0)" value="warranty">{{ t('Warranty return to supplier') }}</option></select></label>
+                  <p v-if="returnType === 'warranty'" class="muted">{{ t('Return covered items for supplier credit. Coverage is checked on the return date. This does not track repair or replacement shipments.') }}</p>
                   <label>{{ t('Return date') }}<input v-model="returnDate" type="date" :min="detail.posting_date" required /></label>
                   <div v-for="(row, index) in returnRows" :key="row.name" class="form-grid return-line">
                     <label>{{ row.item_name }} — {{ t('Return quantity') }}<input v-model="row.qty" type="number" min="0" :max="detail.items[index].qty" step="any" /></label>
@@ -248,7 +251,7 @@
             </form>
             <button class="btn btn-outline" type="button" :disabled="locked" @click="openBuyingDocument('Purchase Invoice', detail.name)">{{ t('View buying flow') }}</button>
             <a class="invoice-link" :href="documentUrl('purchase-invoice', detail.name)" target="_blank" rel="noopener">{{ t('Open in ERPNext') }}</a>
-          </section>
+          </template></dialog></Teleport>
         </main>
         <div v-else class="card buying-empty choose-supplier">{{ t('Choose a supplier to view their balance or add a purchase invoice.') }}</div>
       </div>
@@ -316,6 +319,7 @@ const selectedInvoices = ref([])
 const tab = ref('account')
 const detail = ref(null)
 const returnDate = ref('')
+const returnType = ref('standard')
 const returnRows = ref([])
 const returnCharges = ref([])
 const returnReview = ref(null)
@@ -326,7 +330,7 @@ const creditAllocationTotal = computed(() => Math.round((creditAllocation.value?
 const creditAllocationValid = computed(() => creditAllocation.value && creditAllocationTotal.value > 0 && creditAllocationTotal.value <= creditAllocation.value.available && creditAllocation.value.date >= creditAllocation.value.minDate && creditAllocation.value.rows.every(row => row.amount === '' || (parseMoney(row.amount) != null && parseMoney(row.amount) >= 0 && parseMoney(row.amount) <= row.outstanding)))
 const cashRefundModes = computed(() => (options.value.payment_modes || []).filter(mode => mode.type === 'Cash'))
 const refundValid = computed(() => refund.value && positive(refund.value.amount) && parseMoney(refund.value.amount) <= refund.value.available && refund.value.date >= refund.value.creditDate && cashRefundModes.value.some(mode => mode.name === refund.value.mode))
-watch([returnRows, returnCharges, returnDate], () => { returnReview.value = null }, { deep: true })
+watch([returnRows, returnCharges, returnDate, returnType], () => { returnReview.value = null }, { deep: true })
 const detailPanel = ref(null)
 const showPayment = ref(false)
 const payment = ref({ method: 'Cash', mode: '', amount: '', date: '', reference: '', referenceDate: '' })
@@ -489,7 +493,7 @@ async function createInvoice() {
   })
 }
 function returnPayload() {
-  return { supplier: supplier.value.name, invoice: detail.value.name, posting_date: returnDate.value,
+  return { supplier: supplier.value.name, invoice: detail.value.name, posting_date: returnDate.value, return_type: returnType.value,
     items: returnRows.value.filter(row => positive(row.qty)).map(row => ({ name: row.name, qty: parseMoney(row.qty), serial_no: row.serial_no, batch_no: row.batch_no })),
     charges: returnCharges.value.filter(row => row.charge_type === 'Actual' && row.credit !== '').map(row => ({ name: row.name, amount: Number(row.credit) })) }
 }
@@ -506,7 +510,7 @@ async function reviewReturn(event) {
 async function returnProducts() {
   if (!returnReview.value || !detail.value) return
   await mutate('return', 'return_to_supplier', { ...returnPayload(), review_hash: returnReview.value.review_hash }, async result => {
-    detail.value = null; returnReview.value = null; await loadAccount()
+    detailPanel.value?.close(); detail.value = null; returnReview.value = null; await loadAccount()
     success.value = t('Supplier return {name} submitted. Stock and supplier balance updated.', { name: result.name })
   })
 }
@@ -611,11 +615,18 @@ function applyScan(result) {
     items: result.items.map(row => ({ ...row, id: newId() })), costs: result.costs.map(row => ({ ...row, id: newId() })) }
   scanOpen.value = false; workspace.value = 'suppliers'; tab.value = 'invoice'; success.value = t('Invoice draft filled. Check the warehouse and details before submitting.')
 }
+function closeInvoice() {
+  if (locked.value) return
+  detailPanel.value?.close()
+  detail.value = null
+}
+watch(detail, value => { if (!value) detailPanel.value?.close() })
 async function viewInvoice(name) {
+  if (locked.value) return
   const context = contextVersion, selectedSupplier = supplier.value?.name
   try {
     const result = await api('invoice_details', { name })
-    if (context === contextVersion && selectedSupplier === supplier.value?.name) { detail.value = result; returnCharges.value = result.costs.map(row => ({ ...row, credit: '' })); returnReview.value = null; returnDate.value = options.value.today; returnRows.value = result.items.map(row => ({ name: row.name, item_name: row.item_name, qty: '', serial_no: '', batch_no: row.batch_no || '' })); await nextTick(); detailPanel.value?.focus() }
+    if (context === contextVersion && selectedSupplier === supplier.value?.name) { detail.value = result; returnType.value = 'standard'; returnCharges.value = result.costs.map(row => ({ ...row, credit: '' })); returnReview.value = null; returnDate.value = options.value.today; returnRows.value = result.items.map(row => ({ name: row.name, item_name: row.item_name, qty: '', serial_no: '', batch_no: row.batch_no || '' })); await nextTick(); detailPanel.value?.showModal() }
   } catch (e) { if (context === contextVersion) error.value = e.message }
 }
 watch(() => [session.posProfile, allowed.value], initialize, { immediate: true })
@@ -624,6 +635,9 @@ onUnmounted(() => { ++contextVersion; clearTimeout(supplierTimer); clearTimeout(
 </script>
 
 <style scoped>
+.supplier-return-dialog { width: min(960px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; box-sizing: border-box; margin: auto; color: var(--text); background: var(--card-bg); }
+.supplier-return-dialog:not([open]) { display: none; }
+.supplier-return-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 .buying-workspace-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .buying-workspace-tabs .btn { font-size: 13px; }
 .buying-workspace { flex: 1; width: 100%; min-width: 0; height: 100%; min-height: 0; overflow: auto; box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; gap: 16px; }

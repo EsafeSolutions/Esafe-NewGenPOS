@@ -494,8 +494,8 @@ class BuyingTests(unittest.TestCase):
         module = ModuleType("erpnext.accounts.doctype.purchase_invoice.purchase_invoice")
         self.return_doc = Document(doctype="Purchase Invoice", name="RET-1", docstatus=0, items=[Document(
             purchase_invoice_item="ROW-1", conversion_factor=1, qty=-10)], currency="LKR")
-        module.make_purchase_return = Mock(return_value=self.return_doc)
-        self.return_mapper = module.make_purchase_return
+        module.make_debit_note = Mock(return_value=self.return_doc)
+        self.return_mapper = module.make_debit_note
         source = self.native_invoice
         source.company = "Shop"; source.supplier = "SUP"; source.currency = "LKR"
         source.docstatus = 1; source.is_return = 0; source.update_stock = 1; source.taxes = []
@@ -508,6 +508,15 @@ class BuyingTests(unittest.TestCase):
         args.update(overrides)
         with patch.dict(sys.modules, {module.__name__: module}):
             return self.api.return_to_supplier(**args)
+
+    def test_warranty_return_requires_coverage(self):
+        with self.assertRaisesRegex(ValueError, "active supplier warranty"):
+            self.supplier_return(return_type="warranty")
+        self.item.esafepos_supplier_warranty_days = 365
+        self.supplier_return(return_type="warranty")
+        self.assertIn("Supplier warranty return", self.return_doc.remarks)
+        with self.assertRaisesRegex(ValueError, "active supplier warranty"):
+            self.supplier_return(return_type="warranty", posting_date="2028-12-21")
 
     def test_partial_supplier_return_uses_native_stock_and_accounting(self):
         result = self.supplier_return()

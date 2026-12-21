@@ -199,7 +199,8 @@ Reconciliation; there is no additional customer-credit ledger or cash refund.
 
 1. Review the items, credit amount and stock message, then select **Save credit
    note draft**. This creates no credit balance, stock movement or payment.
-2. Review the saved credit note and choose **Submit**. Quantity availability,
+2. The popup shows the produced credit note number, amount and **Submit** button.
+   Review the saved credit note and choose **Submit**. Quantity availability,
    return policy, source/customer/company/currency/account, original rates/units,
    stock handling and native posting permissions are checked again. A lost
    acknowledgement can be retried to recover the same saved draft. Reopen a draft
@@ -216,8 +217,12 @@ Reconciliation; there is no additional customer-credit ledger or cash refund.
 
 ### 4. Apply the credit to another invoice
 
-1. Choose **Use credit note** on the submitted note, or open **Payments → Use
-   credit note** for the selected customer. Refresh balances if needed.
+1. Choose **Use credit note** in the popup after submission to open Payments
+   with that credit selected. You can also open **Payments → Use credit note**.
+   On the customer's next **Receive payment**, **Use available credit** shows
+   their remaining credit and prepares allocation to the selected invoice or
+   oldest invoices. Confirm **Apply credit note**, then collect any remaining
+   invoice balance. Refresh balances if needed.
 2. Select an available submitted credit note. Draft, cancelled, POS, foreign
    currency, used or inaccessible credits cannot be allocated here. The native
    reconciliation account determines availability; target invoices must use the

@@ -213,7 +213,7 @@ import { receiptLayoutFor } from '../../receiptLayout.js'
 
 const extraOptions = Object.entries({receipt_show_loyalty:'Loyalty points section',receipt_show_mrp:'MRP column',receipt_show_line_discount:'Line discounts',receipt_show_total_discount:'Total discount',receipt_show_gross_total:'Gross total',receipt_show_savings:'Savings section',receipt_show_item_count:'Item count',receipt_show_total_qty:'Total quantity',receipt_show_customer:'Customer details',receipt_show_datetime:'Receipt date and time',receipt_show_header_text:'Header text',receipt_show_phone:'Shop phone',receipt_show_footer:'Footer text',receipt_show_custom_fields:'Custom field sections',receipt_show_taxes:'Tax breakdown',receipt_show_change:'Change amount'}).map(([key,label])=>({key,label}))
 function normalizeForm(value = {}) { return { ...RECEIPT_OPTION_DEFAULTS, ...value, receipt_design: value.receipt_design || {} } }
-function setOptionalSections(value) { for (const key of new Set([...extraOptions.map(o=>o.key), ...Object.keys(receiptForm.value).filter(k=>k.startsWith('receipt_show_')), 'receipt_show_item_code','receipt_show_barcode','receipt_show_serial','receipt_show_unit_price','receipt_show_payments','receipt_show_note','receipt_show_discount','receipt_show_saved','receipt_show_cashier','receipt_show_terminal','receipt_show_invoice_barcode','receipt_show_tax_id','receipt_show_address','receipt_show_terms'])) receiptForm.value[key] = value }
+function setOptionalSections(value) { receiptForm.value.receipt_design = { ...receiptForm.value.receipt_design, invoiceQrVisible:value }; for (const key of new Set([...extraOptions.map(o=>o.key), ...Object.keys(receiptForm.value).filter(k=>k.startsWith('receipt_show_')), 'receipt_show_item_code','receipt_show_barcode','receipt_show_serial','receipt_show_unit_price','receipt_show_payments','receipt_show_note','receipt_show_discount','receipt_show_saved','receipt_show_cashier','receipt_show_terminal','receipt_show_invoice_barcode','receipt_show_tax_id','receipt_show_address','receipt_show_terms'])) receiptForm.value[key] = value }
 const session = useSessionStore()
 const loading = ref(false), saving = ref(false), ready = ref(false), error = ref(''), preview = ref(null)
 const defaultForm = ref({ receipt_custom_fields: [] }), posProfiles = ref([]), formats = ref({})
@@ -297,6 +297,7 @@ onActivated(async () => {
   try { const data = await call('esafepos.api.printing_settings.receipt_workspace'); formats.value = data.print_formats || {} } catch { /* Preserve the current draft if status refresh is unavailable. */ }
 })
 const sampleReceipt = {
+  e_invoice_url: 'https://example.test/einvoice?sample=receipt-designer',
   name: 'INV-2026-00042',
   company: session.company || 'Your Store',
   currency: 'LKR',

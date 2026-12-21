@@ -1,5 +1,7 @@
 // Structured display settings only; no arbitrary HTML, CSS or transaction changes.
 export const DESIGN_RANGES = {
+  "invoiceQrVisible": [0, 1, ""],
+  "invoiceQrSize": [20, 48, "mm"],
   "fontSize": [
     9,
     16,
@@ -67,6 +69,7 @@ export function cleanReceiptDesign(input = {}) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid receipt design.')
   const result = {}
   for (const [key, value] of Object.entries(input)) {
+    if (key === 'invoiceQrVisible' && ![0, 1].includes(value)) throw new Error('Choose On or Off for the e-invoice QR code.')
     if (DESIGN_ALIGNMENTS.includes(key)) {
       if (!['left', 'center', 'right'].includes(value)) throw new Error('Choose a valid receipt alignment.')
     } else {

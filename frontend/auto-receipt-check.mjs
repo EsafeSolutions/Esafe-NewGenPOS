@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises'
 const { chromium } = await import('./.label-test-tools/node_modules/playwright/index.mjs')
 const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="app"></div><script type="module">
 import{createApp}from'vue';import{createPinia}from'pinia';import Toggle from'/src/components/AutoReceiptToggle.vue';import{useSessionStore}from'/src/stores/session';import{printManager}from'/src/printing/index';import{automaticReceiptEnabled}from'/src/printing/autoReceipt';import'/src/styles.css';import'/src/motion.css';
-const pinia=createPinia(),session=useSessionStore(pinia);session.posProfile='TEST';session.settings={esafe_printing:{silent:true,automatic_receipt:false}};session.notify=message=>window.notice=message;window.binding={receipt:'TEST-PRINTER'};printManager.resume=async()=>{};printManager.connect=async()=>{if(window.fail)throw Error('Manager unavailable');if(window.hold)await new Promise(resolve=>window.release=resolve);printManager.state.connection='connected'};printManager.binding=async()=>window.binding;
+const pinia=createPinia(),session=useSessionStore(pinia);session.posProfile='TEST';session.settings={esafe_printing:{silent:true,automatic_receipt:true}};session.notify=message=>window.notice=message;window.binding={receipt:'TEST-PRINTER'};printManager.resume=async()=>{};printManager.connect=async()=>{if(window.fail)throw Error('Manager unavailable');if(window.hold)await new Promise(resolve=>window.release=resolve);printManager.state.connection='connected'};printManager.binding=async()=>window.binding;
 createApp({components:{Toggle},template:'<main><h1>Synthetic printing controls</h1><section aria-label="Cart"><Toggle/></section><section aria-label="Payment"><Toggle/></section></main>'}).use(pinia).mount('#app');window.fixture={session,printManager,automaticReceiptEnabled};window.ready=true;
 </script><style>main{padding:24px}section{padding:12px}</style></body></html>`
 const server = await createServer({ cacheDir:'node_modules/.vite-auto-receipt-check',base:'/',resolve:{alias:[{find:/^vue$/,replacement:'vue/dist/vue.esm-bundler.js'}]},server:{host:'127.0.0.1',port:0},plugins:[{name:'toggle-check',configureServer(s){s.middlewares.use('/auto-print',async(req,res)=>{res.setHeader('Content-Type','text/html');res.end(await s.transformIndexHtml('/auto-print',html))})}}] })
@@ -18,6 +18,8 @@ try {
   await page.waitForFunction(()=>window.ready)
   const toggles = page.getByRole('switch',{name:'Auto print receipt'}), help = page.locator('dialog[open]')
   assert.equal(await toggles.count(),2)
+  assert.equal(await toggles.first().isChecked(),false,'Outlet auto default cannot override an untouched manual till')
+  assert.equal(await page.getByText('Manual print: Off',{exact:true}).count(),2)
   await toggles.first().click(); await help.waitFor()
   assert.equal(await toggles.first().isChecked(),false); assert.match(await help.innerText(),/disconnected/)
   await page.getByRole('button',{name:'Not now'}).click()

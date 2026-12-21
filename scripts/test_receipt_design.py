@@ -21,6 +21,16 @@ printing = importlib.import_module("esafepos.api.printing")
 
 
 class ReceiptDesignTests(unittest.TestCase):
+    def test_invoice_qr_controls_and_size_boundaries(self):
+        for visible in (0, 1):
+            for size in (20, 32, 48):
+                value = {"invoiceQrVisible": visible, "invoiceQrSize": size}
+                self.assertEqual(clean_receipt_design(value), value)
+        for value in ({"invoiceQrVisible": True}, {"invoiceQrVisible": 0.5},
+                      {"invoiceQrSize": 19}, {"invoiceQrSize": 49}, {"invoiceQrSize": float("inf")}):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                clean_receipt_design(value)
+
     def test_design_roundtrip_and_zero_values(self):
         value = {"headerAlign": "right", "paddingRight": 2, "paddingTop": 0, "borderWidth": 0}
         self.assertEqual(clean_receipt_design(value), value)

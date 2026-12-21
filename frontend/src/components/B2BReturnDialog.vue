@@ -5,6 +5,16 @@
         <header class="b2b-section-heading"><div><h2>{{ t('Return invoice items') }}</h2><p>{{ invoice.name }} · {{ invoice.customer_name }}</p></div><button class="b2b-icon-button" :disabled="busy" :aria-label="t('Close return')" @click="close"><Icon name="close" /></button></header>
         <p v-if="error" class="b2b-error" role="alert">{{ error }}</p>
         <ProcessingProgress v-if="loading" :label="t('')" />
+        <template v-else-if="saved">
+          <h3>{{ saved.name }}</h3>
+          <p class="b2b-return-total">{{ t('Credit amount') }} <strong>{{ money(Math.abs(saved.payable_total ?? saved.grand_total), saved.currency) }}</strong></p>
+          <p class="b2b-notice" role="status">{{ t(saved.docstatus === 1 ? 'Credit note submitted. This amount is available for this customer’s next payment. Unused credit stays on their account.' : 'Credit note produced as a draft. Submit it to make this amount available for this customer’s next payment.') }}</p>
+          <div class="b2b-inline-actions">
+            <button v-if="saved.docstatus === 0 && canSubmit" class="btn btn-primary" :disabled="busy || offline" @click="submit"><Icon name="check" /> {{ t('Submit') }}</button>
+            <button v-if="saved.docstatus === 1 && canPay" class="btn btn-primary" :disabled="busy || offline" @click="emit('pay', saved)">{{ t('Use credit note') }}</button>
+            <button class="btn btn-outline" :disabled="busy" @click="close">{{ t(saved.docstatus === 1 ? 'Done' : 'Review saved draft') }}</button>
+          </div>
+        </template>
         <template v-else-if="info">
           <B2BHowTo :context="review ? 'return-review' : 'return-select'" expanded />
           <template v-if="!review">
@@ -34,18 +44,20 @@ import { newId } from '../offline'
 import { t } from '../i18n'
 import Icon from './Icon.vue'
 import B2BHowTo from './B2BHowTo.vue'
-const props = defineProps({ invoice: Object, profile: String, offline: Boolean })
-const emit = defineEmits(['close','created','busy'])
+const props = defineProps({ invoice: Object, profile: String, offline: Boolean, canSubmit: Boolean, canPay: Boolean })
+const emit = defineEmits(['close','created','busy','pay'])
+const saved = ref(null)
 const dialog = ref(null), info = ref(null), review = ref(null), quantities = ref({}), serials = ref({}), batches = ref({}), postingDate = ref(''), reason = ref(''), approval = ref(''), loading = ref(true), busy = ref(false), error = ref('')
 const previousFocus = document.activeElement
 let alive = true, attempt
 const selected = computed(() => (info.value?.items || []).filter(row => Number(quantities.value[row.name]) > 0).map(row => ({name:row.name,qty:Number(quantities.value[row.name]),serial_no:serials.value[row.name] || '',batch_no:batches.value[row.name] || ''})))
 const invalidQuantity = computed(() => (info.value?.items || []).some(row => !Number.isFinite(Number(quantities.value[row.name])) || Number(quantities.value[row.name]) < 0 || Number(quantities.value[row.name]) > row.remaining))
 const payload = () => ({items:selected.value,posting_date:postingDate.value,reason:reason.value,approval_request:approval.value.trim() || null})
-async function perform(action) { busy.value=true;emit('busy',true);error.value='';try{await action()}catch(err){if(alive)error.value=err.message}finally{busy.value=false;emit('busy',false)} }
+async function perform(action) { if(busy.value || props.offline)return;busy.value=true;emit('busy',true);error.value='';try{await action()}catch(err){if(alive)error.value=err.message}finally{busy.value=false;emit('busy',false)} }
 async function preview(){await perform(async()=>{const result=await call('esafepos.api.b2b_returns.preview_return',{pos_profile:props.profile,invoice:props.invoice.name,payload:payload()});if(alive)review.value=result})}
-async function save(){await perform(async()=>{const value=payload(),signature=JSON.stringify(value);if(!attempt||attempt.signature!==signature)attempt={signature,key:newId()};const result=await call('esafepos.api.b2b_returns.save_return',{pos_profile:props.profile,invoice:props.invoice.name,payload:value,expected_total:Math.abs(review.value.grand_total),idempotency_key:attempt.key},{timeout:60000});if(alive){attempt=null;emit('created',result)}})}
-function close(){if(!busy.value)emit('close')}
+async function save(){await perform(async()=>{const value=payload(),signature=JSON.stringify(value);if(!attempt||attempt.signature!==signature)attempt={signature,key:newId()};const result=await call('esafepos.api.b2b_returns.save_return',{pos_profile:props.profile,invoice:props.invoice.name,payload:value,expected_total:Math.abs(review.value.grand_total),idempotency_key:attempt.key},{timeout:60000});if(alive){attempt=null;saved.value=result}})}
+async function submit(){if(!props.canSubmit || saved.value?.docstatus!==0)return;await perform(async()=>{const result=await call('esafepos.api.b2b_returns.submit_return',{pos_profile:props.profile,name:saved.value.name,modified:saved.value.modified,expected_total:Math.abs(saved.value.grand_total)},{timeout:60000});if(alive)saved.value=result})}
+function close(){if(!busy.value){if(saved.value)emit('created',saved.value);else emit('close')}}
 function trapFocus(event){const nodes=[...dialog.value.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),summary')];const first=nodes[0],last=nodes.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===dialog.value)){event.preventDefault();last?.focus()}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}}
 onMounted(async()=>{try{const value=await call('esafepos.api.b2b_returns.returnable_items',{pos_profile:props.profile,invoice:props.invoice.name});if(alive){info.value=value;postingDate.value=value.today;for(const row of value.items){quantities.value[row.name]=0;batches.value[row.name]=row.batch_no}}}catch(err){if(alive)error.value=err.message}finally{loading.value=false;await nextTick();dialog.value?.focus()}})
 onBeforeUnmount(()=>{alive=false;emit('busy',false);previousFocus?.focus()})

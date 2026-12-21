@@ -26,7 +26,7 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
 page.setDefaultTimeout(15000)
 const errors = [], calls = [], docs = new Map(), cheques = [], receipts = [], nativePayments = []
 let count = 0, failSave = false, permissions = true, receiptCount = 0, staleSubmit = false
-let failReturnResponse = false
+let failReturnResponse = false, failCreditSubmit = false
 const returnRequests = new Map()
 const customer = { name: 'CUST-001', customer_name: 'Weerakoon Farm Supplies', mobile_no: '0771234567' }
 const kinds = ['Quotation', 'Sales Order', 'Delivery Note', 'Sales Invoice']
@@ -59,7 +59,7 @@ await page.route('**/api/method/**', async route => {
   else if(method.endsWith('b2b_returns.returnable_items')){const source=docs.get(args.invoice);message={currency:'LKR',today:'2026-11-27',update_stock:source.update_stock||0,items:source.items.map(row=>({...row,remaining:row.qty,has_serial_no:0,has_batch_no:0}))}}
   else if(method.endsWith('b2b_returns.preview_return'))message=creditDraft(args)
   else if(method.endsWith('b2b_returns.save_return')){message=returnRequests.get(args.idempotency_key);if(!message){message={...creditDraft(args),name:'CN-PARTIAL-1',modified:'1'};returnRequests.set(args.idempotency_key,message);docs.set(message.name,message)}if(failReturnResponse){failReturnResponse=false;return route.fulfill({status:503,json:{exception:'ValidationError: Acknowledgement lost; retry to recover the saved draft'}})}}
-  else if(method.endsWith('b2b_returns.submit_return')){message=docs.get(args.name);message.docstatus=1;message.status='Return';message.outstanding_amount=message.grand_total;message.modified='2'}
+  else if(method.endsWith('b2b_returns.submit_return')){if(failCreditSubmit)return refuse('Credit submission refused; saved draft retained');message=docs.get(args.name);message.docstatus=1;message.status='Return';message.outstanding_amount=message.grand_total;message.modified='2'}
   else if(method.endsWith('apply_credit_note')){const source=docs.get(args.credit_note),amount=args.allocations.reduce((sum,row)=>sum+row.amount,0);assert(amount<=-source.outstanding_amount);for(const ref of args.allocations){const target=docs.get(ref.name);assert(ref.amount<=target.outstanding_amount);target.outstanding_amount-=ref.amount}source.outstanding_amount+=amount;message={doctype:'EsafePOS B2B Settlement',name:'CREDIT-ALLOC-1',customer_name:customer.customer_name,company:'Weerakoon Agro',currency:'LKR',posting_date:'2026-11-27',collection_context:'Credit note allocation',amount,rows:[{method:'Credit note',source_doctype:'Sales Invoice',source:source.name,amount,allocations:args.allocations.map(row=>({reference_name:row.name,allocated_amount:row.amount}))}]}}
   else if(method.endsWith('save_document')){if(failSave)return refuse('Save refused; draft retained');message=calculate(args.payload);message.name=args.payload.name||`B2B-${++count}`;message.modified=String(Date.now());docs.set(message.name,message)}
   else if(method.endsWith('submit_document')){if(staleSubmit)return refuse('This draft changed elsewhere');message=docs.get(args.name);message.docstatus=1;message.status='Unpaid';message.outstanding_amount=message.grand_total;message.modified=String(Date.now())}
@@ -150,10 +150,21 @@ try {
   assert.equal(calls.filter(row=>row.method.endsWith('save_return')).at(-1).args.idempotency_key,returnKey)
   assert.equal(returnRequests.size,1,'lost-response retry recovers one draft')
   assert.equal(docs.get('CN-PARTIAL-1').docstatus,0)
+  assert.equal(calls.filter(row=>row.method.endsWith('submit_return')).length,0,'producing a draft requires explicit submission')
+  assert.equal(await returning.getByRole('button',{name:'Use credit note',exact:true}).count(),0,'draft credit cannot be spent')
+  for(const [width,height] of [[1440,1050],[390,844]]){await page.setViewportSize({width,height});await page.screenshot({path:path.join(returnOutput,`produced-submit-${width}.png`),fullPage:true})}
+  await page.evaluate(()=>window.test.session.offline=true)
+  assert.equal(await returning.getByRole('button',{name:'Submit',exact:true}).isDisabled(),true)
+  await page.evaluate(()=>window.test.session.offline=false)
+  failCreditSubmit=true
+  await returning.getByRole('button',{name:'Submit',exact:true}).click()
+  await returning.getByRole('alert').filter({hasText:'Credit submission refused'}).waitFor()
+  assert.equal(docs.get('CN-PARTIAL-1').docstatus,0,'failed submit keeps the saved draft')
+  failCreditSubmit=false
   const paymentsBeforeCredit=nativePayments.length
-  await page.getByRole('button',{name:'Submit',exact:true}).click()
-  await page.getByRole('button',{name:'Use credit note',exact:true}).click()
-  await page.getByLabel('Available credit note',{exact:true}).selectOption(await page.getByLabel('Available credit note',{exact:true}).locator('option').nth(1).getAttribute('value'))
+  await returning.getByRole('button',{name:'Submit',exact:true}).click()
+  await returning.getByRole('button',{name:'Use credit note',exact:true}).click()
+  assert.match(await page.getByLabel('Available credit note',{exact:true}).inputValue(),/CN-PARTIAL-1/,'submitted credit is selected automatically')
   await page.getByLabel('Amount to apply',{exact:true}).fill('400')
   const selectedCredit=await page.getByLabel('Available credit note',{exact:true}).inputValue()
   docs.set('CN-OTHER',{...structuredClone(docs.get('CN-PARTIAL-1')),name:'CN-OTHER',return_against:'INV-OLD',grand_total:-100,outstanding_amount:-100})
@@ -177,6 +188,24 @@ try {
   await page.waitForFunction(()=>document.querySelector('select[aria-label="Available credit note"]')?.selectedOptions[0]?.textContent.includes('600.00'))
   assert.equal(await page.getByLabel('Amount to apply',{exact:true}).inputValue(),'0','refresh does not prefill another credit allocation')
   await page.screenshot({path:path.join(returnOutput,'allocation-receipt-desktop.png'),fullPage:true})
+  docs.delete('CN-OTHER') // End the extra-source refresh fixture before the next-payment scenario.
+  await tab('Invoices').click();await page.getByRole('button',{name:'B2B-1',exact:true}).click()
+  await page.getByRole('tab',{name:'Payments',exact:true}).last().click()
+  await page.getByRole('button',{name:'Take payment',exact:true}).click()
+  await page.getByRole('button',{name:'Use available credit',exact:true}).waitFor()
+  for(const [width,height] of [[1440,1050],[390,844]]){await page.setViewportSize({width,height});await page.screenshot({path:path.join(returnOutput,`next-payment-credit-${width}.png`),fullPage:true})}
+  const creditCallsBefore=calls.filter(row=>row.method.endsWith('apply_credit_note')).length
+  await page.getByRole('button',{name:'Use available credit',exact:true}).click()
+  assert.match(await page.getByLabel('Available credit note',{exact:true}).inputValue(),/CN-PARTIAL-1/)
+  assert.equal(await page.getByLabel('Amount to apply',{exact:true}).inputValue(),'600','next payment offers the remaining credit')
+  assert.equal(calls.filter(row=>row.method.endsWith('apply_credit_note')).length,creditCallsBefore,'choosing credit requires confirmation before reconciliation')
+  await page.getByRole('button',{name:'Apply credit note',exact:true}).click()
+  await page.waitForFunction(()=>document.querySelector('select[aria-label="Available credit note"]')?.options.length===1)
+  assert.equal(docs.get('CN-PARTIAL-1').outstanding_amount,0,'credit is consumed only once confirmed')
+  assert.equal(docs.get('B2B-1').outstanding_amount,targetBeforeCredit-1000,'same customer invoice balance uses the remaining credit')
+  await page.getByRole('button',{name:/Pay remaining balance/}).click()
+  assert.equal(Number(await page.getByLabel('Amount',{exact:true}).inputValue()),targetBeforeCredit-1000,'cash payment is prepared from the refreshed remaining balance')
+  assert.equal(nativePayments.length,paymentsBeforeCredit,'preparing the remaining payment does not collect it')
   await tab('Invoices').click();await page.getByRole('button',{name:returnSource.name,exact:true}).click()
   await page.evaluate(()=>window.test.session.offline=true)
   assert.equal(await page.getByRole('button',{name:'Return items',exact:true}).isDisabled(),true)

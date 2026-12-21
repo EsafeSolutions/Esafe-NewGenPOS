@@ -3,7 +3,7 @@ import { reactive } from 'vue'
 const choices = reactive({})
 const keyFor = profile => 'esafepos-auto-receipt:' + encodeURIComponent(profile || '')
 
-export function automaticReceiptEnabled(profile, defaults = {}) {
+export function automaticReceiptEnabled(profile) {
   const key = keyFor(profile)
   if (!(key in choices)) {
     try {
@@ -11,8 +11,14 @@ export function automaticReceiptEnabled(profile, defaults = {}) {
       choices[key] = saved === 'on' ? true : saved === 'off' ? false : null
     } catch { choices[key] = null }
   }
-  return choices[key] ?? !!defaults.automatic_receipt
+  // This till must explicitly opt in. Outlet defaults must never turn an
+  // untouched/off switch into automatic paper output after checkout.
+  return choices[key] === true
 }
+
+window.addEventListener('storage', event => {
+  if (event.key?.startsWith('esafepos-auto-receipt:')) choices[event.key] = event.newValue === 'on'
+})
 
 export function setAutomaticReceipt(profile, enabled) {
   const key = keyFor(profile)

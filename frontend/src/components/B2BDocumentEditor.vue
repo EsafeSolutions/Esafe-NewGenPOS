@@ -93,7 +93,7 @@
     </footer>
     <PasscodeModal v-if="approvalOpen" :discount-context="approvalContext" @approved="discountApproved" @close="approvalOpen = false" />
     <B2BShareDialog v-if="shareOpen" :doctype="draft.doctype" :name="draft.name" :profile="profile" :initial-action="shareAction" @close="shareOpen = false" />
-    <B2BReturnDialog v-if="returnOpen" :invoice="draft" :profile="profile" :offline="offline" @busy="busy = $event" @close="returnOpen = false" @created="returnCreated" />
+    <B2BReturnDialog v-if="returnOpen" :invoice="draft" :profile="profile" :offline="offline" :can-submit="capability.submit && options.can_return" :can-pay="options.can_pay" @busy="busy = $event" @close="returnOpen = false" @created="returnCreated" @pay="returnOpen = false; emit('pay', $event)" />
   </section>
 </template>
 
@@ -204,7 +204,7 @@ async function submit() {
 }
 async function print() { await perform(() => printB2BDocument(draft.value.doctype, draft.value.name)) }
 function openShare(action = '') { shareAction.value = action; shareOpen.value = true }
-function returnCreated(doc) { returnOpen.value = false; busy.value = false; emit('saved', doc); session.notify(t('Credit note draft saved. Review and submit it to make credit available.')) }
+function returnCreated(doc) { returnOpen.value = false; busy.value = false; emit('saved', doc); session.notify(t(doc.docstatus === 1 ? 'Credit note submitted. Credit is ready to allocate.' : 'Credit note draft saved. Review and submit it to make credit available.')) }
 function discountApproved(approval){passcode.value=approval.passcode||'';approvalRequest.value=approval.request||null;approvalOpen.value=false;changed()}
 async function convert(target) {
   await perform(async () => {

@@ -333,6 +333,7 @@ const props = defineProps({
 
 const session = useSessionStore()
 const invoiceQr = computed(() => {
+  if (designStyle.value['--rc-invoiceQrVisible'] === '0') return ''
   const url = String(props.receipt.e_invoice_url || '')
   return !props.receipt.offline && /^https?:\/\//i.test(url) ? bankQrSource({qr_payload:url}) : ''
 })

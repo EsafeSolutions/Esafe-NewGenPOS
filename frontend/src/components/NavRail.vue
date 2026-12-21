@@ -4,7 +4,7 @@
 <template>
   <nav id="pos-navigation" class="rail" :class="{ 'rail-open': mobileOpen, 'rail-collapsed': collapsed && !mobileOpen }" :aria-label="t('POS navigation')"
     data-tour="nav-rail" @click="onNavClick">
-    <div class="rail-brand"><EsafeLogo :compact="collapsed && !mobileOpen" /></div>
+    <button type="button" class="rail-brand" aria-controls="pos-navigation" :aria-expanded="mobileOpen || !collapsed" :aria-label="t('Expand menu from ESAFE logo')" @click="expandFromLogo"><EsafeLogo :compact="collapsed && !mobileOpen" /></button>
     <router-link v-if="!session.reportsOnly" to="/" class="rail-item" :title="t('Sell')" exact-active-class="active">
       <svg viewBox="0 0 24 24"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM3 2h2.5l3.1 11.6A2 2 0 0 0 10.5 15h8.2a2 2 0 0 0 1.9-1.4L23 6H6.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span class="rail-label">{{ t('Sell') }}</span>
@@ -106,6 +106,11 @@ function toggleRail() {
   if (props.mobileOpen || !matchMedia('(min-width:901px)').matches) { emit('toggle'); return }
   collapsed.value = !collapsed.value
   try { localStorage.setItem('esafepos-menu-collapsed', collapsed.value ? '1' : '0') } catch { /* Keep the current tab usable. */ }
+}
+function expandFromLogo() {
+  if (props.mobileOpen) return
+  if (!matchMedia('(min-width:901px)').matches) { emit('toggle'); return }
+  if (collapsed.value) toggleRail()
 }
 
 function onNavClick(event) {

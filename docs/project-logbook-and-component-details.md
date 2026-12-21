@@ -1,13 +1,45 @@
 # ESAFE POS Project Logbook and Component Reference
 
 **Project:** ESAFE POS (Frappe app package `esafepos`)
-**Snapshot:** v8.0.18, repository and product guide updated 2026-12-21<br>
+**Snapshot:** v8.0.23, repository and product guide updated 2026-12-21<br>
 **Purpose:** engineering overview of the product, its features, modules, data model, release history, problems and fixes.
 **Audience:** maintainers, integrators, reviewers, and technical stakeholders.
 
 > This document records the features, engineering history, problems encountered, fixes and verification visible in this repository. For cashier procedures and settings instructions, use the [user guide](user-guide.md) and [website guide](website-guide.md). The [user guide changelog](user-guide.md#19-changelog) retains the operational release wording; this log also includes inherited history, source commits and unresolved deployment checks.
 
 **Find a record:** [Feature inventory](#2-product-features) · [Dated engineering log](#8-project-logbook--release-milestones) · [Historical releases](#historical-release-index) · [Problems and fixes](#problems-encountered-and-fixes) · [Remaining verification](#remaining-verification-and-known-limitations) · [Complete commit history](#complete-commit-history).
+
+## v8.0.23 — Submit produced credit notes and reuse customer credit (2026-12-21)
+
+B2BReturnDialog keeps the saved credit note number and amount in the popup, with explicit Submit, offline/busy guards, retryable submission errors and a post-submit Use credit note action. Review saved draft returns to the existing document editor. B2BDocumentEditor forwards the submitted credit to Payments. B2BSettlementPanel displays available credit on Receive payment and prepares an allocation against the selected invoice or oldest invoices, capped by each outstanding balance. Applying requires confirmation through the existing native reconciliation API; unused credit stays with the customer. No new ledger, DocType or schema is added. Permissions and same customer/company/currency/receivable-account checks remain on the server. After allocating credit to an invoice, Pay remaining balance prepares a cash/bank payment using the refreshed outstanding amount; collection remains a separate confirmed operation.
+
+Verification: fixture-backed B2B browser regression covers explicit submission after production, lost-save-response recovery, failed submit retention, offline blocking, automatic credit selection, partial credit reuse on a later payment and no cash collection during reconciliation. Desktop/mobile screenshots are in docs/screenshots/b2b-returns (produced-submit and next-payment-credit). Production assets rebuilt and release metadata aligned to 8.0.23. No live ERPNext posting was performed.
+
+## v8.0.22 — Receipt designer e-invoice QR controls (2026-12-21)
+
+ReceiptDesignEditor exposes QR visibility and size beside the advanced editor, keeping the common controls visible without opening advanced typography. invoiceQrVisible is a validated numeric 0/1 option and invoiceQrSize is 20–48 mm in the existing receipt_design JSON. Defaults preserve visible QR and 32 mm. ReceiptView reads the design and the shared receipt stylesheet uses the size variable with maximum available width, so preview, built-in PDF/browser output and receipt images match. ReceiptSettings provides a synthetic QR in its sample receipt; Show/Hide optional sections also updates QR visibility. Default and per-outlet save/reset reuse existing configuration permissions and storage; no new DocType, field or migration is needed.
+
+Both Python receipt_design and frontend receiptDesign validate the new keys and size bounds. Raw ESC/POS and ERPNext Print Formats keep their independent layouts. A receipt still needs an existing e-invoice URL; disabling the printed QR does not disable invoice-link sharing.
+
+Verification: receipt-design Python tests, Printing browser checks covering live toggle, 24 mm physical print geometry, 58 mm roll fit at maximum size, default/outlet save and reset, responsive QR control screenshots, production POS/dashboard/inventory builds and aligned versions. Screenshots: docs/screenshots/receipt-qr-designer. Physical printer scan quality still depends on paper, resolution and QR payload length.
+
+## v8.0.21 — Supplier return popup and warranty credits (2026-12-21)
+
+BuyingView uses a native modal dialog for invoice details and returns with focus containment, Escape handling, mobile scrolling and inline errors. buying.return_to_supplier uses ERPNext make_debit_note to fix the missing import. Warranty returns validate each selected row against supplier warranty days and the return date, include return type in retry identity, and record the reason in debit-note remarks. No new DocTypes or fields. These returns remove stock and create credit; repair/replacement shipments are not tracked. Legacy rows without saved days use the current item default, so historical coverage may be approximate.
+
+Verification: 69 buying API tests including warranty coverage boundaries; browser buying workflow, desktop/mobile screenshots, production builds and version alignment.
+
+## v8.0.20 — Explicit manual/automatic receipt printing (2026-12-21)
+
+AutoReceiptToggle labels the states Manual print: Off and Auto print: On, with explanatory hover and accessible text. printing/autoReceipt defaults an unconfigured browser/POS Profile to manual rather than inheriting automatic_receipt from the outlet. Explicit saved choices still win, and storage events update other browser windows. ReceiptModal continues to gate only automatic receipt paper output through this preference; the explicit Print receipt action and cash-drawer behavior are unchanged. Printer setup explains the till opt-in requirement. No server or data model changes.
+
+Verification: shared toggle/default/persistence tests, native offline checkout with Off producing no receipt paper and an explicit manual Print producing PDF, production POS/dashboard/inventory builds and version alignment. Existing automatic-print regression opts in explicitly.
+
+## v8.0.19 — Expand navigation from the logo (2026-12-21)
+
+NavRail makes the existing rail-brand area a native button without changing its visual classes, logo asset or layout. Click, Enter or Space expands the collapsed desktop menu through the existing persisted toggle path. An expanded menu stays open when the logo is selected, including the mobile menu; the separate lower control still collapses it. No API or data model changes.
+
+Verification: browser checks for logo click/keyboard expansion, saved collapse preference, repeated click behavior and existing lower control; desktop/mobile screenshots in docs/screenshots/navigation. Production POS/dashboard/inventory bundles rebuilt and release versions aligned.
 
 ## v8.0.18 — Automatic B2B credit-note loyalty repair (2026-12-21)
 

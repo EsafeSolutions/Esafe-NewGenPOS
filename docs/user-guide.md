@@ -1,6 +1,6 @@
 # ESAFE POS User Guide
 
-*Applies to EsafePOS v8.0.18. This document is updated with every feature change.*
+*Applies to EsafePOS v8.0.23. This document is updated with every feature change.*
 
 > **Note on this document.** Sections 1 to 17 below were written up to v0.17 and are
 > being brought forward release by release; the **changelog in section 18 is
@@ -360,6 +360,8 @@ a label printer (a roll) or on an A4 sheet of labels.
   Permissions, Print labels** limits who may print (open to everyone until you name someone). This controls the Labels section; managers can still open Receipt and Printers when labels are disabled. Existing `/labels` bookmarks open Printing → Labels.
 
 ### Receipt adjustment and printer setup
+
+In **Printing → Receipt**, use **Show e-invoice QR code** to include or hide it and **E-invoice QR size (mm)** to choose 20–48 mm (32 mm by default). Save the default receipt or the selected outlet override. The QR fits within the printable width. The designer uses a sample QR; completed online receipts use their own e-invoice link. These controls apply to built-in PDF/browser receipts and shared images; external Print Formats and raw printers use their own layouts.
 
 **Printing** groups label output, receipt adjustment and printer configuration in one workspace:
 
@@ -1964,6 +1966,11 @@ The earlier entries below cover the shared release history inherited from the or
 | Version | Highlights |
 |---|---|
 | 8.0.16 | Buying adds All purchase invoices, Purchase orders and a native document workflow for requests, enquiries, quotations, receipts, invoices, supplier payments, landed costs and blanket orders. Linked-document progress shows partial receiving/billing/settlement. Standard drafts, recalculation, submission/approval and supported conversions stay in POS; specialist tools/reports use native ERP pages. Run migration; see [Buying workflow](buying-workflow.md). |
+| 8.0.23 | After producing a B2B credit note, submit it directly in the return popup. Use credit note opens the same customer payment with that credit selected. The next Receive payment also offers Use available credit; confirm its allocation, then pay the remaining invoice balance. Unused credit stays available. |
+| 8.0.22 | Printing → Receipt now has Show e-invoice QR code and E-invoice QR size (mm). Set 20–48 mm (default 32 mm), then Save default receipt or Save for this outlet. The live preview and built-in receipt prints/images follow the saved choice. |
+| 8.0.21 | Buying invoice links open a return popup. Warranty return to supplier appears when warranty days exist and validates coverage on the return date. Submitting removes stock and creates supplier credit; repair/replacement shipments are not tracked. Fixed the purchase return import. |
+| 8.0.20 | Receipt printing starts in Manual print: Off on new tills. Off means use Print receipt after the sale; Auto print: On prints automatically after a successful sale. The till remembers the explicit choice and shares it between Sell and Payment. |
+| 8.0.19 | Click the ESAFE logo to expand a collapsed menu, or focus it and press Enter/Space. Use the lower menu control to collapse it. |
 | 8.0.18 | B2B credit notes automatically clear inherited loyalty redemption and use the original invoice's loyalty program. After deploying this update, reopen an existing failed draft and retry Submit; it need not be recreated. The Update Outstanding for Self message describes reusable credit for later reconciliation; that setting remains enabled. Native stock, accounting and loyalty restrictions still apply. |
 | 8.0.17 | Basket highlighting and red numeric values distinguish it in every theme. Click a basket item to edit in a left-sliding drawer; Done, Escape or outside click closes it. Product/plus opens details with warehouse availability and a shareable link for published website products. Filters are compact, the menu control sits at its lower edge, Theme is in Tools and also reaches the paired customer display. Pay opens from its button into the centre. |
 | 8.0.15 | Sale complete is a wide receipt workspace. Print stays beside the fitted preview; WhatsApp, e-invoice, Customer and More actions use right-side tabs. WhatsApp desktop prepares the recipient, text and invoice link for review and Send in the installed app, with web fallback. Scan the receipt QR to open the protected customer e-invoice; offline queued receipts need synchronization and reopening first. |

@@ -34,6 +34,7 @@ import HistoryView from '/src/views/HistoryView.vue'
 import { createReceiptPrintFrame } from '/src/receiptPrint.js'
 import { useSessionStore } from '/src/stores/session.js'
 import { cashDrawer, printManager } from '/src/printing/index.js'
+import { setAutomaticReceipt } from '/src/printing/autoReceipt.js'
 import { processingOperations } from '/src/processing.js'
 import '/src/styles.css'
 const receipt = reactive({ name: 'ACC-PSINV-2026-00004', company: 'Weerakoon Agro',
@@ -52,6 +53,7 @@ const offlineAuto = new URLSearchParams(location.search).get('offlineAuto')
 const slowPrint = new URLSearchParams(location.search).get('slowPrint')
 const visible = reactive({ receipt: true })
 if (offlineAuto || slowPrint) {
+  setAutomaticReceipt(session.posProfile,true)
   session.settings.esafe_printing = { silent: true, automatic_receipt: true, receipt_output: 'raw' }
   if (offlineAuto || slowPrint === 'browser') session.settings.esafe_printing.silent = false
   session.printFormat = 'Server-only format'

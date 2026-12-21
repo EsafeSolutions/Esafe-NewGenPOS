@@ -5,6 +5,8 @@ import json
 import math
 
 RANGES = {
+    "invoiceQrVisible": [0, 1],
+    "invoiceQrSize": [20, 48],
     "fontSize": [
         9,
         16
@@ -67,6 +69,8 @@ def clean_receipt_design(value):
         raise ValueError("Invalid receipt design.")
     result = {}
     for key, item in value.items():
+        if key == "invoiceQrVisible" and (isinstance(item, bool) or item not in (0, 1)):
+            raise ValueError("Choose On or Off for the e-invoice QR code.")
         if key in ALIGNMENTS:
             if item not in ("left", "center", "right"):
                 raise ValueError("Choose a valid receipt alignment.")

@@ -1,6 +1,6 @@
 # POS layout, motion and store favorites
 
-Applies to version 8.0.17. Run the site migration before using shared favorites.
+Applies to version 8.0.22. Run the site migration before using shared favorites.
 
 ## Selling
 
@@ -57,7 +57,7 @@ Primary action labels retain their theme foreground during hover, press and focu
 
 ## Automatic receipt switch
 
-Use the printer-icon **Auto print** spring switch beside Gift or on Payment. Both show the same browser/POS Profile preference, initially inherited from the outlet default. Off suppresses automatic receipts for future completed sales; manual Print remains available. Turning off does not cancel a job already sent or change cash-drawer behavior.
+Use the printer-icon **Auto print** spring switch beside Gift or on Payment. Both show the same browser/POS Profile preference, starting in Manual print: Off until this till explicitly opts in. Off suppresses automatic receipts for future completed sales; manual Print remains available. Turning off does not cancel a job already sent or change cash-drawer behavior.
 
 If ESAFE Printer Manager is disconnected, enabling opens setup help and stays off. Start the manager, install its certificate through native Settings, select **Connect and enable**, and approve the website and browser local-network prompt. POS Printing must already have silent printing enabled and an approved receipt-printer assignment; ask a manager to configure these if needed. Cancel or Escape leaves the preference unchanged. No test receipt is sent by the toggle.
 
@@ -72,3 +72,7 @@ WhatsApp desktop prepares the reviewed mobile number, message and e-invoice link
 Online submitted receipts show a QR for the existing protected e-invoice URL. The QR also appears in PDF/browser prints and shared receipt images. Existing expiration/access rules apply. Queued offline receipts get no public link until synchronized and reopened.
 
 The basket has its own accent edge and fill in every theme, with red line amounts and totals. Click an item card to open its left drawer; the selected row stays highlighted. Done, Escape and outside click dismiss it. Theme selection is in Tools and synchronizes with the paired customer display. Pay transforms from its button into the central dialog; reduced motion skips this transition. The logo is highlighted and the menu toggle sits at its bottom edge.
+
+The switch states are explicit: **Manual print: Off** leaves receipt paper printing to the Print receipt button after the sale. **Auto print: On** requests automatic printing after a successful sale. Existing saved choices remain; a new till never opts in just because the outlet default is enabled.
+
+In Printing → Receipt, the designer can hide/show the e-invoice QR and set its size from 20–48 mm, with a 32 mm default and an available-width cap. Save for all receipts or a selected outlet. The built-in preview, PDF/browser output and images use the saved design. Invoice-link sharing stays available when the printed QR is off.

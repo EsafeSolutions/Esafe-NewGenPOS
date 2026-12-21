@@ -7,15 +7,15 @@ import { installEsafeTestBridge } from './test-utils/esafeBridge.mjs'
 const { chromium }=await import('./.label-test-tools/node_modules/playwright/index.mjs')
 const html=`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="app"></div><script type="module">
 import {createApp,h,ref,nextTick} from 'vue';import {createPinia} from 'pinia';import {createRouter,createMemoryHistory} from 'vue-router';
-import ReceiptModal from '/src/components/ReceiptModal.vue';import {useSessionStore} from '/src/stores/session.js';import {printManager,cashDrawer,nativeReceipt} from '/src/printing/index.js';import {printJournal} from '/src/printing/journal.js';import {useCartStore} from '/src/stores/cart.js';import {listQueue} from '/src/offline.js';import '/src/styles.css';
+import {setAutomaticReceipt} from '/src/printing/autoReceipt.js';import ReceiptModal from '/src/components/ReceiptModal.vue';import {useSessionStore} from '/src/stores/session.js';import {printManager,cashDrawer,nativeReceipt} from '/src/printing/index.js';import {printJournal} from '/src/printing/journal.js';import {useCartStore} from '/src/stores/cart.js';import {listQueue} from '/src/offline.js';import '/src/styles.css';
 const pinia=createPinia(),session=useSessionStore(pinia),cart=useCartStore(pinia);session.loaded=true;session.user='cashier';session.posProfile='Till';session.company='Offline Store';session.currency='LKR';session.invoiceMode='POS Invoice';session.registerSession={name:'SHIFT',status:'Open'};session.permissions={sell:true,can_cash_out:true,can_reprint:true};session.settings={esafe_printing:{silent:true,automatic_receipt:true,receipt_output:'raw',copies:1},receipt_template:'Retail',show_out_of_stock:1};session.paymentModes=[{mode_of_payment:'Cash',type:'Cash'}];session.notify=message=>window.notices.push(message);window.notices=[];
 window.up=false;Object.defineProperty(navigator,'onLine',{get:()=>window.up});session.offline=true;
 await printManager.resume();await printManager.connect({explicit:true});await printManager.saveBinding('Till',{receipt:'receipt-id'},async()=>{});
-const binding=await printManager.binding('Till');binding.drawer={enabled:true,automatic:true,printerId:'receipt-id',pin:0,onMs:100,offMs:500};await printJournal.saveSetting('binding:Till',binding);
+setAutomaticReceipt('Till',true);const binding=await printManager.binding('Till');binding.drawer={enabled:true,automatic:true,printerId:'receipt-id',pin:0,onMs:100,offMs:500};await printJournal.saveSetting('binding:Till',binding);
 const shown=ref(false),saleKey='offline-test-sale',receipt={offline:true,name:'QUEUED-'+saleKey,idempotency_key:saleKey,doctype:'POS Invoice',pos_profile:'Till',company:'Offline Store',currency:'LKR',customer_name:'Walk-in',posting_date:'2026-12-18',posting_time:'12:00:00',grand_total:100,paid_amount:100,items:[{item_code:'ITEM',item_name:'Cached item',qty:1,rate:100,amount:100}],payments:[{mode_of_payment:'Cash',amount:100}],receipt_settings:{receipt_logo:'/blocked-logo.svg',receipt_branding_mode:'Name and logo'}};
 await printJournal.saveSetting('print-image:/blocked-logo.svg','data:image/svg+xml;base64,'+btoa('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><rect width="12" height="12"/></svg>'));
 const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',component:{render:()=>null}}]});await router.push('/');await router.isReady();createApp({render:()=>shown.value?h(ReceiptModal,{receipt,autoPrint:true,onClose:()=>shown.value=false}):h('div','Ready for sale')}).use(pinia).use(router).mount('#app');
-window.test={session,cart,receipt,printManager,cashDrawer,printJournal,listQueue,nativeReceipt,show:async()=>{shown.value=false;await nextTick();shown.value=true;await nextTick()}};window.ready=true;
+window.test={setAutomaticReceipt,session,cart,receipt,printManager,cashDrawer,printJournal,listQueue,nativeReceipt,show:async()=>{shown.value=false;await nextTick();shown.value=true;await nextTick()}};window.ready=true;
 </script></body></html>`
 const server=await createServer({root:import.meta.dirname,base:'/',cacheDir:'node_modules/.vite-offline-native',server:{port:0,host:'127.0.0.1',hmr:false},plugins:[{name:'offline-native',configureServer(s){s.middlewares.use('/offline-native.html',async(req,res)=>{res.setHeader('Content-Type','text/html');res.end(await s.transformIndexHtml('/offline-native.html',html))})}}]})
 await server.listen()
@@ -89,6 +89,20 @@ try {
   assert.equal(await page.evaluate(()=>testBridge.prints.at(-1).format),'pdf')
   assert.equal(api.length,afterBusySale,'HTTP 429 compute exhaustion cannot stop or add ERP dependencies to local receipt/drawer output')
   assert.equal(await page.evaluate(async()=>(await test.listQueue()).length),3)
+  // A new completed sale with Off must leave paper to the explicit Print action.
+  await page.evaluate(async()=>{
+    test.setAutomaticReceipt('Till',false)
+    const binding=await test.printManager.binding('Till');binding.drawer.enabled=false
+    await test.printJournal.saveSetting('binding:Till',binding)
+    Object.assign(test.receipt,{name:'MANUAL-ONLY',idempotency_key:'manual-only',offline:true})
+    test.session.offline=true;window.up=false
+    await test.show()
+  })
+  const manualButton=page.locator('[data-tour="receipt-print"]')
+  await manualButton.waitFor();await page.waitForFunction(()=>!document.querySelector('[data-tour="receipt-print"]').disabled)
+  assert.equal(await page.evaluate(()=>testBridge.prints.length),4,'Off does not print after the completed sale')
+  await manualButton.click();await page.waitForFunction(()=>testBridge.prints.length===5)
+  assert.equal(await page.evaluate(()=>testBridge.prints.at(-1).format),'pdf','Explicit manual Print receipt still works')
   const output=path.resolve(import.meta.dirname,'../docs/screenshots/offline-native')
   await mkdir(output,{recursive:true})
   await page.locator('.receipt-progress').waitFor({state:'detached'})

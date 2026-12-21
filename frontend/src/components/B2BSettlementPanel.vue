@@ -3,6 +3,11 @@
     <header class="b2b-section-heading"><div><h2>{{ t('Customer settlement') }}</h2><p class="muted">{{ t('Settle invoices, receive a deposit, or use an existing advance.') }}</p></div><button class="btn btn-outline" :disabled="busy || offline" @click="emit('refresh')"><Icon name="refresh" /> {{ t('Refresh balances') }}</button></header>
     <p v-if="!options.can_pay" class="b2b-notice">{{ t('Customer payment capability and Payment Entry permissions are required to post collections.') }}</p>
     <p v-if="error" class="b2b-error" role="alert">{{ error }}</p>
+    <div v-if="operation === 'receive' && availableCredit > 0" class="b2b-notice">
+      <p>{{ t('Available credit for this customer') }}: <strong>{{ money(availableCredit, options.currency) }}</strong></p>
+      <button v-if="account.can_reconcile" class="btn btn-outline" :disabled="busy || offline || !options.can_pay || account.can_apply_credit === false" @click="useAvailableCredit">{{ t('Use available credit') }}</button>
+      <p>{{ t('Apply credit to this customer’s invoices, then pay any remaining balance. Unused credit stays available for the next payment.') }}</p>
+    </div>
     <nav class="b2b-subtabs" :aria-label="t('Settlement type')"><button :class="{active: operation === 'receive'}" @click="operation = 'receive'">{{ t('Receive payment') }}</button><button v-if="account.can_reconcile" :class="{active: operation === 'advance'}" @click="operation = 'advance'">{{ t('Apply advance') }}</button><button v-if="account.can_reconcile" :class="{active: operation === 'credit'}" @click="operation = 'credit'">{{ t('Use credit note') }}</button></nav>
     <B2BHowTo :context="operation === 'credit' ? 'credit' : operation === 'advance' ? 'advance' : 'payments'" />
     <div class="b2b-payment-layout">
@@ -38,6 +43,7 @@
     <section v-if="receipt" class="b2b-receipt-section">
       <div ref="receiptElement" class="b2b-receipt"><h2>{{ t('Customer settlement receipt') }}</h2><p><b>{{ receipt.customer_name }}</b> · {{ receipt.company }} · {{ receipt.posting_date }}</p><p>{{ receipt.name }} · {{ t(receipt.collection_context) }}</p><table><thead><tr><th>{{ t('Method / reference') }}</th><th>{{ t('Status') }}</th><th class="b2b-num">{{ t('Amount') }}</th></tr></thead><tbody><tr v-for="(row, index) in receipt.rows" :key="index"><td>{{ row.mode_of_payment || row.method }}<small>{{ row.reference_no || row.source }} {{ row.reference_date }}</small><small v-for="ref in row.allocations" :key="ref.reference_name">{{ ref.reference_name }}: {{ money(ref.allocated_amount, receipt.currency) }}</small></td><td>{{ row.cheque ? t(row.status === 'Cleared' ? 'Cleared' : row.status === 'Received' || row.status === 'Deposited' ? 'Awaiting clearance' : row.status) : row.docstatus === 2 ? t('Cancelled') : t(row.method === 'Credit note' ? 'Credit allocation recorded' : row.method === 'Existing advance' ? 'Advance allocated' : 'Posted') }}<small>{{ row.payment || row.cheque }}</small></td><td class="b2b-num">{{ money(row.amount, receipt.currency) }}</td></tr></tbody></table><p>{{ t('Cheques awaiting clearance are excluded from settled payments.') }}</p></div>
       <div class="b2b-inline-actions">
+      <button v-if="receipt.rows?.some(row => row.method === 'Credit note') && focusedOutstanding > 0" class="btn btn-primary" :disabled="busy || offline" @click="payRemainingBalance">{{ t('Pay remaining balance') }} · {{ money(focusedOutstanding, options.currency) }}</button>
       <button class="btn btn-outline" :disabled="busy || offline" @click="printReceipt"><Icon name="download" /> {{ t('Print receipt') }}</button>
       <button class="btn btn-outline" :disabled="busy || offline" @click="openShare()"><Icon name="upload" /> {{ t('Share receipt') }}</button>
       <button class="btn btn-outline" :disabled="busy || offline" @click="openShare('pdf')">{{ t('Get PDF') }}</button>
@@ -72,6 +78,8 @@ const preferredMode = method => modesFor(method).find(mode => (method === 'Chequ
 function addTender() { const method = modesFor('Cash').length ? 'Cash' : 'Bank Transfer'; tenders.value.push({ key: newId(), method, amount: 0, mode_of_payment: modesFor(method)[0]?.name || '', reference_no: '', reference_date: props.options.today, bank: '' }) }
 addTender()
 const availableSources = computed(() => (operation.value === 'credit' ? props.account.credit_notes : props.account.advances) || [])
+const availableCredit = computed(() => (props.account.credit_notes || []).reduce((sum, row) => sum + Number(row.amount || 0), 0))
+const focusedOutstanding = computed(() => props.focus?.doctype === 'Sales Invoice' && !props.focus.is_return ? Number(props.account.invoices?.find(row => row.name === props.focus.name)?.outstanding_amount || 0) : 0)
 const sourceKey = row => JSON.stringify([row.doctype, row.name, row.reference_row || ''])
 const advance = computed(() => availableSources.value.find(row => sourceKey(row) === advanceKey.value) || null)
 watch(availableSources, rows => { if(advanceKey.value && !rows.some(row => sourceKey(row) === advanceKey.value)){advanceKey.value='';advanceAmount.value=0} })
@@ -102,12 +110,38 @@ watch(() => props.focus, focus => {
   tenders.value[0].amount = focus.doctype === 'Sales Invoice' ? Number(focus.outstanding_amount || 0) : (focus.payable_total ?? focus.grand_total ?? 0)
 }, { immediate: true })
 watch(() => [props.account.credit_notes, props.focus], () => { if(props.focus?.is_return && operation.value === 'credit' && initializedCreditFocus !== props.focus.name){const index=(props.account.credit_notes || []).findIndex(row=>row.name===props.focus.name);if(index >= 0){advanceKey.value=sourceKey(props.account.credit_notes[index]);advanceAmount.value=props.account.credit_notes[index].amount;initializedCreditFocus=props.focus.name}} }, {immediate:true})
-watch(operation,()=>{advanceKey.value='';advanceAmount.value=0;if(allocationMode.value==='deposit')allocationMode.value='oldest';touch()})
+watch(operation,()=>{advanceKey.value='';advanceAmount.value=0;if(allocationMode.value==='deposit')allocationMode.value='oldest';touch()}, {flush:'sync'})
 watch(() => props.existingReceipt, value => { receipt.value = value; shareOpen.value = false })
 watch(busy, value => emit('busy', value))
 function touch() { emit('dirty', true); error.value = '' }
 function changeMethod(row) { row.mode_of_payment = preferredMode(row.method)?.name || ''; touch() }
 function selectAdvance() { advanceAmount.value = advance.value?.amount || 0; if (allocationMode.value === 'deposit') allocationMode.value = 'oldest'; touch() }
+function useAvailableCredit() {
+  const source = props.account.credit_notes?.find(row => Number(row.amount) > 0)
+  if (!source || busy.value || props.offline || !props.account.can_reconcile || props.account.can_apply_credit === false || !props.options.can_pay) return
+  operation.value = 'credit'
+  advanceKey.value = sourceKey(source)
+  let remaining = Number(source.amount)
+  for (const row of props.account.invoices || []) {
+    if (allocationMode.value === 'selected' && !chosen.value.includes(row.name)) continue
+    const amount = Math.min(Number(row.outstanding_amount), remaining)
+    amounts.value[row.name] = amount
+    remaining = roundCurrency(remaining - amount)
+  }
+  advanceAmount.value = roundCurrency(Number(source.amount) - remaining)
+  touch()
+}
+function payRemainingBalance() {
+  if (!focusedOutstanding.value || busy.value || props.offline) return
+  operation.value = 'receive'
+  allocationMode.value = 'selected'
+  chosen.value = [props.focus.name]
+  amounts.value[props.focus.name] = focusedOutstanding.value
+  tenders.value = []
+  addTender()
+  tenders.value[0].amount = focusedOutstanding.value
+  touch()
+}
 async function post() {
   if (!canPost.value) return
   busy.value = true; error.value = ''

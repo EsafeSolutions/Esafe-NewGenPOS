@@ -139,7 +139,7 @@ await page.route('**/api/method/**', async route => {
   }
   if (method === 'invoice_details') {
     const invoice = invoices.find(row => row.name === args.name)
-    message = { ...invoice, update_stock: 1, supplier: 'SUP-001', items: (invoice.items || [{ item_code: item.name, qty: 85, rate: 100 }]).map((row, index) => ({ ...row, name: `${invoice.name}-ROW-${index}`, item_name: item.item_name, uom: item.stock_uom, valuation_rate: 110 })), costs: (invoice.costs || []).map((row, index) => ({ ...row, name: `${invoice.name}-TAX-${index}`, charge_type: 'Actual', rate: 0, category: row.kind === 'tax' ? 'Total' : 'Valuation and Total' })) }
+    message = { ...invoice, update_stock: 1, supplier: 'SUP-001', items: (invoice.items || [{ item_code: item.name, qty: 85, rate: 100 }]).map((row, index) => ({ ...row, name: `${invoice.name}-ROW-${index}`, item_name: item.item_name, supplier_warranty_days: row.supplier_warranty_days ?? 0, uom: item.stock_uom, valuation_rate: 110 })), costs: (invoice.costs || []).map((row, index) => ({ ...row, name: `${invoice.name}-TAX-${index}`, charge_type: 'Actual', rate: 0, category: row.kind === 'tax' ? 'Total' : 'Valuation and Total' })) }
   }
   await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ message }) })
 })
@@ -156,6 +156,7 @@ try {
   await page.getByText('Unpaid purchase invoices', { exact: true }).waitFor()
   assert.ok(await page.locator('.buying-workspace').evaluate(el => el.getBoundingClientRect().width >= window.innerWidth - 1), 'Buying fills its flex parent')
   await screenshot('account-desktop.png')
+  if (await page.locator('dialog[open]').count()) await page.getByRole('button', { name: 'Close details', exact: true }).click()
   await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
   await page.getByLabel('Supplier invoice number', { exact: true }).fill('GF-2959')
   await page.getByLabel('Add items', { exact: true }).fill('seed')
@@ -174,9 +175,11 @@ try {
   await page.getByLabel('Unit cost for Premium vegetable seed').fill('100')
   // Switching supplier retains separate drafts and does not carry a bill to another supplier.
   await page.getByRole('button', { name: /Lanka Seed Company/ }).click()
+  if (await page.locator('dialog[open]').count()) await page.getByRole('button', { name: 'Close details', exact: true }).click()
   await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
   assert.equal(await page.getByLabel('Supplier invoice number', { exact: true }).inputValue(), '')
   await page.getByRole('button', { name: /Greenfield Agri Supplies/ }).click()
+  if (await page.locator('dialog[open]').count()) await page.getByRole('button', { name: 'Close details', exact: true }).click()
   await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
   assert.equal(await page.getByLabel('Supplier invoice number', { exact: true }).inputValue(), 'GF-2959')
   await screenshot('purchase-desktop.png')
@@ -244,6 +247,7 @@ try {
 
   // Create a missing product without leaving or submitting the supplier draft.
   await page.setViewportSize({ width: 1440, height: 1050 })
+  if (await page.locator('dialog[open]').count()) await page.getByRole('button', { name: 'Close details', exact: true }).click()
   await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
   await page.getByLabel('Supplier invoice number', { exact: true }).fill('GF-EMERGENCY-1')
   await page.getByLabel('Add items', { exact: true }).fill('Emergency rice')
@@ -348,6 +352,7 @@ try {
   canEditPrices = false
   await page.reload()
   await page.getByRole('button', { name: /Greenfield Agri Supplies/ }).click()
+  if (await page.locator('dialog[open]').count()) await page.getByRole('button', { name: 'Close details', exact: true }).click()
   await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
   await page.getByRole('button', { name: 'Emergency item entry', exact: true }).click()
   assert.equal(await dialog.getByLabel('Standard selling price', { exact: false }).isDisabled(), true)
@@ -362,6 +367,7 @@ try {
   canEditPrices = true; sellingPriceList = null
   await page.reload()
   await page.getByRole('button', { name: /Greenfield Agri Supplies/ }).click()
+  if (await page.locator('dialog[open]').count()) await page.getByRole('button', { name: 'Close details', exact: true }).click()
   await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
   await page.getByRole('button', { name: 'Emergency item entry', exact: true }).click()
   assert.equal(await dialog.getByLabel('Standard selling price', { exact: false }).isDisabled(), true)
@@ -370,6 +376,7 @@ try {
   sellingPriceList = { name: 'Retail USD', currency: 'USD' }
   await page.reload()
   await page.getByRole('button', { name: /Greenfield Agri Supplies/ }).click()
+  if (await page.locator('dialog[open]').count()) await page.getByRole('button', { name: 'Close details', exact: true }).click()
   await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
   await page.getByRole('button', { name: 'Emergency item entry', exact: true }).click()
   assert.equal(await dialog.getByLabel('Standard selling price (USD)', { exact: true }).isEnabled(), true)
@@ -380,6 +387,7 @@ try {
   canCreateItem = false
   await page.reload()
   await page.getByRole('button', { name: /Greenfield Agri Supplies/ }).click()
+  if (await page.locator('dialog[open]').count()) await page.getByRole('button', { name: 'Close details', exact: true }).click()
   await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
   assert.equal(await page.getByRole('button', { name: 'Emergency item entry', exact: true }).count(), 0)
   await page.getByLabel('Add items', { exact: true }).fill('Unlisted product')
@@ -392,6 +400,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 1050 })
   await page.reload()
   await page.getByRole('button', { name: /Greenfield Agri Supplies/ }).click()
+  if (await page.locator('dialog[open]').count()) await page.getByRole('button', { name: 'Close details', exact: true }).click()
   await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
   await page.getByLabel('Add items', { exact: true }).fill('seed')
   await page.getByRole('button', { name: /Premium vegetable seed/ }).click()
@@ -415,6 +424,8 @@ try {
   const sourceName = `PINV-${String(invoiceNumber).padStart(4, '0')}`
   await page.getByRole('button', { name: sourceName, exact: true }).last().click()
   await page.getByLabel(/Return quantity/).fill('1')
+  assert.equal(await page.locator('dialog:modal').count(), 1)
+  await page.locator('dialog select').first().selectOption('warranty')
   await page.getByLabel('Returned serial numbers (one per line, if tracked)').fill('STOCK-001')
   await page.getByRole('button', { name: 'Review supplier return', exact: true }).click()
   await page.getByRole('button', { name: 'Submit supplier return and credit', exact: true }).waitFor()
@@ -427,8 +438,10 @@ try {
   await page.getByRole('status').filter({ hasText: 'Supplier return RETURN-1 submitted' }).waitFor()
   assert.equal(balance, beforeReturn - 100)
   const returned = calls.find(row => row.method === 'return_to_supplier' && !row.args.preview)
+  assert.equal(returned.args.return_type, 'warranty')
   assert.equal(returned.args.items[0].qty, 1)
   assert.equal(returned.args.items[0].serial_no, 'STOCK-001')
+  if (await page.locator('dialog[open]').count()) await page.getByRole('button', { name: 'Close details', exact: true }).click()
   await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
 
   // Credit fixed freight and tax directly, then receive a partial cash refund.
@@ -508,7 +521,8 @@ try {
   // Carry the unused credit into successive future purchases, retaining excess payable.
   Object.assign(item, { has_serial_no: 0, has_batch_no: 0, has_expiry_date: 0 })
   for (const [cost, applied] of [[40, 40], [50, 20]]) {
-    await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
+    if (await page.locator('dialog[open]').count()) await page.getByRole('button', { name: 'Close details', exact: true }).click()
+  await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
     await page.getByLabel('Add items', { exact: true }).fill('seed')
     await page.getByRole('button', { name: /Premium vegetable seed/ }).click()
     await page.getByLabel('Unit cost for Premium vegetable seed').fill(String(cost))
@@ -530,6 +544,7 @@ try {
   canApplyCredit = false
   await page.reload()
   await page.getByRole('button', { name: /Greenfield Agri Supplies/ }).click()
+  if (await page.locator('dialog[open]').count()) await page.getByRole('button', { name: 'Close details', exact: true }).click()
   await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
   assert.equal(await page.getByLabel('Apply available supplier credits to this purchase').count(), 0)
 
@@ -541,6 +556,7 @@ try {
   await page.getByLabel(/^Supplier group/).selectOption('Agriculture')
   await page.getByRole('button', { name: 'Save supplier', exact: true }).click()
   await page.getByRole('status').filter({ hasText: 'Harvest Freight Services' }).waitFor()
+  if (await page.locator('dialog[open]').count()) await page.getByRole('button', { name: 'Close details', exact: true }).click()
   await page.getByRole('button', { name: 'New purchase invoice', exact: true }).click()
   await page.evaluate(() => { test.session.offline = true })
   await page.getByRole('alert').filter({ hasText: 'cannot be queued offline' }).waitFor()

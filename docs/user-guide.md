@@ -1,6 +1,6 @@
 # ESAFE POS User Guide
 
-*Applies to EsafePOS v8.0.23. This document is updated with every feature change.*
+*Applies to EsafePOS v8.0.24. This document is updated with every feature change.*
 
 > **Note on this document.** Sections 1 to 17 below were written up to v0.17 and are
 > being brought forward release by release; the **changelog in section 18 is
@@ -1966,6 +1966,7 @@ The earlier entries below cover the shared release history inherited from the or
 | Version | Highlights |
 |---|---|
 | 8.0.16 | Buying adds All purchase invoices, Purchase orders and a native document workflow for requests, enquiries, quotations, receipts, invoices, supplier payments, landed costs and blanket orders. Linked-document progress shows partial receiving/billing/settlement. Standard drafts, recalculation, submission/approval and supported conversions stay in POS; specialist tools/reports use native ERP pages. Run migration; see [Buying workflow](buying-workflow.md). |
+| 8.0.24 | Product + adds directly to the cart; click the image, name or card body for details. Required serial scanning and stock checks still apply. |
 | 8.0.23 | After producing a B2B credit note, submit it directly in the return popup. Use credit note opens the same customer payment with that credit selected. The next Receive payment also offers Use available credit; confirm its allocation, then pay the remaining invoice balance. Unused credit stays available. |
 | 8.0.22 | Printing → Receipt now has Show e-invoice QR code and E-invoice QR size (mm). Set 20–48 mm (default 32 mm), then Save default receipt or Save for this outlet. The live preview and built-in receipt prints/images follow the saved choice. |
 | 8.0.21 | Buying invoice links open a return popup. Warranty return to supplier appears when warranty days exist and validates coverage on the return date. Submitting removes stock and creates supplier credit; repair/replacement shipments are not tracked. Fixed the purchase return import. |

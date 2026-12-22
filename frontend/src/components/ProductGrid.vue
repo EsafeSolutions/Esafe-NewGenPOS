@@ -14,7 +14,7 @@
     </div>
     <div v-else class="grid" :class="mode">
       <button v-if="session.settings.enable_speed_add" type="button" class="tile card btn btn-outline" :disabled="session.offline" @click="$emit('speed-add')"><Icon name="plus" /><strong>Speed add item</strong><small>Create and sell now</small></button>
-      <article v-for="item in visibleItems.slice(0, rendered)" :key="item.item_code" class="tile card" :class="{ 'content-handoff': handoff }">
+      <article v-for="item in visibleItems.slice(0, rendered)" :key="item.item_code" class="tile card" :class="{ 'content-handoff': handoff }" @click="inspectCard($event, item)">
         <FavoriteHeart class="tile-favorite" :active="favorites.has(item.item_code)" :disabled="!favorites.ready" :label="t(favorites.has(item.item_code) ? 'Remove store favorite' : 'Add store favorite') + ': ' + item.item_name" @change="favorites.edit(item.item_code, $event, item)" />
         <button type="button" class="tile-main"
           @click="$emit('inspect', item)">
@@ -35,7 +35,7 @@
             </small>
           </div>
           <button type="button" class="btn btn-icon tile-add" :title="t('Add {item} to cart', { item: item.item_name })"
-            :aria-label="t('Add {item} to cart', { item: item.item_name })" @click="$emit('inspect', item)">
+            :aria-label="t('Add {item} to cart', { item: item.item_name })" @click.stop="$emit('select', item)">
             <Icon name="plus" />
           </button>
         </div>
@@ -61,7 +61,10 @@ import { t } from '../i18n'
 import { displayedStock, showsTotalStock } from '../itemStock'
 
 const props = defineProps({ mode: { type: String, default: 'image' }, favoritesOnly: Boolean })
-defineEmits(['select', 'inspect', 'speed-add'])
+const emit = defineEmits(['select', 'inspect', 'speed-add'])
+function inspectCard(event, item) {
+  if (!event.target.closest('button,a,input,select,textarea')) emit('inspect', item)
+}
 const catalog = useCatalogStore()
 const session = useSessionStore()
 const favorites = useFavoritesStore()

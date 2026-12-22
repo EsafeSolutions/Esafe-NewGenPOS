@@ -1,8 +1,22 @@
 {
-  "current_version": "8.0.23",
+  "current_version": "8.0.24",
   "tracking_started": "0.70.0",
   "previous_version": "0.69.5",
   "releases": [
+    {
+      "number": 26,
+      "version": "8.0.24",
+      "date": "2026-12-21",
+      "title": "Quick add from the product plus button",
+      "changes": [
+        {
+          "id": "X-010",
+          "type": "fix",
+          "title": "Separate quick add from product details",
+          "text": "The plus button adds the product directly to the cart without opening item details. Clicking its image, name or non-control card area opens the detail popup. Favorite controls remain independent. Stock checks and required serial scanning remain enforced."
+        }
+      ]
+    },
     {
       "number": 25,
       "version": "8.0.23",

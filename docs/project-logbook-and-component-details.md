@@ -1,13 +1,19 @@
 # ESAFE POS Project Logbook and Component Reference
 
 **Project:** ESAFE POS (Frappe app package `esafepos`)
-**Snapshot:** v8.0.23, repository and product guide updated 2026-12-21<br>
+**Snapshot:** v8.0.24, repository and product guide updated 2026-12-21<br>
 **Purpose:** engineering overview of the product, its features, modules, data model, release history, problems and fixes.
 **Audience:** maintainers, integrators, reviewers, and technical stakeholders.
 
 > This document records the features, engineering history, problems encountered, fixes and verification visible in this repository. For cashier procedures and settings instructions, use the [user guide](user-guide.md) and [website guide](website-guide.md). The [user guide changelog](user-guide.md#19-changelog) retains the operational release wording; this log also includes inherited history, source commits and unresolved deployment checks.
 
 **Find a record:** [Feature inventory](#2-product-features) · [Dated engineering log](#8-project-logbook--release-milestones) · [Historical releases](#historical-release-index) · [Problems and fixes](#problems-encountered-and-fixes) · [Remaining verification](#remaining-verification-and-known-limitations) · [Complete commit history](#complete-commit-history).
+
+## v8.0.24 — Product plus quick add (2026-12-21)
+
+ProductGrid restores the select event on the plus button and stops propagation so it adds directly through SellView.addToCart. Image/name and non-control card clicks emit inspect for the existing details popup; favorite and other interactive controls do not trigger inspection. Stock and serial guards remain in their existing handlers. No API or data model changes.
+
+Verification: real Vue browser checks for quantity increment without a detail popup, image and price/card detail opening, favorite isolation, responsive theme screenshots, production POS/dashboard/inventory builds and release alignment.
 
 ## v8.0.23 — Submit produced credit notes and reuse customer credit (2026-12-21)
 

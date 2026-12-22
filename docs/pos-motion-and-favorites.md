@@ -1,6 +1,6 @@
 # POS layout, motion and store favorites
 
-Applies to version 8.0.22. Run the site migration before using shared favorites.
+Applies to version 8.0.24. Run the site migration before using shared favorites.
 
 ## Selling
 
@@ -8,7 +8,7 @@ The current retail POS reference uses a green gradient sidebar with a curved act
 
 The product/barcode search remains ready for typing and scanning. Existing F2–F9 shortcuts remain available. In Customers, select the search icon or press `/` outside an input to expand search. Escape clears and collapses it.
 
-Product cards are larger, with a dedicated image area. Select a product or its plus button to open the item details popup, including description, quantity, price/discount options, permitted warehouse availability and a public product link when its Website Item is published.
+Product cards are larger, with a dedicated image area. Use the plus button to add directly to the cart. Select the product image, name or card body to open the item details popup, including description, quantity, price/discount options, permitted warehouse availability and a public product link when its Website Item is published.
 
 ## Cart controls and glass surfaces
 

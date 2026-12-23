@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { fixture as dashboardFixture } from './dashboard-fixture.mjs'
+import { fixture as dashboardFixture, itemCheckFixture } from './dashboard-fixture.mjs'
 
 const root = resolve('../esafepos/public/pos')
 const server = createServer(async (req, res) => {
@@ -15,6 +15,7 @@ const server = createServer(async (req, res) => {
       if (referer.searchParams.has('expired')) { res.writeHead(401); res.end('{}'); return }
       const data = url.pathname.endsWith('dashboard.bootstrap')
         ? { today: '2026-12-10', companies: ['ESAFE Retail Stores'], profiles: [{ name: 'Main register', company: 'ESAFE Retail Stores', warehouse: 'Main store' }], access: { quick: true, buying: true, selling: true, stock: true, accounting: true, profit: true } }
+        : url.pathname.endsWith('dashboard.item_check') ? itemCheckFixture(url.searchParams, referer.searchParams.has('empty'), !referer.searchParams.has('cost-hidden'))
         : dashboardFixture(url.searchParams, referer.searchParams.has('empty'))
       res.end(JSON.stringify({ message: data })); return
     }

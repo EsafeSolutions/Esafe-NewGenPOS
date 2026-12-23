@@ -1,8 +1,92 @@
 {
-  "current_version": "8.0.24",
+  "current_version": "8.0.30",
   "tracking_started": "0.70.0",
   "previous_version": "0.69.5",
   "releases": [
+    {
+      "number": 32,
+      "version": "8.0.30",
+      "date": "2026-12-23",
+      "title": "Shared POS themes across standalone apps",
+      "changes": [
+        {
+          "id": "I-033",
+          "type": "improvement",
+          "title": "Choose the same five themes in Inventory and Dashboard",
+          "text": "Inventory’s hamburger menu and Dashboard’s More menu now offer Green glass, Lime glass, Blue and white, Bright white and Metal black. All apps share the POS theme preference on the same store/browser, update across tabs and restore it after reload. Shared palette tokens cover app menus, forms, item cards, stock tools, navigation, dialogs and buttons, with readable foregrounds and dark dropdowns. Customer Display retains the existing POS theme propagation."
+        }
+      ]
+    },
+    {
+      "number": 31,
+      "version": "8.0.29",
+      "date": "2026-12-23",
+      "title": "Item editing and stock tools in the Inventory app",
+      "changes": [
+        {
+          "id": "F-028",
+          "type": "feature",
+          "title": "Create items, images, buying prices and automatic discounts on mobile",
+          "text": "Inventory adds a Tools destination with the existing Items & Stock editors: item creation, images, names, descriptions, categories, brands, enabled/sales/purchase flags, barcodes, selling units and prices, receipts, transfers, adjustments, movements, variants, expiry and stock counts. A per-item panel manages a current generic buying-list Item Price and adds simple automatic percentage/amount/fixed-price discounts scoped to the selected item, outlet and company. Native permissions, date/price validation and stale-write checks apply. Buying list prices do not change posted warehouse valuation. Complex promotions remain in Settings. Tools load on demand without opening a register or using the offline sales queue."
+        }
+      ]
+    },
+    {
+      "number": 30,
+      "version": "8.0.28",
+      "date": "2026-12-23",
+      "title": "Mobile Inventory and warehouse management",
+      "changes": [
+        {
+          "id": "F-027",
+          "type": "feature",
+          "title": "Installable phone workspace with warehouse checks",
+          "text": "Inventory adds bottom navigation, an accessible hamburger menu, Android/iPhone installation guidance and a package home-screen icon. Settings Apps use distinct chart, package, customer-screen and terminal icons. Warehouses lists enabled and disabled company locations with item images, posted quantity, reserved quantity and cost details. Managers with native Warehouse write access can enable/disable leaf warehouses with stale-change checks and native document validation. Disabling is blocked by stock, reservations, orders, active POS outlets or pending POS sales. Item search can check all accessible company warehouses. Live data remains same-origin and authenticated; no new store connection or deployment is performed."
+        }
+      ]
+    },
+    {
+      "number": 29,
+      "version": "8.0.27",
+      "date": "2026-12-23",
+      "title": "Inventory outlet loading",
+      "changes": [
+        {
+          "id": "X-011",
+          "type": "fix",
+          "title": "Load native outlet names in Inventory",
+          "text": "Inventory item checks accept outlet names returned by the server as well as named objects, so item lookup and quantity management open correctly."
+        }
+      ]
+    },
+    {
+      "number": 28,
+      "version": "8.0.26",
+      "date": "2026-12-23",
+      "title": "Settings Apps and inventory item quantities",
+      "changes": [
+        {
+          "id": "F-026",
+          "type": "feature",
+          "title": "Store apps together with an inventory-only item workspace",
+          "text": "Settings → Apps brings together Dashboard, Customer Display, Inventory and Terminal Manager. Terminal Manager moves off the main menu; existing terminal links redirect to Apps. The installable Inventory app opens on item search with images, name/code/barcode scanning, warehouse cost, selling price and availability. Managers can add posted stock quantity with a reason through native Stock Reconciliation, preserving outlet, warehouse, serial/batch, approval and stale-stock checks. Existing valuation tools remain in a separate tab. Online access and existing stock/profit permissions are required."
+        }
+      ]
+    },
+    {
+      "number": 27,
+      "version": "8.0.25",
+      "date": "2026-12-23",
+      "title": "Mobile dashboard item check and barcode scanning",
+      "changes": [
+        {
+          "id": "F-025",
+          "type": "feature",
+          "title": "Check item selling price, cost and stock on mobile",
+          "text": "The mobile Insights dashboard adds Item check for stock-authorized users. Search by item name/code, enter a barcode from a connected scanner or use camera scanning in supported secure browsers. Results show stock-unit selling price in company currency and warehouse availability; posted valuation cost appears only with existing profit and Bin-read access. Company/register scope, native item/warehouse/price permissions, current price-list rules and open-shift stock deductions apply. Missing prices are unavailable, not zero. The check is online-only and cannot edit items or costs."
+        }
+      ]
+    },
     {
       "number": 26,
       "version": "8.0.24",

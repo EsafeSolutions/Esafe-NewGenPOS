@@ -1,15 +1,23 @@
 {
   "name": "ESAFE Inventory",
   "short_name": "Inventory",
-  "description": "Inventory valuation, stock movements and emergency valuation setup for ESAFE POS.",
+  "description": "Check item images, barcodes, selling prices and costs. Manage inventory quantities and warehouses.",
   "id": "/inventory-dashboard",
   "start_url": "/inventory-dashboard",
   "scope": "/inventory-dashboard",
   "display": "standalone",
-  "background_color": "#f0f2f5",
-  "theme_color": "#10254b",
+  "background_color": "#edf6f2",
+  "theme_color": "#11664f",
   "icons": [
-    { "src": "pos-icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "pos-icon-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "inventory-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "inventory-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
   ]
 }

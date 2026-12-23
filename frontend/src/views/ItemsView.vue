@@ -160,6 +160,7 @@
           </button>
         </fieldset>
         </form>
+        <div v-if="!opening" v-show="section === 'details'"><slot name="item-tools" :controls="{ busy: setCommercialBusy }" :item="draft" :disabled="saving || Boolean(dirty)" /></div>
         <ItemWarrantySettings v-if="section === 'details' && session.permissions.warranties && !opening" :key="'warranty-' + draft.item_code" :item-code="draft.item_code" :disabled="saving || Boolean(dirty)" @busy="saving = $event" @saved="openItem(draft.item_code, selectedPriceList)" />
         <ItemWarehouseStock v-if="options.can_view_stock && draft.is_stock_item && !draft.has_variants && !opening" v-show="section === 'inventory'" :key="draft.item_code" :item-code="draft.item_code" :active="section === 'inventory'" :disabled="saving" @busy="saving = $event" @updated="stockUpdated" />
         <p v-else-if="section === 'inventory'" class="muted">{{ t('Select a stock item or an individual variant to view inventory.') }}</p>
@@ -181,9 +182,9 @@ import ItemWarrantySettings from '../components/ItemWarrantySettings.vue'
 import ItemWarehouseStock from '../components/ItemWarehouseStock.vue'
 import { money } from '../format'
 import { t } from '../i18n'
-import { useCatalogStore } from '../stores/catalog'
-import { useCartStore } from '../stores/cart'
-import { useSessionStore } from '../stores/session'
+import { useCatalogStore } from '../itemWorkspaceContext'
+import { useCartStore } from '../itemWorkspaceContext'
+import { useSessionStore } from '../itemWorkspaceContext'
 
 const session = useSessionStore()
 const props = defineProps({ section: { type: String, default: 'details' }, itemCode: { type: String, default: '' } })
@@ -424,6 +425,8 @@ async function openItem(itemCode, priceList, keepIdentity = false) {
     if (id === detailRequest) opening.value = false
   }
 }
+
+function setCommercialBusy(value) { saving.value = value }
 
 function startCreate() {
   detailRequest++

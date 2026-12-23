@@ -6,16 +6,18 @@ export const sections = [
   { key: 'buying', label: 'Buying', icon: 'store' },
   { key: 'selling', label: 'Selling', icon: 'tag' },
   { key: 'stock', label: 'Stock', icon: 'grid' },
+  { key: 'items', label: 'Item check', icon: 'barcode' },
   { key: 'accounting', label: 'Accounting', icon: 'report' },
 ]
 export function useDashboard() {
   const route = useRoute(), router = useRouter()
   const config = ref(null), data = ref(null), loading = ref(false), error = ref(''), updated = ref(''), expired = ref(false)
+  const itemRevision = ref(0)
   const filters = reactive({ scope: '', period: 'today', from_date: '', to_date: '', source: 'all', party: '', warehouse: '', account: '', price_list: '', search: '', status: '', date_type: 'cheque_date', due: '' })
   const section = computed(() => sections.some(s => s.key === route.params.section) ? route.params.section : 'quick')
   const insight = computed(() => route.params.insight || '')
   const title = computed(() => sections.find(s => s.key === section.value)?.label || 'Quick Check')
-  const visibleSections = computed(() => sections.filter(s => config.value?.access[s.key]))
+  const visibleSections = computed(() => sections.filter(s => config.value?.access[s.key === 'items' ? 'stock' : s.key]))
   let controller, timer, scrollPosition = 0, overviewQuery = null, active = true
   let requestId = 0
   const savedScroll = new Map()
@@ -55,7 +57,7 @@ export function useDashboard() {
       const freshConfig = await get('bootstrap', {}, signal)
       if (!active || id !== requestId) return
       config.value = freshConfig
-      if (!config.value.access[section.value]) {
+      if (!config.value.access[section.value === 'items' ? 'stock' : section.value]) {
         const first = visibleSections.value[0]
         if (first) { await router.replace({ path: '/' + first.key, query: route.query }); return }
         throw new Error('No dashboard sections are available for your account.')
@@ -63,6 +65,7 @@ export function useDashboard() {
       const scopes = [...config.value.companies.map(c => 'company:' + c), ...config.value.profiles.map(p => 'profile:' + p.name)]
       if (!scopes.includes(filters.scope)) filters.scope = scopes[0] || ''
       if (!filters.scope) throw new Error('No companies are available for your account.')
+      if (section.value === 'items') { data.value = null; updated.value = ''; itemRevision.value++; return }
       dates()
       const params = { ...filters, section: section.value, insight: insight.value, start: append ? data.value.detail.rows.length : 0 }
       if (filters.scope.startsWith('company:')) params.company = filters.scope.slice(8)
@@ -118,5 +121,5 @@ export function useDashboard() {
     window.addEventListener('online', foreground)
   })
   onUnmounted(() => { active = false; controller?.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', foreground); window.removeEventListener('online', foreground) })
-  return { config, data, loading, error, updated, expired, filters, section, insight, title, visibleSections, load, apply, changeSection, expand, back }
+  return { config, data, loading, error, updated, expired, filters, section, insight, title, visibleSections, load, apply, changeSection, expand, back, itemRevision }
 }

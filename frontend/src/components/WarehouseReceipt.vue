@@ -22,7 +22,7 @@
 import { computed, ref, watch } from 'vue'
 import { call, OfflineError } from '../api'
 import { t } from '../i18n'
-import { useSessionStore } from '../stores/session'
+import { useSessionStore } from '../itemWorkspaceContext'
 const props = defineProps({ itemCode: String, stock: Object, disabled: Boolean })
 const emit = defineEmits(['busy', 'posted', 'pending'])
 const session = useSessionStore()

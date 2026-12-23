@@ -1,50 +1,7 @@
+@import './theme-tokens.css';
 /* Bright green glass in light mode; deep forest glass in dark mode. */
-:root {
-  --on-brand:#164d29;
-  --glass-surface:rgba(238,255,241,.74);
-  --glass-border:rgba(255,255,255,.92);
-  --glass-sheen:rgba(238,255,240,.92);
-  --glass-shadow:0 5px 18px -10px rgba(24,90,75,.20),inset 0 1px 0 rgba(255,255,255,.95);
-  --pos-blue: #176a36; /* compatibility alias for existing shell components */
-  --nav-bg: #176a36;
-  --topbar-bg: #ffffff;
-  --on-pos-blue-muted: #d5efeb;
-  --page-bg: #eef8f0;
-  --surface-2: #f1fbf3;
-  --text: #243c2c;
-  --text-muted: #58705e;
-  --border: #d9ebdd;
-  --border-subtle: #eef1f4;
-  --brand: #87e2a4;
-  --brand-dark: #176a36;
-  --brand-soft: #b6eac6;
-  --highlight: #f59a38;
-  --highlight-ink: #984600;
-  --highlight-soft: #fff0dc;
-  --catalog-stock: #176a36;
-  --catalog-price: #984600;
-  --promo: #984600;
-  --radius: 8px;
-  --radius-lg: 12px;
-  --ease-spring: cubic-bezier(.22,1.22,.36,1);
-  --shadow: 0 3px 8px #164f4408, 0 16px 30px -20px #164f4430;
-  --shadow-md: 0 14px 40px -22px #164f4450;
-  --shadow-control: 0 1px 2px #164f4410;
-}
-:root[data-theme='dark'] {
-  --on-brand:#20270e;
-  --glass-surface:rgba(32,34,37,.88);
-  --glass-border:rgba(255,255,255,.16);
-  --glass-sheen:rgba(221,226,235,.06);
-  --glass-shadow:0 8px 22px -10px #0009,inset 0 1px 0 #ffffff12;
-  --pos-blue:#222427; --nav-bg:#222427; --topbar-bg:#17181b;
-  --page-bg:#111214; --card-bg:#202225; --surface-2:#2a2d31; --input-bg:#25282c;
-  --border:#494d53; --border-subtle:#33373c;
-  --text:#f5f6f7; --text-muted:#bcc1c8;
-  --brand:#c5ed69; --brand-dark:#d3f58e; --brand-soft:#526731;
-  --highlight:#c5ed69; --highlight-ink:#d3f58e; --highlight-soft:#303a23;
-  --catalog-stock:#d3f58e; --catalog-price:#f5f6f7; --promo:#d3f58e;
-}
+
+
 .btn-primary { color:var(--on-brand); }
 .btn-primary:hover:not(:disabled) { background:var(--brand); color:var(--on-brand); }
 .btn-primary:focus-visible { outline-color:var(--highlight); }
@@ -291,20 +248,8 @@ dialog[open]::backdrop { animation:backdrop-form 180ms ease-out both; }
 
 :root[data-theme='dark'] #app .rail .esafe-logo img { filter:brightness(0) invert(1); }
 /* Alternative light palettes retain the same glass material and orange accents. */
-:root[data-theme='blue'] {
-  --on-brand:#fff; --brand:#285eb5; --brand-dark:#214f99; --brand-soft:#b4d2ff;
-  --pos-blue:#214f99; --nav-bg:#214f99; --page-bg:#f0f5fd; --surface-2:#edf4ff;
-  --text:#253750; --text-muted:#5c6e88; --border:#d6e3f5; --border-subtle:#e7eef8;
-  --glass-surface:rgba(246,250,255,.8); --glass-sheen:rgba(230,240,255,.9);
-  --catalog-stock:#214f99;
-}
-:root[data-theme='white'] {
-  --on-brand:#fff; --brand:#4a6279; --brand-dark:#30485e; --brand-soft:#d8e2ec;
-  --pos-blue:#30485e; --nav-bg:#fff; --page-bg:#f6f7f9; --surface-2:#f4f6f8;
-  --text:#273542; --text-muted:#596b7b; --border:#dde3e9; --border-subtle:#edf0f3;
-  --glass-surface:rgba(255,255,255,.86); --glass-sheen:rgba(255,255,255,.96);
-  --catalog-stock:#385565;
-}
+
+
 :root[data-theme='blue'] #app .rail {
   background:radial-gradient(ellipse at 0 0,#f5faffb8,transparent 65%),linear-gradient(165deg,#b1d2ffeb,#d7e8fff0);
   color:#214f99;
@@ -313,13 +258,7 @@ dialog[open]::backdrop { animation:backdrop-form 180ms ease-out both; }
 :root:is([data-theme='blue'],[data-theme='white']) #app .rail :is(.rail-item,.rail-toggle) { color:var(--brand-dark); }
 .theme-picker { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px; }
 .theme-picker select { min-width:155px; max-width:100%; padding:8px 10px; border-radius:10px; color:var(--text); border:1px solid var(--border); background:var(--glass-surface); }
-:root[data-theme='lime'] {
-  --on-brand:#263b0d; --brand:#c5ed69; --brand-dark:#3c5a17; --brand-soft:#d9f5a2;
-  --pos-blue:#3c5a17; --nav-bg:#d9f5a2; --page-bg:#f6faed; --surface-2:#f2f8e5;
-  --text:#2d391e; --text-muted:#52603f; --border:#dfe9ce; --border-subtle:#e9efdf;
-  --glass-surface:rgba(249,255,237,.84); --glass-sheen:rgba(239,251,214,.92);
-  --catalog-stock:#3c5a17;
-}
+
 :root[data-theme='lime'] #app .rail {
   background:radial-gradient(ellipse at 0 0,#fbffecc9,transparent 65%),linear-gradient(165deg,#c5ed69eb,#e6f6c5f0);
   color:#3c5a17;

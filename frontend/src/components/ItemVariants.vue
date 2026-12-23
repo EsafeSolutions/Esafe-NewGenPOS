@@ -56,8 +56,8 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { call } from '../api'
 import Icon from './Icon.vue'
 import { t } from '../i18n'
-import { useSessionStore } from '../stores/session'
-import { useCatalogStore } from '../stores/catalog'
+import { useSessionStore } from '../itemWorkspaceContext'
+import { useCatalogStore } from '../itemWorkspaceContext'
 defineProps({ editorOptions: { type: Object, default: () => ({}) } })
 const emit = defineEmits(['open'])
 const session = useSessionStore(), catalog = useCatalogStore()

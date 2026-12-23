@@ -1,13 +1,51 @@
 # ESAFE POS Project Logbook and Component Reference
 
 **Project:** ESAFE POS (Frappe app package `esafepos`)
-**Snapshot:** v8.0.24, repository and product guide updated 2026-12-21<br>
+**Snapshot:** v8.0.30, repository and product guide updated 2026-12-21<br>
 **Purpose:** engineering overview of the product, its features, modules, data model, release history, problems and fixes.
 **Audience:** maintainers, integrators, reviewers, and technical stakeholders.
 
 > This document records the features, engineering history, problems encountered, fixes and verification visible in this repository. For cashier procedures and settings instructions, use the [user guide](user-guide.md) and [website guide](website-guide.md). The [user guide changelog](user-guide.md#19-changelog) retains the operational release wording; this log also includes inherited history, source commits and unresolved deployment checks.
 
 **Find a record:** [Feature inventory](#2-product-features) · [Dated engineering log](#8-project-logbook--release-milestones) · [Historical releases](#historical-release-index) · [Problems and fixes](#problems-encountered-and-fixes) · [Remaining verification](#remaining-verification-and-known-limitations) · [Complete commit history](#complete-commit-history).
+
+## v8.0.30 — Shared app themes (2026-12-23)
+
+POS palette blocks move from motion.css to theme-tokens.css without changing their values; motion.css imports the shared definitions. Inventory/Dashboard entries initialize the existing theme.js preference before mounting. AppThemePicker uses the same five themeOptions and setTheme functions inside Inventory's drawer and Dashboard's More dialog. app-theme.css provides independent-app aliases and accessible primary/error/control foregrounds; fixed light colors in dashboard CSS, ItemCheck and inventory/tool forms are replaced with shared palette variables. Existing POS customer-display theme propagation remains unchanged. Preferences persist in the existing same-origin browser key and synchronize through the existing storage listener; no new API, user setting or DocType.
+
+Verification: five-theme mobile screenshots in docs/screenshots/app-themes; browser checks for both selectors, cross-tab changes, reload persistence, mobile overflow and control/dropdown text contrast. Build all POS/dashboard/inventory production outputs and verify aligned release metadata.
+
+## v8.0.29 — Inventory item editor and stock tools (2026-12-23)
+
+InventoryApp adds a lazy-loaded Tools destination. InventoryTools embeds the existing ItemsView, ItemVariants, StockExpiry and StockCountView; valuation remains on the main navigation. itemWorkspaceContext injects an online-only session/catalog adapter for these shared editors (and their identifier, image, warranty, warehouse receipt/transfer children), falling back to the unchanged Pinia stores in POS. inventory_dashboard.workspace returns native capabilities, currency and profile context without register initialization. The adapter does not fetch/cache a selling catalogue or use the offline sales queue. Existing stock-count drafts and receipt/transfer recovery identities retain their existing local behavior. Item form state remains mounted when switching stock tool tabs; profile/access refresh clears context.
+
+ItemsView exposes a commercial slot after its existing save form. ItemCommercialSettings adds buying-list price and automatic discount forms. inventory_item_tools uses native Item, Price List, Item Price and POS Promotion permissions; only buying-only lists and generic stock-unit, non-expiring, currently effective prices are edited. Future, supplier/batch-specific and duplicate standing prices are preserved or refused. Native save timestamps protect concurrent changes. New automatic rules are simple, non-stacking, coupon-free, one-item/one-profile/company POS Promotions, with percentage/amount/fixed-price choices and dates. Status changes are limited to matching simple rules. No new DocTypes and no promotion engine algorithm changes.
+
+Verification: focused item commercial/inventory/warehouse/item-check tests and the promotion-engine suite; standalone mobile browser creation, image upload, buying-price, discount, stock-tab and revoked-access flow; POS shared-editor connection/state tests and stock workspace regression checks. Screenshots: docs/screenshots/inventory-tools. Build all POS/dashboard/inventory bundles, including lazy Tools/language chunks, and check aligned release metadata. Browser writes are mocked; native ERP accounting and installation need deployed-site checks. The bench-dependent test_items module cannot run in this Windows environment because Frappe is not installed; standalone API/engine suites and browser fixtures cover the local checks.
+
+## v8.0.28 — Mobile Inventory and warehouse management (2026-12-23)
+
+InventoryApp adds safe-area-aware bottom navigation (Items, Warehouses, Valuation), a keyboard/focus-trapped native hamburger drawer, app links, standalone install detection, captured browser installation prompt and Android/iPhone guidance. Inventory manifest/shell use dedicated package icons. SettingsApps/Icon use semantic chart, package, customer-screen, warehouse and terminal line icons. InventoryWarehouses is the new company-scoped location directory: enabled/disabled/group states, warehouse-name filtering and paginated item stock details with images, quantities and costs. inventory_warehouses.py uses native Warehouse/Bin/Item permissions and outlet company checks; manager-only native Warehouse writes include timestamp checks and block disabling groups, nonzero stock/reservations/orders, assigned active POS outlets and pending POS sales. No deletes, direct database updates or new DocTypes. dashboard_items.lookup accepts a trusted internal warehouse scope so Inventory can inspect every accessible outlet-company warehouse while mobile Insights retains its existing register scope. APIs remain authenticated and same-origin; user deferred live store connection/deployment.
+
+Verification: focused inventory/dashboard/warehouse API tests, browser item/quantity and mobile bottom/menu/install/warehouse checks, desktop/mobile screenshots in docs/screenshots/settings-apps, production POS/dashboard/inventory builds and version alignment. Browser mutations use synthetic data; native posting and disable hooks require a connected ERPNext bench for final live verification.
+
+## v8.0.27 — Inventory outlet loading (2026-12-23)
+
+InventoryItems normalizes server outlet names to named options; accepts both native string and object response shapes. Browser fixture now uses the native string response. Verified Apps/inventory browser flow and rebuilt all production bundles. No schema changes.
+
+## v8.0.26 — Settings Apps and inventory quantity checks (2026-12-23)
+
+SettingsApps groups Dashboard, Inventory, Customer Display and Terminal Manager. SettingsView adds the Apps section; NavRail removes the terminal entry and the legacy route redirects to Settings. Customer Display uses the existing terminal-linked window helper. InventoryApp now defaults to InventoryItems (image cards, selling price, warehouse cost and availability through the shared ItemCheck component), with existing InventoryDashboard valuation tools retained in a separate tab. Inventory API wrappers reuse permission-scoped lookup and existing warehouse_stock/adjust_stock functions; quantity additions require a manager, stock ledger read and native Stock Reconciliation create/submit permissions. Existing stale quantity, serial/batch, workflow and unposted-shift protections remain authoritative. No new DocTypes or data fields.
+
+Verification: production POS/dashboard/inventory builds; inventory/dashboard item API tests; browser checks for app links, image rendering, quantity payload and read-only access, plus desktop/mobile screenshots in docs/screenshots/settings-apps. Stock submissions are mocked during browser verification; live ERP posting requires a connected bench.
+
+## v8.0.25 — Mobile dashboard item check and barcode scanning (2026-12-23)
+
+Add an Item check section to the standalone /dashboard Insights app for existing stock-authorized users. Dashboard.vue/useDashboard retain company/register selection and refresh, but do not apply transaction date/source filters to current item checks. ItemCheck.vue searches by item name, code or exact barcode (keyboard/USB/Bluetooth scanners use the search field and Enter), pages bounded results and offers warehouse/price-list selectors. A native BarcodeDetector camera flow requests only video on an explicit click, selects supported product barcode formats, stops tracks after detection/close/navigation and gives a typed/scanner fallback when unsupported or denied.
+
+The new authenticated dashboard.item_check endpoint bootstraps permissions afresh, then dashboard_items.lookup validates company/register and warehouse scope. Permission-filtered Item and Warehouse parent sets constrain internal barcode/Bin rows. Cost fields are not queried or returned unless profit and Bin read access permit them. Cost is posted warehouse valuation per stock unit, not last buying price; selling uses the existing inventory-dashboard generic stock-unit price/date/FX rules and readable selling lists. Missing cost/price stays unavailable; explicitly configured zero selling prices are retained for item checks while the inventory workspace keeps its existing positive-price policy. Live availability subtracts pending stock under the existing closing lock and propagates pending-query failures. Search/page bounds and item pagination avoid unbounded catalogue reads. There are no writes, new DocTypes or offline report caches.
+
+Verification: 79 dashboard/inventory API/data tests including new item scope, cost redaction, barcode/native-parent filtering, missing prices, pagination, lock release and input boundaries; real mobile browser checks for search/barcode, price-list changes, cost hiding, company changes, camera success/denial/unsupported cleanup and revoked-section access. Desktop/mobile screenshots: docs/screenshots/dashboard-items. Rebuild POS/dashboard/inventory production bundles and verify aligned release metadata. Camera decoding depends on browser BarcodeDetector support and secure-context camera permission; keyboard/manual barcode entry remains available.
 
 ## v8.0.24 — Product plus quick add (2026-12-21)
 
@@ -674,7 +712,7 @@ The desktop opens the existing server `/pos`; its offline business storage remai
 | Module | Domain |
 |---|---|
 | `session.py` | Authentication checks, bootstrap, outlet/profile context, active shift access |
-| `dashboard.py`, `dashboard_data.py` | Read-only five-section mobile dashboard, company/register scope and native permissions, combined POS/ERP insights, full filtered pagination, live stock snapshots and selling-price potential value, posted profit/expense analysis, received/issued cheques and current/posting distinctions; no new data model |
+| `dashboard.py`, `dashboard_data.py`, `dashboard_items.py` | Read-only mobile dashboard with Item check (ItemCheck.vue), scoped cost/selling lookup and barcode/camera input, company/register scope and native permissions, combined POS/ERP insights, full filtered pagination, live stock snapshots and selling-price potential value, posted profit/expense analysis, received/issued cheques and current/posting distinctions; no new data model |
 | `inventory_dashboard.py` | Inventory balances/costs, company-scoped last buying rates and purchase provenance, generic stock-unit selling prices and FX, movement history, bounded buying/manual/percentage previews and idempotent current/historical failed-shift valuation reconciliation; cost/stock/native permissions and snapshot checks |
 | `tasks.py` | Outlet-scoped manual task create/edit/status APIs, creator/employee-assignee/manager access, native customer/employee lookup, live cheque and invoice reminder detection; active work is queried separately from recent closed history; no generic DocType permission grants |
 | `catalog.py` | Product catalog, search, stock/availability and price lookup |

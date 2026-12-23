@@ -48,3 +48,11 @@ export function fixture(params, empty = false) {
   if (insight) { const p = panels.find(p => p.key === insight); if (!p) throw new Error('Unknown insight'); const start = Number(params.get('start') || 0); return { ...common, detail: { ...p, total: p.rows.length, rows: p.rows.slice(start, start + 20), start, has_more: start + 20 < p.rows.length } } }
   return { ...common, panels: panels.map(p => ({ ...p, total: p.rows.length, rows: p.chart ? p.rows : p.rows.slice(0, 3) })) }
 }
+// Synthetic item lookup for the local dashboard preview only.
+export function itemCheckFixture(params, empty = false, canCost = true) {
+  const search=(params.get('search') || '').trim().toLowerCase(), warehouse=params.get('warehouse') || 'Main store', list=params.get('price_list') || 'Retail',start=Number(params.get('start') || 0)
+  const sample=[{item_code:'RICE-5KG',item_name:'Premium rice 5 kg',barcode:'4791234567890',uom:'Bag',selling:8500,cost:6500,available:12},{item_code:'TEA-200',item_name:'Ceylon tea 200 g',barcode:'4791234567891',uom:'Nos',selling:450,cost:300,available:24}]
+  const matched=!search || empty ? [] : sample.filter(item=>[item.item_code,item.item_name].some(value=>value.toLowerCase().includes(search)) || item.barcode===search)
+  const rows=matched.slice(start,start+20)
+  return {currency:'LKR',warehouses:['Main store','Branch store'],price_lists:['Retail','Wholesale'],price_list:list,can_see_cost:canCost,has_more:start+20<matched.length,next_start:start+rows.length,note:'Synthetic preview. Cost is posted warehouse valuation per stock unit; no real business records are loaded.',items:rows.map(item=>({item_code:item.item_code,item_name:item.item_name,uom:item.uom,image:'',stock_item:true,selling_price:item.selling*(list==='Wholesale'?.8:1),warehouses:[{warehouse,available_qty:item.available,...(canCost?{cost_rate:item.cost}:{})}]}))}
+}

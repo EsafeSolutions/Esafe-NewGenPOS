@@ -60,3 +60,9 @@ def insights(section="quick", company=None, pos_profile=None, from_date=None, to
         frappe.throw(_("Choose an accessible company."), frappe.PermissionError)
     return report(config, section, company, pos_profile, from_date, to_date, source, party,
                   warehouse, search, status, date_type, due, insight, start, account, price_list)
+
+
+@frappe.whitelist()
+def item_check(company=None, pos_profile=None, search="", warehouse="", price_list="", start=0):
+    from esafepos.api.dashboard_items import lookup
+    return lookup(bootstrap(), company, pos_profile, search, warehouse, price_list, start)

@@ -17,6 +17,7 @@ const props = defineProps({
 })
 
 const STROKE = new Set([
+  'package', 'warehouse', 'chart', 'customer-screen', 'terminal',
   'close', 'menu', 'shield', 'bulb', 'ticket', 'store', 'person', 'company', 'bank',
   'card', 'cash', 'hourglass', 'exchange', 'refresh', 'download', 'upload',
   'ban', 'barcode', 'gift', 'bike', 'plus', 'check', 'warning',
@@ -26,6 +27,11 @@ const STROKE = new Set([
 ])
 
 const PATHS = {
+  package: '<path d="m12 3 9 5v8l-9 5-9-5V8l9-5zM3 8l9 5 9-5M12 13v8M7.5 5.5l9 5V15"/>',
+  warehouse: '<path d="M3 21V7l9-4 9 4v14H3zM7 21V11h10v10M7 15h10M7 18h10M9 7h6"/>',
+  chart: '<path d="M3 3v18h18M7 16v-4M12 16V7M17 16v-7"/>',
+  'customer-screen': '<rect x="2" y="3" width="20" height="14" rx="2"/><circle cx="12" cy="8" r="2"/><path d="M7.5 14c0-4 9-4 9 0M12 17v4M8 21h8"/>',
+  terminal: '<rect x="2" y="3" width="15" height="13" rx="2"/><path d="M9 16v5M5 21h8M6 7h7M6 11h4"/><rect x="17" y="10" width="5" height="11" rx="1"/><path d="M19 18h1"/>',
   whatsapp: '<path d="M21 11.6a9 9 0 0 1-13.3 7.9L3 21l1.5-4.6A9 9 0 1 1 21 11.6Z"/><path d="m8.1 7.4 1 2-1 1a8 8 0 0 0 5.5 5.5l1-1 2 1c.2.1.3.4.2.7-.4 1.1-1.2 1.7-2.3 1.5A11.6 11.6 0 0 1 6.9 10c-.2-1.1.4-1.9 1.5-2.3" transform="translate(.4 -.8) scale(.94)"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   volume: '<path d="M11 5 6 9H3v6h3l5 4zM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/>',

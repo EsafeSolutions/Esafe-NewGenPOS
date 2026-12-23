@@ -1,9 +1,9 @@
 // Shared online-only client. No stock or valuation mutations enter the till queue.
-export async function inventoryCall(method, args = {}, write = false) {
+export async function inventoryCall(method, args = {}, write = false, namespace = 'inventory_dashboard') {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), write ? 60000 : 30000)
   try {
-    const response = await fetch(`/api/method/esafepos.api.inventory_dashboard.${method}${write ? '' : '?' + new URLSearchParams(args)}`, {
+    const response = await fetch(`/api/method/esafepos.api.${namespace}.${method}${write ? '' : '?' + new URLSearchParams(args)}`, {
       method: write ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
       headers: write ? { 'Content-Type': 'application/json', 'X-Frappe-CSRF-Token': window.csrf_token || '' } : {},
       ...(write ? { body: JSON.stringify(args) } : {}),

@@ -1017,6 +1017,7 @@
 
     <!-- ============ CHANNELS & GENERAL ============ -->
     <section v-if="activeTab === 'General'" class="tab-body">
+      <SettingsApps v-if="generalSection === 'apps' && canManage" />
       <CustomerMessagingSettings v-if="generalSection === 'messaging' && canManage" />
       <div v-if="generalSection === 'image-search'" class="sec-card">
         <div class="sec-title"><Icon name="image" /> {{ t('Product image search') }}</div>
@@ -2321,7 +2322,7 @@
       </div>
 
       <!-- Sticky footer -->
-      <div v-if="!['image-search', 'invoice-scanning', 'bank-display', 'messaging', 'selling'].includes(generalSection)" class="editor-footer">
+      <div v-if="!['apps', 'image-search', 'invoice-scanning', 'bank-display', 'messaging', 'selling'].includes(generalSection)" class="editor-footer">
         <span style="flex: 1" />
         <button class="btn btn-primary" :disabled="saving || !canManage" @click="saveGeneral">
           {{ t('Save Settings') }}
@@ -2498,6 +2499,7 @@ import BankDisplaySettings from '../components/BankDisplaySettings.vue'
 import SellingPricePolicy from '../components/SellingPricePolicy.vue'
 import UpdatesPanel from '../components/UpdatesPanel.vue'
 import { interfaceVersion } from '../releaseNotes'
+import SettingsApps from '../components/SettingsApps.vue'
 import OfflineLogModal from '../components/OfflineLogModal.vue'
 import { ref, computed, onMounted, watch } from 'vue'
 import { call } from '../api'
@@ -2890,6 +2892,7 @@ const keptReason = (value) => reasonByShown.value.get(value) || value
 
 // ---- General is split into groups, like the tabs on the left ----
 const generalSections = [
+  { key: 'apps', label: 'Apps', icon: 'grid' },
   { key: 'selling', label: 'Selling rules', icon: 'store' },
   { key: 'features', label: 'Features', icon: 'bulb' },
   { key: 'register', label: 'Shift Management', icon: 'store' },
@@ -2917,7 +2920,7 @@ const settingsCategoryDefinitions = [
   ['Customers and loyalty', ['customers', 'messaging'], ['Loyalty & Gift Cards']],
   ['Finance and companies', ['companies', 'currencies', 'money', 'bank-display'], []],
   ['Staff and access', ['approvals', 'languages', 'help'], []],
-  ['System and maintenance', [], ['Audit Log', 'System check', 'Updates & versions', 'Status']],
+  ['Apps and system', ['apps'], ['Audit Log', 'System check', 'Updates & versions', 'Status']],
 ]
 const settingsCategories = computed(() => settingsCategoryDefinitions.map(([label, sections, categoryTabs]) => ({label, items: [
   ...(perms.value.settings ? sections.map(key => ({...generalSections.find(section => section.key === key), tab: 'General'})) : []),

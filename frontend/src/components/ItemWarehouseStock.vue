@@ -67,9 +67,9 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { call, OfflineError } from '../api'
 import Icon from './Icon.vue'
 import WarehouseReceipt from './WarehouseReceipt.vue'
-import { useCatalogStore } from '../stores/catalog'
+import { useCatalogStore } from '../itemWorkspaceContext'
 import { t } from '../i18n'
-import { useSessionStore } from '../stores/session'
+import { useSessionStore } from '../itemWorkspaceContext'
 const props = defineProps({ itemCode: String, disabled: Boolean, active: { type: Boolean, default: true } })
 const emit = defineEmits(['updated', 'busy'])
 const session = useSessionStore()

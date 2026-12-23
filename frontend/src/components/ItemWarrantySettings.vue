@@ -19,7 +19,7 @@
 import { ref, watch } from 'vue'
 import { call } from '../api'
 import { t } from '../i18n'
-import { useSessionStore } from '../stores/session'
+import { useSessionStore } from '../itemWorkspaceContext'
 const props = defineProps({ itemCode: String, disabled: Boolean })
 const emit = defineEmits(['busy', 'saved'])
 const session = useSessionStore(), draft = ref(null), error = ref(''), busy = ref(false)

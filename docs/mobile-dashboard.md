@@ -4,13 +4,19 @@ Open `/dashboard` on the same HTTPS website as the POS, or choose **Open mobile 
 
 ## Daily checks and sections
 
-Use **Quick Check**, **Buying**, **Selling**, **Stock**, and **Accounting** at the top. The bottom bar has **Home**, **Search**, **POS**, and **More**. This app displays insights; use the existing POS or ERP tools to enter transactions or change valuations.
+Use **Quick Check**, **Buying**, **Selling**, **Stock**, **Item check**, and **Accounting** at the top. The bottom bar has **Home**, **Search**, **POS**, and **More**. This app displays insights; use the existing POS or ERP tools to enter transactions or change valuations.
 
 Choose a company or register and **Today**, **Yesterday**, **Last 7 days**, **This month**, or **Custom dates**. Presets use the ERP site's date. Company view includes permitted transactions entered in both POS and ERP, even without a POS register. **All POS + ERP / POS / ERP** uses recorded provenance, including POS Buying and B2B links. Register view includes only reliably linked documents; it never attributes records by owner or guesses a register.
 
 Quick Check shows sales, returns, net sales, items sold, payment methods, trends, live stock, and a separate out-of-stock list. Buying adds purchases, purchase returns, suppliers, outstanding invoices, supplier payments and cheques given. Selling adds discounts, best sellers, customer collections, cheques received and permitted gross profit. Stock adds low stock, valuation, quantities sold/returned, and posted movements. Accounting shows current outstanding invoices, posted cash/bank balances, cheque lists and dated ledger entries.
 
 Sales and purchases use submitted invoices and **exclude tax**. Returns are positive on their own tiles and subtract from net totals. Consolidated Sales Invoice copies are excluded; original POS invoices are retained. Payment methods show invoice tender after change; separate Payment Entries and payment journals appear under customer collections/supplier payments. Do not add these collections again to sales. Native purchase receipts are stock movements, not additional purchase invoices. Costs use the existing ERP-compatible ledger/bundle calculation and explicitly label estimated lines. Currency amounts use the company base values; cheque totals keep different currencies separate.
+
+## Item check: cost, selling price and barcode search
+
+Choose **Item check** and select a company or register. Enter at least two characters of the item name/code, or enter the exact barcode, then select **Check item** or press Enter. A connected USB/Bluetooth barcode scanner can type directly into the focused search field. **Scan barcode** opens the device camera where the secure browser supports BarcodeDetector; grant camera permission and point at a product barcode. If camera scanning is unavailable or denied, type the code or use a connected scanner. The camera stops when a code is found, the scanner closes or the page is left.
+
+Each item shows its **selling price per stock unit** in company currency and current availability by accessible warehouse, including sales awaiting shift posting. **Stock cost** is the posted warehouse valuation per unit, not the last supplier purchase rate. Cost requires existing profit visibility and native Bin read access; other users can still see permitted selling prices and availability. Unpriced or unvalued/missing records are labeled rather than inventing a cost or price. Open **Warehouse & price list** to change the warehouse or choose a readable selling list; use **Load more items** for additional matches. Current checks ignore transaction dates and need an online connection. No stock, cost or item records can be edited here.
 
 ## Expand and analyze
 
@@ -59,3 +65,7 @@ Each section checks existing POS capabilities and native document permissions in
 `cd frontend` then `npm run build` builds the till and the separate dashboard entry into the committed `esafepos/public/pos/` assets. Deploy the updated Frappe app normally; this source change does not deploy a live site.
 
 Run `python -m unittest esafepos.api.test_dashboard esafepos.api.test_dashboard_data` for scope, reconciliation, currency, cheque and stock checks. `cd frontend` then `node dashboard-preview.mjs` starts a local server on a printed available port using explicitly synthetic QA data. `/dashboard?empty`, `?denied` and `?expired` exercise empty, restricted and expired-session states. This fixture is not served by the production app. Browser screenshots and visual comparison notes are in `docs/screenshots/dashboard/`. Real ERPNext integration, physical-device installation and target-site data reconciliation remain deployment checks.
+
+## Shared POS themes (v8.0.30)
+
+Choose **Theme** in Dashboard → More. Options match POS: Green glass, Lime glass, Blue and white, Bright white and Metal black. The choice applies across POS and these apps on the same store website/browser, synchronizes between open tabs and is restored after reload. Customer Display continues to follow the terminal’s POS theme. It is a device/browser preference, not a server-wide setting.

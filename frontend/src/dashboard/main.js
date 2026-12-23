@@ -1,3 +1,5 @@
+import '../theme'
+import '../app-theme.css'
 import { createApp } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import Dashboard from './Dashboard.vue'

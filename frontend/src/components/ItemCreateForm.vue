@@ -49,7 +49,7 @@ import { reactive, ref } from 'vue'
 import { call } from '../api'
 import { t } from '../i18n'
 import ItemIdentifierField from './ItemIdentifierField.vue'
-import { useSessionStore } from '../stores/session'
+import { useSessionStore } from '../itemWorkspaceContext'
 const props = defineProps({ options: { type: Object, required: true } })
 const emit = defineEmits(['created', 'cancel', 'busy'])
 const session = useSessionStore()

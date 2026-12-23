@@ -24,7 +24,6 @@ import TasksView from './views/TasksView.vue'
 import BuyingView from './views/BuyingView.vue'
 import HRView from './views/HRView.vue'
 import CustomerDisplayView from './views/CustomerDisplayView.vue'
-import TerminalManagerView from './views/TerminalManagerView.vue'
 import './styles.css'
 import './motion.css'
 import { glide, magnetic, originMenu } from './motion'
@@ -46,7 +45,7 @@ const router = createRouter({
     { path: '/register', component: RegisterView },
     { path: '/insights', component: InsightsView },
     { path: '/settings', component: SettingsView },
-    { path: '/terminals', component: TerminalManagerView },
+    { path: '/terminals', redirect: { path: '/settings', query: { section: 'apps', app: 'terminals' } } },
     { path: '/printing', component: PrintingView },
     { path: '/labels', redirect: { path: '/printing', query: { section: 'labels' } } },
     { path: '/items', component: StockManagerView },

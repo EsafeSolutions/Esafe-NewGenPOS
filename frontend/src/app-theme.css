@@ -1,0 +1,22 @@
+@import './theme-tokens.css';
+/* Compatibility aliases for the independent online apps. */
+:root {
+  --blue:var(--brand-dark); --teal:var(--brand-dark); --orange:var(--highlight-ink);
+  --muted:var(--text-muted); --line:var(--border);
+  --app-error-bg:#fff1ed; --app-error-ink:#9d302a; --red:#b63228; --amber:#805800;
+  --iv-primary-ink:var(--on-brand);
+}
+:root[data-theme='dark'] { color-scheme:dark; --app-error-bg:#3c2525; --app-error-ink:#ffb3aa; --red:#ffb3aa; --amber:#f0cb76; }
+:root:not([data-theme='dark']) { color-scheme:light; }
+body { background:var(--page-bg); color:var(--text); }
+.inventory-app :is(input,select,textarea,dialog),.dashboard-app :is(input,select,textarea,dialog) { color:var(--text); }
+.inventory-app .inventory-workspace .iv-primary { --iv-brand:var(--brand); background:var(--brand); color:var(--on-brand); border-color:var(--brand); }
+.inventory-app .inventory-workspace .iv-primary:hover:not(:disabled) { background:var(--brand); color:var(--on-brand); filter:brightness(.96); }
+.inventory-app .inventory-app-bar { border-bottom:1px solid var(--border); }
+.inventory-app .inventory-app-bar button { border-color:var(--border); }
+.inventory-app .inventory-menu nav button[aria-current=page] { border-color:var(--brand-dark); }
+.inventory-app .inventory-navigation { border-color:var(--border); }
+.inventory-app .inventory-tools :is(input,select,textarea) { background:var(--input-bg); }
+.inventory-app ::placeholder,.dashboard-app ::placeholder { color:var(--text-muted); opacity:1; }
+.inventory-app .inventory-app-bar :focus-visible { outline-color:var(--brand-dark); }
+.inventory-app main a:not(.btn),.dashboard-app main a:not(.btn) { color:var(--brand-dark); }

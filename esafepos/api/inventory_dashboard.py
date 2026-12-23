@@ -45,7 +45,50 @@ def bootstrap():
     return {"profiles": profiles, "today": nowdate()}
 
 
-def _prices(profile, items):
+@frappe.whitelist()
+def workspace(pos_profile):
+    profile, unused = _scope(pos_profile)
+    from esafepos.api.session import get_user_permissions
+
+    access = get_user_permissions()
+    return {"user": frappe.session.user, "permissions": {key: access.get(key) for key in
+            ("edit_items", "stock_count", "warranties", "inventory_dashboard")},
+            "currency": frappe.get_cached_value("Company", profile.company, "default_currency"),
+            "price_list": profile.selling_price_list, "company": profile.company}
+
+
+@frappe.whitelist()
+def item_check(pos_profile, search="", warehouse="", price_list="", start=0, company=None):
+    profile, warehouses = _scope(pos_profile)
+    from esafepos.api.dashboard_items import lookup
+
+    return lookup({"access": {"stock": True, "profit": True}, "profiles": [profile],
+                   "companies": [profile.company]}, pos_profile=pos_profile, company=company,
+                  search=search, warehouse=warehouse, price_list=price_list, start=start,
+                  warehouse_scope=warehouses)
+
+
+@frappe.whitelist()
+def item_stock(pos_profile, item_code):
+    _scope(pos_profile)
+    from esafepos.api.items import warehouse_stock
+
+    result = warehouse_stock(pos_profile, item_code)
+    result["can_adjust"] = bool(result["can_adjust"] and permissions.is_manager()
+                                and frappe.has_permission("Stock Ledger Entry", "read"))
+    return result
+
+
+@frappe.whitelist(methods=["POST"])
+def set_item_quantity(pos_profile, item_code, warehouse, qty, expected_qty, reason, valuation_rate=None):
+    _scope(pos_profile, warehouse, write=True)
+    from esafepos.api.items import adjust_stock
+
+    return adjust_stock(pos_profile, item_code, warehouse, qty, expected_qty, reason,
+                        valuation_rate=valuation_rate, include_snapshot=1)
+
+
+def _prices(profile, items, include_zero=False):
     """Today's generic stock-unit list prices, converted to company currency."""
     from esafepos import currency
     base = currency.company_currency(profile.company)
@@ -79,7 +122,7 @@ def _prices(profile, items):
                 or (row.valid_upto and getdate(row.valid_upto) < today)):
             continue
         price = flt(row.price_list_rate) * rate
-        if math.isfinite(price) and price > 0:
+        if math.isfinite(price) and (price >= 0 if include_zero else price > 0):
             result["prices"][row.item_code] = flt(price, 6)
     return result
 

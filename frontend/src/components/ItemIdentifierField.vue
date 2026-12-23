@@ -27,7 +27,7 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { call } from '../api'
 import { t } from '../i18n'
 import { loadGenerationOptions, saveGenerationOptions, validGenerationOptions } from '../itemUtilities'
-import { useSessionStore } from '../stores/session'
+import { useSessionStore } from '../itemWorkspaceContext'
 
 const props = defineProps({
   modelValue: { type: String, default: '' },

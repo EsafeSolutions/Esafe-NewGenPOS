@@ -22,7 +22,7 @@
 import { ref, computed, watch } from 'vue'
 import { call } from '../api'
 import { t } from '../i18n'
-import { useSessionStore } from '../stores/session'
+import { useSessionStore } from '../itemWorkspaceContext'
 const session = useSessionStore()
 const rows = ref([]), days = ref(30), status = ref(''), busy = ref(false), error = ref(''), next = ref(null), asOf = ref(''), appliedDays = ref(30)
 const visible = computed(() => rows.value.filter(row => !status.value || row.status === status.value))

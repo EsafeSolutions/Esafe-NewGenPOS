@@ -17,6 +17,26 @@ class Row(dict):
 
 
 class InventoryDashboardTests(unittest.TestCase):
+    def test_quantity_addition_reuses_native_stock_guard(self):
+        items = ModuleType("esafepos.api.items")
+        items.adjust_stock = Mock(return_value={"name": "REC-1"})
+        with patch.dict(sys.modules, {"esafepos.api.items": items}):
+            result = self.ns["set_item_quantity"]("Till", "RICE", "Shelf", 12, 10, "Counted delivery")
+        self.assertEqual(result["name"], "REC-1")
+        items.adjust_stock.assert_called_once_with("Till", "RICE", "Shelf", 12, 10, "Counted delivery", valuation_rate=None, include_snapshot=1)
+
+    def test_quantity_addition_requires_manager_and_accessible_warehouse(self):
+        items = ModuleType("esafepos.api.items")
+        items.adjust_stock = Mock()
+        with patch.dict(sys.modules, {"esafepos.api.items": items}):
+            self.permissions.is_manager.return_value = False
+            with self.assertRaises(PermissionError):
+                self.ns["set_item_quantity"]("Till", "RICE", "Shelf", 12, 10, "Count")
+            self.permissions.is_manager.return_value = True
+            with self.assertRaises(PermissionError):
+                self.ns["set_item_quantity"]("Till", "RICE", "Other company", 12, 10, "Count")
+        items.adjust_stock.assert_not_called()
+
     def setUp(self):
         self.frappe = Mock()
         self.frappe.PermissionError = PermissionError

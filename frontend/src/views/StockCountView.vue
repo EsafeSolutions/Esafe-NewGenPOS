@@ -148,7 +148,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { call } from '../api'
 import { t } from '../i18n'
-import { useSessionStore } from '../stores/session'
+import { useSessionStore } from '../itemWorkspaceContext'
 import Icon from '../components/Icon.vue'
 
 const session = useSessionStore()
